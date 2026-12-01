@@ -60,7 +60,8 @@ describe("mobile draft Modal", () => {
     modal.close(); expect(modal.isOpen()).toBe(false);
   });
   it("keeps a modified nonempty draft until compatible confirmation is accepted", () => {
-    text("---\ntags: [中文]\n---\n草稿"); modal.close();
+    text("---\ntags: [中文]\n---\n草稿");
+    field().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(modal.isOpen()).toBe(true); expect(state.confirmations).toHaveLength(1);
     state.confirmations[0].cancel(); expect(field().value).toContain("草稿");
     modal.close(); state.confirmations[1].discard(); expect(modal.isOpen()).toBe(false);
@@ -122,9 +123,10 @@ describe("merged mobile quick-input contracts", () => {
   });
   it("keeps cancel and send in its own header and paints the target in the toolbar", () => {
     const header = document.querySelector(".fce-mobile-quick-input-header")!;
-    expect(header.querySelector(".fce-quick-input-cancel")).not.toBeNull();
+    expect(header.querySelector(".fce-quick-input-cancel")?.textContent).toBe("Esc");
     expect(header.contains(send())).toBe(true);
-    expect(send().querySelector(".fce-quick-input-send-label")!.textContent).toBe("发送");
+    expect(send().querySelector(".fce-quick-input-send-label")!.textContent).toBe("Ctrl+↵");
+    expect(send().getAttribute("aria-label")).toBe("发送");
     files.set("Inbox", Object.assign(new TFolder(), { path: "Inbox" }));
     settings.boxes = [{ id: "box", name: "收件箱" } as never];
     const folder = document.querySelector<HTMLButtonElement>(".fce-quick-input-folder")!;

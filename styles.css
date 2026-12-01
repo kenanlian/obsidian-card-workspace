@@ -2860,7 +2860,7 @@ html.fce-quick-input-window .modal-container .modal {
 .fce-quick-input-editor .cm-editor { height: 100%; }
 .fce-quick-input-editor .cm-scroller { overflow: auto; padding: 10px 12px; }
 .fce-quick-input-editor .cm-sizer { max-width: none; margin: 0; }
-/* One row at every window width: the folder name truncates first, then the send label. */
+/* The folder name truncates to keep the action buttons on one row. */
 .fce-quick-input-footer {
   display: flex;
   align-items: center;
@@ -2869,9 +2869,6 @@ html.fce-quick-input-window .modal-container .modal {
   min-height: 40px;
   padding: 6px 6px 6px 4px;
   container-type: inline-size;
-}
-@container (max-width: 380px) {
-  .fce-quick-input-footer .fce-quick-input-send-label { display: none; }
 }
 .fce-quick-input-footer button {
   margin: 0;
@@ -2985,6 +2982,11 @@ html.fce-quick-input-window .modal-container .modal {
   text-align: center;
 }
 .fce-quick-input-actions { display: flex; flex: none; gap: 8px; margin-left: auto; }
+@container (max-width: 380px) {
+  .fce-quick-input-footer .clickable-icon { padding-inline: 2px; }
+  .fce-quick-input-actions { gap: 4px; }
+  .fce-quick-input-actions button { padding-inline: 4px; font-size: var(--font-ui-smaller); }
+}
 /* Prompt rows keep a fixed check column so names stay left-aligned. */
 .fce-quick-input-choice-row { display: flex; gap: 8px; align-items: center; }
 .fce-quick-input-choice-row .fce-quick-input-choice-name { flex: 1 1 auto; min-width: 0; }
@@ -3088,9 +3090,10 @@ html.fce-quick-input-window .modal-container .modal {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
+  gap: 4px;
+  min-width: 44px;
   height: 44px;
-  padding: 0;
+  padding: 0 6px;
   color: var(--text-muted);
   --icon-size: 20px;
 }

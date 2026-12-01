@@ -1,3 +1,4 @@
+import { quickInputEscapeHandler, updateQuickInputSendButton } from "./quick-input-buttons";
 import { Modal, setIcon, type App } from "obsidian";
 import type { UiStrings } from "../i18n";
 import { normalizeQuickInputVisibility, type NoteInputResult, type QuickInputRequest } from "../note-input";
@@ -53,9 +54,14 @@ export class MobileQuickInput extends Modal {
     this.submission = session;
     const root = this.contentEl.createDiv({ cls: "fce-mobile-quick-input-body" });
     const header = root.createDiv({ cls: "fce-mobile-quick-input-header" });
-    const cancel = header.createEl("button", { cls: "clickable-icon fce-quick-input-cancel", attr: { type: "button", "aria-label": strings.noteInput.cancel } });
+    const cancel = header.createEl("button", { cls: "clickable-icon fce-quick-input-cancel", attr: { type: "button", "aria-label": strings.noteInput.cancel, "aria-keyshortcuts": "Escape" } });
     setIcon(cancel, "x");
+    cancel.createSpan({ text: "Esc" });
     cancel.addEventListener("click", () => this.close());
+    const onEscape = quickInputEscapeHandler(cancel, () =>
+      !session.composing && !this.popup && !this.templates?.active && !this.confirming && !session.pending);
+    root.addEventListener("keydown", onEscape);
+    this.cleanup.push(() => root.removeEventListener("keydown", onEscape));
     header.createDiv({ cls: "fce-mobile-quick-input-heading", text: strings.noteInput.quickInput });
     this.sendButton = header.createEl("button", { cls: "mod-cta fce-quick-input-send", attr: { type: "button" } });
     setIcon(this.sendButton.createSpan({ cls: "fce-quick-input-send-icon", attr: { "aria-hidden": "true" } }), "send");
@@ -84,7 +90,7 @@ export class MobileQuickInput extends Modal {
     this.sendButton.disabled = true;
     try {
       this.editor = createMobileDraftEditor({ app: this.app, container: body, initialValue: "", placeholder: strings.noteInput.inputPlaceholder,
-        onChange: () => this.refresh(), onModEnter: event => {
+        onEscape, onChange: () => this.refresh(), onModEnter: event => {
           if (event.defaultPrevented || event.isComposing || session.composing || this.popup || this.templates?.active) return;
           event.preventDefault(); void this.send();
         } });
@@ -150,9 +156,7 @@ export class MobileQuickInput extends Modal {
     const strings = this.options.getStrings().noteInput, locked = session.pending || !!session.request || !!this.templates?.busy;
     this.templates?.refresh(locked);
     this.sendButton.disabled = !editor || session.pending || session.composing || !!this.templates?.active || !stripEmptyDraftFrontmatter(editor.getValue()).trim() || !target?.valid;
-    const action = session.pending ? strings.sending : target?.mode === "append" ? strings.appendNote : strings.send;
-    if (this.sendLabel) this.sendLabel.textContent = action;
-    this.sendButton.setAttribute("aria-label", action);
+    if (this.sendLabel) updateQuickInputSendButton(this.sendButton, this.sendLabel, strings, target, session.pending);
     if (this.title) this.title.disabled = locked;
     if (this.folderButton) {
       const folderLabel = target?.folderPath || strings.rootFolder;

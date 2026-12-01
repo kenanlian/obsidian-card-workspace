@@ -142,13 +142,14 @@ describe("modeless quick input", async () => {
     expect(submit.mock.calls[0][0]).not.toHaveProperty("template");
   });
 
-  it.each(["en", "zh"] as const)("shows the %s Send label beside its plane and changes the pending text", async (locale) => {
+  it.each(["en", "zh"] as const)("shows keyboard hints alongside the plane and the %s cancel action", async (locale) => {
     language = locale;
     submit.mockReturnValue(new Promise<NoteInputResult>(() => {}));
     await manager.open(window);
-    expect(send().querySelector(".fce-quick-input-send-label")!.textContent).toBe(noteInputStrings[locale].send);
+    expect(send().querySelector(".fce-quick-input-send-label")!.textContent).toBe("Ctrl+↵");
+    expect(send().getAttribute("aria-label")).toBe(noteInputStrings[locale].send);
     expect(send().querySelector('.fce-quick-input-send-icon[data-icon="send"]')).not.toBeNull();
-    expect(cancel().textContent).toBe(noteInputStrings[locale].cancel);
+    expect(cancel().textContent).toBe(`${noteInputStrings[locale].cancel} Esc`);
     setText("draft"); send().click();
     expect(send().querySelector(".fce-quick-input-send-label")!.textContent).toBe(noteInputStrings[locale].sending);
     expect(send().getAttribute("aria-label")).toBe(noteInputStrings[locale].sending);
@@ -181,6 +182,24 @@ describe("modeless quick input", async () => {
     await manager.open(window); expect(state.editors[3].text).toBe("");
   });
 
+  it("cancels only the active draft on an unhandled Escape", async () => {
+    Object.assign(Platform, { isMacOS: true });
+    await manager.open(); await manager.open();
+    expect(send().textContent).toContain("⌘+↵");
+    const title = root(1).querySelector<HTMLInputElement>(".fce-quick-input-title")!;
+    const escape = (options: KeyboardEventInit = {}) => title.dispatchEvent(new KeyboardEvent("keydown",
+      { key: "Escape", bubbles: true, cancelable: true, ...options }));
+    title.addEventListener("keydown", event => event.preventDefault(), { once: true });
+    escape();
+    escape({ isComposing: true });
+    escape({ shiftKey: true });
+    expect(roots()).toHaveLength(2);
+    escape();
+    expect(roots()).toHaveLength(1);
+    expect(state.editors[0].dispose).not.toHaveBeenCalled();
+    expect(state.editors[1].dispose).toHaveBeenCalledOnce();
+  });
+
   it("keeps composition and shortcut submission local to each draft", async () => {
     submit.mockReturnValue(new Promise<NoteInputResult>(() => {}));
     await manager.open(window); await manager.open(window); setText("first"); setText("second", 1);
@@ -193,6 +212,8 @@ describe("modeless quick input", async () => {
     root().dispatchEvent(new Event("compositionend", { bubbles: true }));
     expect(send().disabled).toBe(false); expect(cancel().disabled).toBe(false);
     expect(send(1).disabled).toBe(true); expect(cancel(1).disabled).toBe(true);
+    root(1).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(roots()).toHaveLength(2);
     expect(state.editors[0].readOnly).not.toHaveBeenCalled();
   });
 
@@ -310,7 +331,7 @@ describe("modeless quick input", async () => {
     files.set("Inbox", Object.assign(new TFolder(), { path: "Inbox" }));
     await manager.open(window);
     expect(root().querySelector(".fce-quick-input-destination")).toBeNull();
-    expect(sendLabel()).toBe(strings.send);
+    expect(sendLabel()).toBe("Ctrl+↵");
     expect(folder().title).toBe(strings.rootFolder);
     settings.quickInput = { folderPath: "Inbox", insertPosition: "start", duplicateTitle: "append" };
     settings.quickInputVisibility.title = true;
@@ -318,7 +339,7 @@ describe("modeless quick input", async () => {
     expect(folder().title).toBe("Inbox");
     const title = root().querySelector<HTMLInputElement>(".fce-quick-input-title")!;
     title.value = "Daily"; title.dispatchEvent(new Event("input")); title.dispatchEvent(new Event("blur"));
-    expect(sendLabel()).toBe(strings.send);
+    expect(sendLabel()).toBe("Ctrl+↵");
     files.set("Inbox/Daily.md", Object.assign(new TFile(), { path: "Inbox/Daily.md", extension: "md" }));
     windows.at(-1)!.win.dispatchEvent(new Event("focus"));
     expect(sendLabel()).toBe(strings.appendNote);
@@ -337,7 +358,7 @@ describe("modeless quick input", async () => {
     settings.quickInput = { folderPath: "Inbox", insertPosition: "end", duplicateTitle: "ask" };
     submit.mockRejectedValue(new Error("fail"));
     await manager.open(window); setText("draft");
-    expect(send().title).toBe(`${noteInputStrings.en.send} (Ctrl+Enter)`);
+    expect(send().title).toBe(`${noteInputStrings.en.send} (Ctrl+↵)`);
     send().click(); await tick();
     settings.quickInput = { folderPath: "Other", insertPosition: "start", duplicateTitle: "number" };
     windows.forEach(({ win }) => win.dispatchEvent(new Event("focus")));
@@ -688,7 +709,7 @@ describe("draft target controls", () => {
     files.set("Existing.md", Object.assign(new TFile(), { path: "Existing.md", extension: "md" }));
     await manager.open(); setText("Body");
     editTitle("Existing"); settleTitle();
-    expect(send().querySelector(".fce-quick-input-send-label")!.textContent).toBe(noteInputStrings.en.send);
+    expect(send().querySelector(".fce-quick-input-send-label")!.textContent).toBe("Ctrl+↵");
     expect(state.editors[0].propertiesReadOnly).not.toHaveBeenCalledWith(true);
     submit.mockReturnValue(new Promise(() => {})); send().click();
     expect(prompts.confirms).toHaveLength(0);
@@ -703,7 +724,7 @@ describe("draft target controls", () => {
     files.set("Existing.md", Object.assign(new TFile(), { path: "Existing.md", extension: "md" }));
     await manager.open(); setText("Body");
     editTitle("Existing"); settleTitle();
-    expect(send().querySelector(".fce-quick-input-send-label")!.textContent).toBe(noteInputStrings.en.send);
+    expect(send().querySelector(".fce-quick-input-send-label")!.textContent).toBe("Ctrl+↵");
     send().click();
     expect(submit).not.toHaveBeenCalled();
     const [prompt] = prompts.confirms;

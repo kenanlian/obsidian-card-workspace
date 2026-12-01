@@ -1,6 +1,7 @@
+import { quickInputEscapeHandler, updateQuickInputSendButton } from "./quick-input-buttons";
 import { resolveQuickInputTarget, type QuickInputDraftContext as DraftContext, type QuickInputTarget } from "./quick-input-session";
 import type { RuntimeActionResult } from "../runtime/platform";
-import { Platform, setIcon, type App } from "obsidian";
+import { setIcon, type App } from "obsidian";
 import type { NoteInputStrings } from "../i18n/noteInput";
 import { normalizeQuickInputVisibility, type QuickInputVisibility, type NoteInputResult, type QuickInputRequest } from "../note-input";
 import { NoteCreationService, QuickInputPreflightError } from "../services/NoteCreationService";
@@ -151,7 +152,7 @@ export class QuickInputWindowManager {
     const propertyButton = button("fce-quick-input-property", strings.addProperty, "list", visibility.properties);
     const templateButton = button("fce-quick-input-template", strings.chooseTemplate, "layout-template", visibility.template);
     const actions = footer.createDiv({ cls: "fce-quick-input-actions" });
-    const cancel = actions.createEl("button", { cls: "fce-quick-input-cancel", text: strings.cancel, attr: { type: "button" } });
+    const cancel = actions.createEl("button", { cls: "fce-quick-input-cancel", attr: { type: "button", "aria-keyshortcuts": "Escape" } });
     const send = actions.createEl("button", { cls: "mod-cta", attr: { type: "button" } });
     send.setAttribute("aria-label", strings.send);
     const sendIcon = send.createSpan({ cls: "fce-quick-input-send-icon" });
@@ -159,9 +160,12 @@ export class QuickInputWindowManager {
     setIcon(sendIcon, "send");
     const sendLabel = send.createSpan({ cls: "fce-quick-input-send-label", text: strings.send });
     let draft: Draft | undefined;
+    const onEscape = quickInputEscapeHandler(cancel, () =>
+      !!draft && !draft.composing && !draft.popup && !draft.templates?.active && !draft.pending);
     try {
       const editor = createNativeMarkdownEditor({ app: this.options.app, container: body, placeholder: strings.inputPlaceholder, initialValue: "",
         onChange: () => { if (draft) this.refresh(draft); },
+        onEscape,
         onModEnter: (event) => { if (draft) this.handleModEnter(draft, event); },
       });
       const defaultTitle = this.targets.defaultQuickInputTitle(context.now);
@@ -224,7 +228,7 @@ export class QuickInputWindowManager {
         current.cleanup.push(() => { if (current.titleTimer !== null) win.clearTimeout(current.titleTimer); });
         this.listen(current, title, "keydown", (event) => {
           const key = event as KeyboardEvent;
-          key.stopPropagation();
+          if (key.key !== "Escape") key.stopPropagation();
           if (key.key === "Enter" && !key.ctrlKey && !key.metaKey && !key.isComposing && !current.composing) {
             key.preventDefault(); key.stopPropagation(); current.editor.focus();
           }
@@ -255,6 +259,7 @@ export class QuickInputWindowManager {
         }
         if ((key.ctrlKey || key.metaKey) && !key.altKey && key.key === "Enter") this.handleModEnter(current, key);
       }, true);
+      this.listen(current, win.document, "keydown", event => onEscape(event as KeyboardEvent));
       this.listen(current, root, "focusin", () => this.refresh(current));
       this.listen(current, win, "focus", () => this.updateTarget(current));
       this.listen(current, win, "unload", () => this.closeSession(session));
@@ -403,12 +408,8 @@ export class QuickInputWindowManager {
     if (draft.title) draft.title.disabled = locked;
     draft.folderButton.disabled = draft.boxButton.disabled = locked;
     draft.tagButton.disabled = draft.propertyButton.disabled = locked || target.mode === "append";
-    draft.cancel.textContent = strings.cancel;
-    const action = draft.pending ? strings.sending : target.mode === "append" ? strings.appendNote : strings.send;
-    draft.sendLabel.textContent = action;
-    draft.send.setAttribute("aria-label", action);
-    const shortcut = Platform.isMacOS ? "⌘+Enter" : "Ctrl+Enter";
-    draft.send.title = target.valid ? (draft.pending ? action : `${action} (${shortcut})`) : strings.invalidQuickInputConfig;
+    draft.cancel.textContent = `${strings.cancel} Esc`;
+    updateQuickInputSendButton(draft.send, draft.sendLabel, strings, target, draft.pending);
     draft.root.setAttribute("aria-busy", String(draft.pending));
     this.paintFolder(draft, target, strings);
   }

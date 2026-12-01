@@ -122,6 +122,7 @@ export function createNativeMarkdownEditor(options: {
   initialValue?: string;
   onChange: () => void;
   onModEnter: (event: KeyboardEvent) => void;
+  onEscape?: (event: KeyboardEvent) => boolean;
 }): NativeMarkdownEditor {
   const { app, container, onChange, onModEnter } = options;
   const capabilities = resolveConstructor(app, container.ownerDocument);
@@ -195,7 +196,11 @@ export function createNativeMarkdownEditor(options: {
     app.keymap.pushScope(scope);
     ownsScope = true;
   };
-  // Host hotkeys run before CodeMirror. Handle this shortcut in our own scope.
+  // The host receives relayed keys before the draft DOM. A completion opened
+  // above this scope still gets the first chance to dismiss itself.
+  if (options.onEscape) scope.register([], "Escape", (event) => {
+    if (options.onEscape?.(event)) return false;
+  });
   scope.register(["Mod"], "Enter", (event) => { onModEnter(event); return false; });
   try {
     const owner: Record<string, unknown> = { app, onMarkdownScroll: () => {}, syncScroll: () => {}, getMode: () => "source",

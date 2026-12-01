@@ -4,13 +4,14 @@ import { EditorView } from "@codemirror/view";
 import type { App } from "obsidian";
 import { createNativeMarkdownEditor, NativeMarkdownEditorUnavailable, type NativeMarkdownEditor } from "./native-markdown-editor";
 
-const scopes = vi.hoisted(() => ({ instances: [] as Array<{ handler?: (event: KeyboardEvent) => unknown }> }));
+type ScopeHandlers = Map<string, (event: KeyboardEvent) => unknown>;
+const scopes = vi.hoisted(() => ({ instances: [] as Array<{ handlers: ScopeHandlers }> }));
 vi.mock("obsidian", async (importOriginal) => {
   const original = await importOriginal<Record<string, unknown>>();
   return { ...original, Scope: class {
-    handler?: (event: KeyboardEvent) => unknown;
+    handlers: ScopeHandlers = new Map();
     constructor() { scopes.instances.push(this); }
-    register(_modifiers: unknown, _key: string, handler: (event: KeyboardEvent) => unknown) { this.handler = handler; }
+    register(_modifiers: unknown, key: string, handler: (event: KeyboardEvent) => unknown) { this.handlers.set(key, handler); }
   } };
 });
 
@@ -51,12 +52,13 @@ function fixture(lazy = false) {
   const app = { scope: {}, workspace, keymap, vault: { getMarkdownFiles }, embedRegistry: { embedByExtension: { md: create } } } as unknown as App;
   const onChange = vi.fn();
   const onModEnter = vi.fn();
+  const onEscape = vi.fn(() => true);
   const container = document.createElement("div"); document.body.append(container);
   const open = (target = container, handleModEnter = onModEnter, initialValue = "") => {
-    const adapter = createNativeMarkdownEditor({ app, container: target, placeholder: "Write", initialValue, onChange, onModEnter: handleModEnter });
+    const adapter = createNativeMarkdownEditor({ app, container: target, placeholder: "Write", initialValue, onChange, onEscape, onModEnter: handleModEnter });
     live.push(adapter); return adapter;
   };
-  return { app, container, open, underlying, workspace, keymap, create, probeUnload, destroyed, onChange, onModEnter, note, getMarkdownFiles, EmbedEditor };
+  return { app, container, open, underlying, workspace, keymap, create, probeUnload, destroyed, onChange, onEscape, onModEnter, note, getMarkdownFiles, EmbedEditor };
 }
 
 describe("native Markdown editor compatibility seam", () => {
@@ -218,10 +220,20 @@ describe("native Markdown editor compatibility seam", () => {
     expect(document.activeElement).toBe(input);
   });
 
+  it("handles Escape in the focused draft keymap before the host can consume it", () => {
+    const f = fixture(); f.open().focus();
+    const escape = scopes.instances.at(-1)!.handlers.get("Escape")!;
+    const key = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+    expect(escape(key)).toBe(false);
+    expect(f.onEscape).toHaveBeenCalledWith(key);
+    f.onEscape.mockReturnValue(false);
+    expect(escape(key)).toBeUndefined();
+  });
+
   it("routes ModEnter through its owned scope and removes editing permission while pending", () => {
     const f = fixture(); const adapter = f.open();
     const event = new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true });
-    expect(scopes.instances[scopes.instances.length - 1]!.handler!(event)).toBe(false);
+    expect(scopes.instances[scopes.instances.length - 1]!.handlers.get("Enter")!(event)).toBe(false);
     expect(f.onModEnter).toHaveBeenCalledWith(event);
     const content = f.container.querySelector<HTMLElement>(".cm-content")!;
     adapter.setReadOnly(true); expect(content.getAttribute("contenteditable")).toBe("false");
@@ -265,13 +277,13 @@ describe("native Markdown editor compatibility seam", () => {
     first.focus();
     expect(document.activeElement).toBe(firstContent);
     expect(activeScopes).toHaveLength(1);
-    activeScopes[0].handler!(event);
+    activeScopes[0].handlers.get("Enter")!(event);
     expect(f.onModEnter).toHaveBeenCalledOnce(); expect(otherSend).not.toHaveBeenCalled();
 
     second.focus();
     expect(document.activeElement).toBe(secondContent);
     expect(activeScopes).toHaveLength(1);
-    activeScopes[0].handler!(event);
+    activeScopes[0].handlers.get("Enter")!(event);
     expect(otherSend).toHaveBeenCalledOnce(); expect(f.onModEnter).toHaveBeenCalledOnce();
     const owner = f.workspace.activeEditor;
     expect(first.getValue()).toBe("first draft"); expect(second.getValue()).toBe("");
