@@ -142,6 +142,55 @@ describe("NoteCreationService templates", () => {
     expect(result.file.path).toBe("Notes/2026-10-12 14-05-09.md");
     expect(f.contents.get(result.file.path)).toBe("template 2026/10/12 14:05:09");
   });
+  it("positions new notes and quick input drafts at the first body marker after variable expansion", async () => {
+    const prefix = '---\r\ntitle: "{{cursor}}"\r\nwhen: 2026\r\n---\r\n日期 2026/10/12 🙂';
+    const f = templateFixture('---\r\ntitle: "{{cursor}}"\r\nwhen: {{date:YYYY}}\r\n---\r\n日期 {{date:YYYY/MM/DD}} 🙂{{cursor}}接着{{cursor}} {{Cursor}}');
+    const content = prefix + "接着 {{Cursor}}";
+    const draft = await f.service.readQuickInputTemplate(template(), now);
+    expect(draft).toEqual({ content, cursorOffset: prefix.length, title: TITLE, folderPath: "Notes" });
+    const note = await f.service.createTemplateNote(template(), now);
+    expect(note.cursor).toEqual({ content, offset: prefix.length });
+    expect(f.contents.get(note.file.path)).toBe(content);
+    expect(f.contents.get(template().filePath)).toContain("🙂{{cursor}}接着{{cursor}}");
+  });
+  it("preserves a literal marker in a template filename and leaves an initial body offset at zero", async () => {
+    const f = templateFixture();
+    const definition = template({ filePath: "Templates/Note {{cursor}}.md" });
+    f.file(definition.filePath, "{{cursor}}Body");
+    expect(await f.service.readQuickInputTemplate(definition, now)).toMatchObject({ title: "Note {{cursor}}", cursorOffset: 0, content: "Body" });
+    const result = await f.service.createTemplateNote(definition, now);
+    expect(result.file.path).toBe("Notes/Note {{cursor}}.md");
+    expect(result.cursor).toEqual({ content: "Body", offset: 0 });
+  });
+  it.each([
+    { position: "start", open: true },
+    { position: "start", open: false },
+    { position: "end", open: true },
+    { position: "end", open: false },
+  ] as const)("maps the inserted body marker to the target editor: %j", async ({ position, open }) => {
+    const f = templateFixture("---\r\nstatus: template\r\n---\r\n{{time:HH:mm}}\r\n摘要：{{cursor}}正文");
+    const properties = "---\r\nstatus: original\r\n---\r\n";
+    const old = properties + "old body";
+    const target = f.file(`Notes/${TITLE}.md`, open ? "old disk body" : old);
+    if (open) f.open(target, old);
+    const prefix = position === "start" ? `${properties}\r\n14:05\r\n摘要：` : `${old}\r\n\r\n14:05\r\n摘要：`;
+    const content = prefix + (position === "start" ? "正文\r\n\r\nold body" : "正文");
+    const result = await f.service.createTemplateNote(template({ existingNoteInsertPosition: position }), now);
+    expect(result.cursor).toEqual({ content, offset: prefix.length });
+    expect(f.contents.get(target.path)).toBe(content);
+  });
+  it.each(["start", "end"] as const)("can locate a marker-only body at the %s without writing", async position => {
+    const f = templateFixture("---\nstatus: template\n---\n \n{{cursor}}\n");
+    const properties = "---\nstatus: original\n---\n";
+    const content = properties + "unsaved body";
+    const target = f.file(`Notes/${TITLE}.md`, "old disk body");
+    const editor = f.open(target, content);
+    const result = await f.service.createTemplateNote(template({ existingNoteInsertPosition: position }), now);
+    expect(result.cursor).toEqual({ content, offset: position === "start" ? properties.length : content.length });
+    expect(editor.replaceRange).not.toHaveBeenCalled();
+    expect(editor.view.save).not.toHaveBeenCalled();
+    expect(f.vault.process).not.toHaveBeenCalled();
+  });
   it("overrides individual date/time formats in properties and body without changing template defaults", async () => {
     const f = templateFixture('---\nwhen: "{{date:YYYY-MM-DD[T]HH:mm:ss}}"\n---\n{{date}} | {{date:YYYY-MMMM-DD}} | {{date:YYYY/MM/DD}}\n{{time}} | {{time:HH:mm}} | {{date:HH:mm:ss}} | {{time:YYYY-MM-DD}}\n{{date:YYYY-MMMM-DD}}');
     const result = await f.service.createTemplateNote(template(), now);

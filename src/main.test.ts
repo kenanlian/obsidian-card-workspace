@@ -390,7 +390,8 @@ vi.mock("./view/FolderCardView", () => {
 vi.mock("./input/QuickInputView", () => ({ QUICK_INPUT_VIEW: "card-workspace-quick-input", QuickInputView: class {} }));
 vi.mock("./view/actions/template-actions", () => ({ TemplateActions: class { appendFileMenu() {} } }));
 
-vi.mock("obsidian", () => {
+vi.mock("obsidian", async () => {
+  const { getFrontMatterInfo } = await vi.importActual<typeof import("./__mocks__/obsidian")>("./__mocks__/obsidian");
   class MockComponent {
     load = vi.fn();
     unload = vi.fn();
@@ -517,6 +518,7 @@ vi.mock("obsidian", () => {
     Notice: MockNotice,
     Menu: MockMenu,
     addIcon,
+    getFrontMatterInfo,
     getAllTags: vi.fn((cache: { path?: string } | null) => {
       return obsidianMockState.vaultTagsByPath[cache?.path ?? ""] ?? null;
     }),
@@ -2743,6 +2745,50 @@ describe("CardWorkspacePlugin indexed search lifecycle", () => {
     expect(tab.refreshTemplateOptions).toHaveBeenCalledTimes(3);
     await plugin.saveSettings({ quickInputTemplateId: "missing" });
     expect(tab.refreshTemplateOptions).toHaveBeenCalledTimes(4);
+  });
+
+  it("warns on saved template bodies with multiple cursor markers until corrected", async () => {
+    const { plugin, app } = createPluginHarness();
+    plugin.onload(); await waitForPluginLoad(plugin);
+    const file = Object.assign(new TFile(), { path: "Templates/daily.md", extension: "md" });
+    await plugin.saveSettings({ noteTemplates: [{ id: "daily", filePath: file.path, targetFolderPath: "", dateFormat: "YYYY-MM-DD", timeFormat: "HH:mm:ss" }] });
+    app.vault.getAbstractFileByPath.mockImplementation((path: string) => path === file.path ? file : null);
+    const warning = plugin.getUiStrings().noteInput.templateMultipleCursorMarkers(file.path);
+    const warnings = () => obsidianMockState.notices.filter(notice => notice === warning);
+    const modify = obsidianMockState.vaultCallbacks.modify;
+    app.vault.cachedRead.mockClear();
+    modify(Object.assign(new TFile(), { path: "ordinary.md", extension: "md" }));
+    expect(app.vault.cachedRead).not.toHaveBeenCalled();
+
+    const save = async (content: string) => {
+      app.vault.cachedRead.mockResolvedValueOnce(content);
+      modify(file);
+      await Promise.resolve();
+    };
+    await save('---\nexample: "{{cursor}} {{cursor}}"\n---\n{{cursor}}');
+    expect(warnings()).toHaveLength(0);
+    await save("First {{cursor}} and second {{cursor}}");
+    expect(warnings()).toHaveLength(1);
+    await save("Updated {{cursor}} and second {{cursor}}");
+    expect(warnings()).toHaveLength(1);
+    await save("Just one {{cursor}}");
+    await save("First {{cursor}} and second {{cursor}}");
+    expect(warnings()).toHaveLength(2);
+  });
+
+  it("ignores a saved template validation result superseded by a newer save", async () => {
+    const { plugin, app } = createPluginHarness();
+    plugin.onload(); await waitForPluginLoad(plugin);
+    const file = Object.assign(new TFile(), { path: "Templates/daily.md", extension: "md" });
+    await plugin.saveSettings({ noteTemplates: [{ id: "daily", filePath: file.path, targetFolderPath: "", dateFormat: "YYYY-MM-DD", timeFormat: "HH:mm:ss" }] });
+    app.vault.getAbstractFileByPath.mockReturnValue(file);
+    const earlier = deferred<string>();
+    app.vault.cachedRead.mockReturnValueOnce(earlier.promise).mockResolvedValueOnce("Corrected {{cursor}}");
+    obsidianMockState.vaultCallbacks.modify(file);
+    obsidianMockState.vaultCallbacks.modify(file);
+    earlier.resolve("{{cursor}} obsolete {{cursor}}");
+    await Promise.resolve();
+    expect(obsidianMockState.notices).not.toContain(plugin.getUiStrings().noteInput.templateMultipleCursorMarkers(file.path));
   });
 
   it("runs initial navigation reconciliation with zero vault events", async () => {

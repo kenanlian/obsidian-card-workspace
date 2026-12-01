@@ -12,7 +12,9 @@ Template note titles come from the template filename. An unchanged initial title
 
 Use `{{date:YYYY-MMMM-DD}}` or `{{time:HH:mm}}` to override the format at a specific position, following Obsidian's Templates syntax. Inline formats accept Moment.js format tokens independently of the row menu's preset formats; `{{date}}` and `{{time}}` still use the template's settings. Empty overrides (`{{date:}}`, `{{time:}}`) also use those settings. All variables share the same local time snapshot.
 
-After creating a note or inserting template content, the note opens in editing mode with the cursor at the end of that content, scrolled into view and ready for typing. For insertion at the start, the cursor is before the original body. Switching notes, typing, or starting another open while work is pending cancels the old automatic positioning.
+Write `Summary: {{cursor}}` in the template body to start typing after `Summary: `. This works when loading a template in desktop or mobile quick input and when creating or inserting into a note from the Templates section. Use at most one marker in the template body. Saving a registered template with more than one shows a notice. If you use the template before correcting it, the first marker sets the position and expansion removes every marker from the body. Markers in filenames and YAML properties are literal text.
+
+After creating a note or inserting template content, the note opens in editing mode and scrolls to the cursor. Without a marker, the cursor starts at the end of the new content, before the original body when inserting at the start. Switching notes, typing, or starting another open while work is pending cancels the old automatic positioning.
 
 Use the search icon beside the paper-plane button on the right of the navigation header to expand the independent navigation filter; click again to clear and hide it. The filter uses the card search control's appearance without history suggestions. Its clear button clears the query and keeps focus; Escape keeps the query. The paper-plane button, or the **Open quick input** command, opens a new independent desktop window each time. Drafts start blank by default; **Default quick input template** in settings can prefill them from a registered template. Several quick-input windows can stay open together, including while the main window is minimized. Opening another focuses only the new draft; existing drafts stay on top by default and keep their independent pin state. Each draft is a compact card with a colored frame: drag the three-dot grip at the top to move it, or resize its edges/corners. The footer shows a folder selector by default. Settings provide six independent visibility switches for title, folder, card boxes, tags, properties and the template selector. The template selector is hidden by default; the other five controls start enabled. Visibility changes apply to new windows. Clicking elsewhere keeps the draft; Cancel discards it. Enter inserts a newline and Ctrl/Cmd+Enter sends; composition input cannot send accidentally.
 
@@ -50,11 +52,13 @@ Quick input uses an internal native Markdown editor capability adapter. If the h
 
 可使用 `{{date:YYYY-MMMM-DD}}`、`{{time:HH:mm}}` 在具体位置覆盖格式，语法与 Obsidian 官方“模板”插件一致。冒号后的格式支持 Moment.js 格式标记，不受行菜单预设格式的限制；普通 `{{date}}`、`{{time}}` 仍使用模板设置。空格式（`{{date:}}`、`{{time:}}`）也使用模板设置。全部变量共用同一个本地时间快照。
 
-创建笔记或插入模板正文后，笔记自动进入编辑模式，光标停在本次正文末尾，并滚动到可见位置，可直接继续输入。选择开头插入时，光标位于新增正文之后、原有正文之前。等待期间切换笔记、输入内容或发起新的打开操作，会取消旧请求的自动定位。
+在模板正文中写 `摘要：{{cursor}}`，光标就会停在“摘要：”后。桌面和移动端速记加载模板时均可定位，点击模板创建笔记或插入已有笔记时也适用。模板正文最多使用一个标记。保存已注册的模板时，如果正文里有多个标记，会提示删除多余的标记。如果修正前使用该模板，光标会停在第一个标记处，展开时会移除正文中的全部标记。文件名和 YAML 属性里的标记按普通文本处理。
 
-导航顶部右侧、纸飞机旁的搜索图标展开独立导航筛选，再次点击清空并收起。搜索框沿用卡片搜索的样式，不提供历史建议；清除按钮清空查询并保留焦点，Escape 保留查询。最右侧纸飞机或“打开快速输入”命令每次打开一个新的空白草稿；快速输入不使用模板。每个草稿使用独立的桌面窗口，可同时打开多个；主窗口最小化后仍可输入和发送。再次打开时，焦点落在新草稿；每个草稿默认置顶，已有草稿保持各自的置顶状态。草稿是带彩色边框的小卡片：拖动顶部三点手柄移动，拖动边角调整大小。底部默认显示文件夹选择。设置提供标题、文件夹、卡片盒、标签、属性五项独立可见性开关，默认仅显示文件夹；可见性变更仅影响之后打开的窗口。失焦保留，取消丢弃。Enter 换行，Ctrl/Cmd+Enter 发送，输入法组合期间不发送。
+创建笔记或插入模板正文后，笔记自动进入编辑模式并滚动到光标位置。模板没有标记时，光标位于本次正文末尾。如果选择开头插入，这个位置就在原有正文之前。等待期间切换笔记、输入内容或发起新的打开操作，会取消旧请求的自动定位。
 
-可选标题位于编辑区域顶部，与属性和正文共用滚动区域，沿用主题内联标题字体并缩小字号，不依赖 Obsidian 全局标题开关，且只决定文件名。标题初始为空，以本草稿默认文件名作为占位提示，留空即使用默认文件名；Enter 进入正文，首次打开仍聚焦正文。隐藏标题时沿用发送时的时间戳命名。文件夹和卡片盒按钮打开 Obsidian 原生搜索弹框（与命令面板同款），居中显示在草稿窗口内。文件夹建议按路径排序、模糊搜索所有已有文件夹（含仓库根目录），方向键移动、Enter 选择，选择后关闭弹框并回到正文。卡片盒支持多选：Enter 或点击切换选中且弹框保持打开，Esc 完成选择，按钮显示已选数量，每个新草稿默认不选；发送后将最终整篇笔记加入所选盒子，不会移除已有成员关系。
+导航顶部右侧、纸飞机旁的搜索图标展开独立导航筛选，再次点击清空并收起。搜索框沿用卡片搜索的样式，不提供历史建议；清除按钮清空查询并保留焦点，Escape 保留查询。最右侧纸飞机或“打开快速输入”命令每次打开一个新草稿。可在设置中选择“快速输入默认模板”预填草稿，也可启用“显示模板选择器”后在当前草稿中手动选择模板。每个草稿使用独立的桌面窗口，可同时打开多个；主窗口最小化后仍可输入和发送。再次打开时，焦点落在新草稿；每个草稿默认置顶，已有草稿保持各自的置顶状态。草稿是带彩色边框的小卡片：拖动顶部三点手柄移动，拖动边角调整大小。底部默认显示文件夹选择。设置提供标题、文件夹、卡片盒、标签、属性和模板选择器六项独立可见性开关，默认隐藏模板选择器，其余控件默认显示；可见性变更仅影响之后打开的窗口。失焦保留，取消丢弃。Enter 换行，Ctrl/Cmd+Enter 发送，输入法组合期间不发送。
+
+可选标题位于编辑区域顶部，与属性和正文共用滚动区域，沿用主题内联标题字体并缩小字号，不依赖 Obsidian 全局标题开关，且只决定文件名。未使用模板时，标题初始为空，以本草稿默认文件名作为占位提示，留空即使用默认文件名；隐藏标题时使用发送时的时间戳命名。使用模板时，标题控件隐藏也会采用模板生成的标题。Enter 进入正文，首次打开时聚焦正文。文件夹和卡片盒按钮打开 Obsidian 原生搜索弹框（与命令面板同款），居中显示在草稿窗口内。文件夹建议按路径排序、模糊搜索所有已有文件夹（含仓库根目录），方向键移动、Enter 选择，选择后关闭弹框并回到正文。卡片盒支持多选：Enter 或点击切换选中且弹框保持打开，Esc 完成选择，按钮显示已选数量，每个新草稿默认不选；发送后将最终整篇笔记加入所选盒子，不会移除已有成员关系。
 
 “添加标签”创建或聚焦草稿的原生 `tags` 输入。“添加属性”和 **Ctrl+;** 执行同一属性添加操作，按钮隐藏时快捷键仍有效。复杂或无效 YAML 保留源码编辑，完全为空的属性区不会写入笔记。“标题与已有笔记同名时”设为“追加到该笔记”时，按当前文件夹和标题判断“新建”或“追加”，标题在停止输入后判断，同名笔记已存在时发送按钮显示为“追加”；追加时草稿属性只读，仅插入正文并保留目标原有属性。改回新目标后恢复属性编辑并保留草稿值。若发送预检与写入时的目标状态不同，需要再次发送。笔记已保存但盒子持久化失败时，会提示已保存路径，重试只完成盒子步骤。发送或不确定保存结果的重试期间，目标和内容均保持锁定。
 

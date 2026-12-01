@@ -5,6 +5,7 @@ import {
   NOTE_TEMPLATE_DATE_FORMATS,
   NOTE_TEMPLATE_TIME_FORMATS,
   QUICK_INPUT_DUPLICATE_TITLES,
+  TEMPLATE_CURSOR_MARKER,
   type NoteInputResult,
   type QuickInputTemplateDraft,
   type TemplateNoteCursor,
@@ -74,36 +75,45 @@ export class NoteCreationService {
   /** Prepare the complete template draft without creating or modifying a vault note. */
   async readQuickInputTemplate(template: NoteTemplateDefinition, now = new Date()): Promise<QuickInputTemplateDraft> {
     const target = this.resolveTemplateTarget({ ...template }, new Date(now.getTime()));
-    const content = this.replaceTemplateVariables(await this.readLatest(target.file), target);
+    const { content, cursorOffset } = this.expandTemplateContent(await this.readLatest(target.file), target);
     this.validateTemplateTarget(target);
     const folderPath = this.requireFolder(target.template.targetFolderPath!);
     const title = target.path.slice(folderPath ? folderPath.length + 1 : 0, -3);
-    return { content, title, folderPath };
+    return { content, title, folderPath, ...(cursorOffset === undefined ? {} : { cursorOffset }) };
   }
 
   async createTemplateNote(template: NoteTemplateDefinition, now = new Date()): Promise<TemplateNoteResult> {
     const target = this.resolveTemplateTarget({ ...template }, new Date(now.getTime()));
     return this.serialize(target.path, async () => {
       this.validateTemplateTarget(target);
-      const content = this.replaceTemplateVariables(await this.readLatest(target.file), target);
+      const { content, cursorOffset, bodyStart } = this.expandTemplateContent(await this.readLatest(target.file), target);
       this.validateTemplateTarget(target);
       const existing = this.existingTarget(target);
       if (existing) {
-        const body = content.slice(getFrontMatterInfo(content).contentStart);
-        const cursor = body.trim() ? await this.insertTemplateBody(existing, body, target.template.existingNoteInsertPosition ?? "end") : undefined;
+        const start = bodyStart ?? getFrontMatterInfo(content).contentStart;
+        const body = content.slice(start);
+        const position = target.template.existingNoteInsertPosition ?? "end";
+        let cursor: TemplateNoteCursor | undefined;
+        if (body.trim()) {
+          const offsetInBody = cursorOffset === undefined ? body.length : cursorOffset - start;
+          cursor = await this.insertTemplateBody(existing, body, position, offsetInBody);
+        } else if (cursorOffset !== undefined) {
+          const latest = (await this.readCurrentTarget(existing)).content;
+          cursor = { content: latest, offset: resolveInsertionOffset(latest, position) };
+        }
         return { file: existing, created: false, ...(cursor ? { cursor } : {}) };
       }
-      return { file: await this.app.vault.create(target.path, content), created: true, cursor: { content, offset: content.length } };
+      return { file: await this.app.vault.create(target.path, content), created: true, cursor: { content, offset: cursorOffset ?? content.length } };
     });
   }
 
-  private async insertTemplateBody(file: TFile, body: string, position: "start" | "end"): Promise<TemplateNoteCursor> {
+  private async insertTemplateBody(file: TFile, body: string, position: "start" | "end", offsetInBody: number): Promise<TemplateNoteCursor> {
     const path = file.path;
     const view = this.findMarkdownView(file);
     if (view) {
       const latest = view.editor.getValue();
       const insertion = buildInsertion(latest, body, position);
-      const cursor = { content: applyInsertion(latest, insertion), offset: insertion.cursorOffset };
+      const cursor = { content: applyInsertion(latest, insertion), offset: insertion.bodyOffset + offsetInBody };
       view.editor.replaceRange(insertion.text, view.editor.offsetToPos(insertion.offset), undefined, "card-workspace-template");
       await view.save();
       return cursor;
@@ -114,7 +124,7 @@ export class NoteCreationService {
       // An editor opened while process waited owns the latest unsaved content.
       if (this.findMarkdownView(file)) throw new NoteInputError("target-changed");
       const insertion = buildInsertion(content, body, position);
-      offset = insertion.cursorOffset;
+      offset = insertion.bodyOffset + offsetInBody;
       return applyInsertion(content, insertion);
     });
     return { content, offset };
@@ -286,7 +296,7 @@ export class NoteCreationService {
     const date = this.format(now, dateFormat);
     const time = this.format(now, timeFormat);
     const target = { template, file, path: "", now, date, time };
-    target.path = joinNotePath(folder, sanitizeNoteFilename(this.replaceTemplateVariables(file.basename, target)));
+    target.path = joinNotePath(folder, sanitizeNoteFilename(this.expandTemplateText(file.basename, target).content));
     if (target.path === file.path) throw new NoteInputError("target-conflict");
     return target;
   }
@@ -351,9 +361,30 @@ export class NoteCreationService {
     return formatDate(now).format(format);
   }
 
-  private replaceTemplateVariables(text: string, target: Pick<TemplateTarget, "now" | "date" | "time">): string {
-    return text.replace(/\{\{(date|time)(?::([^{}\r\n]*))?\}\}/g,
-      (_match, variable: "date" | "time", format?: string) => format ? this.format(target.now, format) : target[variable]);
+  private expandTemplateContent(source: string, target: TemplateTarget): { content: string; cursorOffset?: number; bodyStart?: number } {
+    if (source.includes(TEMPLATE_CURSOR_MARKER)) {
+      const sourceBodyStart = getFrontMatterInfo(source).contentStart;
+      const body = this.expandTemplateText(source.slice(sourceBodyStart), target, true);
+      if (body.cursorOffset !== undefined) {
+        const prefix = this.expandTemplateText(source.slice(0, sourceBodyStart), target).content;
+        return { content: prefix + body.content, cursorOffset: prefix.length + body.cursorOffset, bodyStart: prefix.length };
+      }
+    }
+    return this.expandTemplateText(source, target);
+  }
+
+  private expandTemplateText(text: string, target: TemplateTarget, trackCursor = false): { content: string; cursorOffset?: number } {
+    let cursorOffset: number | undefined;
+    let lengthChange = 0;
+    const content = text.replace(/\{\{(?:(date|time)(?::([^{}\r\n]*))?|cursor)\}\}/g,
+      (match, variable: "date" | "time" | undefined, format: string | undefined, offset: number) => {
+        if (!variable && !trackCursor) return match;
+        if (!variable) cursorOffset ??= offset + lengthChange;
+        const replacement = variable ? (format ? this.format(target.now, format) : target[variable]) : "";
+        lengthChange += replacement.length - match.length;
+        return replacement;
+      });
+    return { content, cursorOffset };
   }
 
   private findMarkdownView(file: TFile): MarkdownView | null {
@@ -424,16 +455,20 @@ function buildScopeContent(request: ScopeNoteRequest): string {
   return lines.length ? `---\n${lines.join("\n")}\n---\n\n` : "";
 }
 
-interface TextInsertion { offset: number; text: string; cursorOffset: number }
+interface TextInsertion { offset: number; text: string; bodyOffset: number }
+
+function resolveInsertionOffset(content: string, position: "start" | "end"): number {
+  return position === "end" ? content.length : getFrontMatterInfo(content).contentStart;
+}
 
 function buildInsertion(content: string, text: string, position: "start" | "end"): TextInsertion {
   const newline = content.includes("\r\n") ? "\r\n" : "\n";
-  const offset = position === "end" ? content.length : getFrontMatterInfo(content).contentStart;
+  const offset = resolveInsertionOffset(content, position);
   const before = content.slice(0, offset);
   const after = content.slice(offset);
   const leading = before.length ? Math.max(0, 2 - trailingNewlines(before)) : 0;
   const trailing = after.length ? Math.max(0, 2 - leadingNewlines(after)) : 0;
-  return { offset, text: `${newline.repeat(leading)}${text}${newline.repeat(trailing)}`, cursorOffset: offset + leading * newline.length + text.length };
+  return { offset, text: `${newline.repeat(leading)}${text}${newline.repeat(trailing)}`, bodyOffset: offset + leading * newline.length };
 }
 
 function trailingNewlines(text: string): number { return text.match(/(?:\r?\n)+$/)?.[0].match(/\n/g)?.length ?? 0; }

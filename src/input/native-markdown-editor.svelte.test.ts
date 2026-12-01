@@ -68,9 +68,12 @@ describe("native Markdown editor compatibility seam", () => {
     const cm = EditorView.findFromDOM(f.container.querySelector(".cm-content")!)!;
     expect(adapter.getValue()).toBe(text);
     expect(cm.state.selection.main.head).toBe(text.length);
+    adapter.focus();
+    expect(document.activeElement).toBe(cm.contentDOM);
     cm.dispatch({ changes: { from: 0, insert: "blocked" } });
     expect(adapter.getValue()).toBe(text);
     adapter.setReadOnly(false);
+    expect(document.activeElement).toBe(cm.contentDOM);
     cm.dispatch({ changes: { from: text.length, insert: " edited" } });
     expect(adapter.getValue()).toBe(text + " edited");
   });
@@ -83,6 +86,20 @@ describe("native Markdown editor compatibility seam", () => {
     expect(cm.state.selection.main.head).toBe(text.length);
     cm.dispatch({ changes: { from: text.length, insert: "\nmy input" } });
     expect(adapter.getValue()).toBe(`${text}\nmy input`);
+  });
+  it("replaces the draft and places the caret using CodeMirror offsets for CRLF source", () => {
+    const f = fixture(); const editor = f.open();
+    const prefix = "---\r\nstatus: draft\r\n---\r\n";
+    const body = "摘要：🙂";
+    const cm = EditorView.findFromDOM(f.container.querySelector(".cm-content")!)!;
+    editor.setValue(prefix + body, prefix.length);
+    editor.focus();
+    const anchor = prefix.replace(/\r\n/g, "\n").length;
+    expect(cm.state.selection.main).toMatchObject({ anchor, head: anchor });
+    cm.dispatch(cm.state.replaceSelection("输入"));
+    expect(editor.getValue()).toBe(prefix.replace(/\r\n/g, "\n") + "输入" + body);
+    editor.setValue("next", 0);
+    expect(cm.state.selection.main.head).toBe(0);
   });
   it("initializes hosts that defer the surface until set and observes native document transactions", () => {
     const f = fixture(true); const adapter = f.open();

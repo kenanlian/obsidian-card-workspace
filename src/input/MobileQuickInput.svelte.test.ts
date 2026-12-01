@@ -157,23 +157,32 @@ describe("mobile quick input templates", () => {
   }
   const templateButton = () => document.querySelector<HTMLButtonElement>(".fce-quick-input-template")!;
   it("selects a full template into source fallback and submits its title and folder", async () => {
+    readTemplate.mockResolvedValueOnce("---\r\ntags: [template]\r\n---\r\n模板 {{date:YYYY}} 🙂{{cursor}}后续");
     register(); templateButton().click();
     expect(state.picker!.candidates).toEqual([{ id: "", name: "不使用模板" }, { id: "daily", name: "日记" }]);
     state.picker!.onClose(); state.picker!.select("daily"); await tick(); await tick();
     expect(field().value).toMatch(/模板 \d{4}/);
+    const anchor = field().value.indexOf("后续");
+    expect(field().selectionStart).toBe(anchor);
+    expect(field().selectionEnd).toBe(anchor);
+    expect(field().value).not.toContain("{{cursor}}");
+    field().setRangeText("手输 {{cursor}}", anchor, anchor, "end");
+    field().dispatchEvent(new Event("input", { bubbles: true }));
     const title = document.querySelector<HTMLInputElement>(".fce-quick-input-title")!.value;
     expect(title).toMatch(/^Daily \d{4}$/);
     expect(document.querySelector(".fce-quick-input-folder")!.textContent).toBe("Inbox");
     expect(settings.quickInputTemplateId).toBeNull();
     send().click(); await tick();
-    expect(submit).toHaveBeenCalledWith(expect.objectContaining({ text: expect.stringContaining("tags: [template]"), target: { title, folderPath: "Inbox" } }));
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({ text: expect.stringMatching(/tags: \[template\][\s\S]*手输 \{\{cursor\}\}后续/), target: { title, folderPath: "Inbox" } }));
   });
   it("loads a configured default and clears it for only this draft", async () => {
+    readTemplate.mockResolvedValueOnce("{{cursor}}模板");
     register(); settings.quickInputTemplateId = "daily";
     const app = modal.app; modal.dispose();
     modal = new MobileQuickInput({ app, phone: true, getSettings: () => settings, getStrings: () => getUiStrings("zh"), submit: request => submit(request) as never, notify });
     modal.open(); await tick(); await tick();
     expect(field().value).toContain("模板");
+    expect(field().selectionStart).toBe(0);
     templateButton().click(); state.picker!.onClose(); state.picker!.select(""); await tick();
     expect(field().value).toBe(""); expect(settings.quickInputTemplateId).toBe("daily");
     expect(document.querySelector<HTMLInputElement>(".fce-quick-input-title")!.value).toBe("");

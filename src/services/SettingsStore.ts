@@ -497,6 +497,10 @@ export class SettingsStore {
     return normalizeSettings(this.memory);
   }
 
+  hasTemplateFile(path: string): boolean {
+    return this.memory.noteTemplates.some(template => template.filePath === path);
+  }
+
   updatePreferences(patch: Partial<PreferencesSettings>): Promise<ViewUpdateIntent | null> {
     return this.commitPatch(patch, "immediate");
   }

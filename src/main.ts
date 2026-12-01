@@ -14,7 +14,7 @@ import { NoteCreationService, NoteInputError } from "./services/NoteCreationServ
 import { TemplateStorageService } from "./services/TemplateStorageService";
 import { TemplateActions } from "./view/actions/template-actions";
 import { focusTemplateEditor, focusTemplateNote } from "./input/template-editor";
-import type { QuickInputRequest, TemplateNoteCursor } from "./note-input";
+import { TEMPLATE_CURSOR_MARKER, type QuickInputRequest, type TemplateNoteCursor } from "./note-input";
 import { TemplateReferenceReconciler } from "./services/TemplateReferenceReconciler";
 import { QUICK_INPUT_VIEW, QuickInputView } from "./input/QuickInputView";
 import { createRuntimePlatformServices } from "./runtime/platform-services";
@@ -35,6 +35,7 @@ import {
   WorkspaceLeaf,
   View,
   debounce,
+  getFrontMatterInfo,
 } from "obsidian";
 import { isSupportedImagePath } from "./images/image-source";
 import { ThumbnailService } from "./images/ThumbnailService";
@@ -121,6 +122,7 @@ export default class CardWorkspacePlugin extends Plugin {
   private readonly templateReferenceReconciler = new TemplateReferenceReconciler({
     getSettings: () => this.getSettings(), saveSettings: (patch) => this.saveSettings(patch),
   });
+  private readonly templateCursorWarnings = new WeakMap<TFile, { warned: boolean }>();
   private readonly uiLanguage: UiLanguage = resolveUiLanguage();
   private readonly settingsStore = new SettingsStore({
     load: () => this.loadData(),
@@ -1192,6 +1194,9 @@ export default class CardWorkspacePlugin extends Plugin {
     this.registerEvent(
       this.app.vault.on("modify", (file) => {
         this.dispatchVaultMutation(this.buildVaultMutationEvent("modify", file, null));
+        if (file instanceof TFile && file.extension.toLowerCase() === "md") {
+          this.runDetached(this.checkSavedTemplateCursor(file), "Saved template validation failed.");
+        }
       }),
     );
 
@@ -1206,6 +1211,26 @@ export default class CardWorkspacePlugin extends Plugin {
         this.dispatchVaultMutation(this.buildVaultMutationEvent("rename", file, oldPath));
       }),
     );
+  }
+
+  private async checkSavedTemplateCursor(file: TFile): Promise<void> {
+    const path = file.path;
+    if (this.disposed || !this.settingsStore.hasTemplateFile(path)) return;
+
+    const check = { warned: this.templateCursorWarnings.get(file)?.warned ?? false };
+    this.templateCursorWarnings.set(file, check);
+    const content = await this.app.vault.cachedRead(file);
+    if (this.disposed || this.templateCursorWarnings.get(file) !== check || file.path !== path
+      || this.app.vault.getAbstractFileByPath(path) !== file || !this.settingsStore.hasTemplateFile(path)) return;
+
+    const bodyStart = getFrontMatterInfo(content).contentStart;
+    const first = content.indexOf(TEMPLATE_CURSOR_MARKER, bodyStart);
+    if (first === -1 || content.indexOf(TEMPLATE_CURSOR_MARKER, first + TEMPLATE_CURSOR_MARKER.length) === -1) {
+      this.templateCursorWarnings.delete(file);
+    } else if (!check.warned) {
+      check.warned = true;
+      new Notice(this.getUiStrings().noteInput.templateMultipleCursorMarkers(path));
+    }
   }
 
   private async loadSettings(): Promise<void> {

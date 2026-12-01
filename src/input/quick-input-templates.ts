@@ -83,7 +83,7 @@ export class QuickInputTemplates {
       if (template && !this.options.getTemplates().some(entry => entry.id === id && entry.filePath === template.filePath)) {
         throw new Error(this.options.getStrings().templateNotFound);
       }
-      editor.setValue(draft?.content ?? "");
+      editor.setValue(draft?.content ?? "", draft?.cursorOffset);
       this.options.applyDestination(draft);
       this.destinationBaseline = this.options.destinationSignature();
       this.baseline = editor.getValue();

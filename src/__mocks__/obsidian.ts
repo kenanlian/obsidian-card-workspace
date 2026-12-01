@@ -62,6 +62,11 @@ export function normalizePath(path: string): string {
   return path.trim().replace(/\\/g, "/").replace(/\/{2,}/g, "/").replace(/^\/+|\/+$/g, "");
 }
 
+export function getFrontMatterInfo(content: string) {
+  const match = /^(?:\uFEFF)?---\r?\n[\s\S]*?^(?:---|\.\.\.)(?:\r?\n|$)/m.exec(content);
+  return { contentStart: match?.index === 0 ? match[0].length : 0 };
+}
+
 // Mock Obsidian module for testing
 /** Mirrors the host prompt: mounts into the active document, closes before choosing, and calls onClose on close. */
 export class FuzzySuggestModal<T> {

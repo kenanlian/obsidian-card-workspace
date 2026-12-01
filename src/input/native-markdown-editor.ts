@@ -12,7 +12,7 @@ import { createDraftPropertiesEditor, type DraftPropertiesEditor, type NativePro
 
 export interface NativeMarkdownEditor {
   getValue(): string;
-  setValue(value: string): void;
+  setValue(value: string, cursorOffset?: number): void;
   focus(): void;
   flush(): void;
   setReadOnly(value: boolean): void;
@@ -139,7 +139,8 @@ export function createNativeMarkdownEditor(options: {
         // Native Chromium carets use the full line height beside an empty
         // placeholder. CodeMirror measures text bounds consistently instead.
         drawSelection(),
-        Prec.highest(editable.of([EditorState.readOnly.of(false), EditorView.editable.of(true), EditorView.contentAttributes.of({ contenteditable: "true" })])),
+        Prec.highest(editable.of([EditorState.readOnly.of(false), EditorView.editable.of(true),
+          EditorView.contentAttributes.of({ contenteditable: "true", tabindex: "0" })])),
         propertiesExtension.of([]),
         EditorState.transactionFilter.of((transaction) => {
           if (replacingDocument || !transaction.docChanged || (!propertiesReadOnly && !allReadOnly)) return transaction;
@@ -224,18 +225,21 @@ export function createNativeMarkdownEditor(options: {
     const editor = native;
     return {
       getValue: () => editor.editor.getValue(),
-      setValue: (value) => {
+      setValue: (value, cursorOffset) => {
         if (disposed) return;
+        const cm = editor.editor.cm;
+        const document = cm.state.toText(value);
+        const anchor = cursorOffset === undefined ? document.length : cm.state.toText(value.slice(0, cursorOffset)).length;
         replacingDocument = true;
         try {
-          editor.editor.cm.dispatch({ changes: { from: 0, to: editor.editor.cm.state.doc.length, insert: value },
-            selection: { anchor: value.length }, scrollIntoView: true });
+          cm.dispatch({ changes: { from: 0, to: cm.state.doc.length, insert: document },
+            selection: { anchor }, scrollIntoView: true });
         } finally { replacingDocument = false; }
       },
       focus: () => {
         if (disposed) return;
         const cm = editor.editor.cm;
-        const start = draftFrontmatterSource(editor.editor.getValue()).length;
+        const start = draftFrontmatterSource(cm.state.doc.toString()).length;
         const selection = cm.state.selection.main;
         if (selection.from < start) cm.dispatch({ selection: { anchor: Math.max(start, selection.anchor), head: Math.max(start, selection.head) }, scrollIntoView: true });
         cm.focus();
@@ -266,8 +270,9 @@ export function createNativeMarkdownEditor(options: {
         if (!disposed) {
           allReadOnly = value;
           properties?.setReadOnly(value || propertiesReadOnly);
+          // Keep programmatic focus through the default template's loading lock.
           editor.editor.cm.dispatch({ effects: editable.reconfigure([EditorState.readOnly.of(value), EditorView.editable.of(!value),
-            EditorView.contentAttributes.of({ contenteditable: String(!value) })]) });
+            EditorView.contentAttributes.of({ contenteditable: String(!value), tabindex: value ? "-1" : "0" })]) });
         }
       },
       dispose: () => {

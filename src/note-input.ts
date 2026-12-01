@@ -33,7 +33,9 @@ export interface ScopeNoteRequest {
 
 export interface NoteInputResult { file: TFile; created: boolean }
 
-export interface QuickInputTemplateDraft { content: string; title: string; folderPath: string }
+export const TEMPLATE_CURSOR_MARKER = "{{cursor}}";
+
+export interface QuickInputTemplateDraft { content: string; title: string; folderPath: string; cursorOffset?: number }
 
 /** Runtime snapshot used to avoid positioning into a note edited after the write. */
 export interface TemplateNoteCursor { content: string; offset: number }

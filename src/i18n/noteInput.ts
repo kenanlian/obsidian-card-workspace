@@ -39,6 +39,7 @@ export interface NoteInputStrings {
   apply: string;
   applying: string;
   templateUnavailable: string;
+  templateMultipleCursorMarkers: (path: string) => string;
   templateNotFound: string;
   targetFolderRequired: string;
   targetFolderNotFound: string;
@@ -140,9 +141,10 @@ export const noteInputStrings: Record<UiLanguage, NoteInputStrings> = {
     templateStorageFolderDesc: "Stores all template files. Applying a different folder moves existing templates there, preserving their filenames and content. Conflicting files are never overwritten. A missing folder is created automatically.",
     invalidTemplateFolder: "Enter a valid, non-hidden vault folder path.",
     initialTemplateTitle: "Edit the template title here, use {{date}} and {{time}} for the current date and time",
-    initialTemplateBody: "> Edit the template body here. `{{date}}` and `{{time}}` show the current date and time using this template's format settings.\n> To use a different format at a specific position, write `{{date:YYYY-MMMM-DD}}` or `{{time:HH:mm}}`.",
+    initialTemplateBody: "> Edit the template body here. `{{date}}` and `{{time}}` show the current date and time using this template's format settings.\n> To use a different format at a specific position, write `{{date:YYYY-MMMM-DD}}` or `{{time:HH:mm}}`.\n> To choose where typing starts, write `{{cursor}}` at that spot. Use at most one cursor marker in the body. When you use the template, the marker disappears and the cursor takes its place.",
     editTitleRequired: "Edit the template title before using this template.", apply: "Apply", applying: "Applying…",
     templateUnavailable: "Template unavailable", templateNotFound: "The registered Markdown template is missing.",
+    templateMultipleCursorMarkers: (path) => `"${path}" can have only one {{cursor}} marker in its template body. Remove the extra markers.`,
     targetFolderRequired: "Choose a fixed destination folder for this template first.",
     targetFolderNotFound: "The destination folder is missing.", targetConflict: "The target path is occupied by another file or folder.",
     targetChanged: "The target changed after an uncertain save. Check the note before sending this draft again.",
@@ -219,9 +221,10 @@ export const noteInputStrings: Record<UiLanguage, NoteInputStrings> = {
     templateStorageFolderDesc: "所有模板文件保存在此文件夹中。应用新的文件夹后，现有模板会自动迁移过去，保留原文件名和正文，不覆盖同名文件。文件夹不存在时会自动创建。",
     invalidTemplateFolder: "请输入有效的非隐藏仓库文件夹路径。",
     initialTemplateTitle: "请在此处编辑模板标题，支持通过{{date}}和{{time}}来显示当前日期和时间",
-    initialTemplateBody: "> 请在此处编辑模板正文。`{{date}}` 和 `{{time}}` 显示当前日期和时间，格式沿用模板设置。\n> 如需在某个位置使用其他格式，可写 `{{date:YYYY-MMMM-DD}}` 或 `{{time:HH:mm}}`。",
+    initialTemplateBody: "> 请在此处编辑模板正文。`{{date}}` 和 `{{time}}` 显示当前日期和时间，格式沿用模板设置。\n> 如需在某个位置使用其他格式，可写 `{{date:YYYY-MMMM-DD}}` 或 `{{time:HH:mm}}`。\n> 在希望开始输入的位置写入 `{{cursor}}`。正文最多使用一个光标标记。使用模板时，标记会消失，光标会停在原处。",
     editTitleRequired: "请先编辑模板标题，再使用此模板。", apply: "应用", applying: "应用中…",
     templateUnavailable: "模板不可用",
+    templateMultipleCursorMarkers: (path) => `“${path}”的模板正文只能使用一个 {{cursor}} 标记。请删除多余的标记。`,
     templateNotFound: "已注册的 Markdown 模板文件不存在。", targetFolderRequired: "请先为此模板选择固定目标文件夹。",
     targetFolderNotFound: "目标文件夹不存在。", targetConflict: "目标路径已被其他文件或文件夹占用。",
     targetChanged: "保存结果不确定后，目标笔记又有变化。请先检查笔记，再重新发送草稿。",

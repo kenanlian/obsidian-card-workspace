@@ -43,13 +43,14 @@ vi.mock("../view/modals/compat-modal", () => ({
   },
 }));
 
-const state = vi.hoisted(() => ({ editors: [] as Array<{ container: HTMLElement; text: string; focus: ReturnType<typeof vi.fn>; flush: ReturnType<typeof vi.fn>; dispose: ReturnType<typeof vi.fn>; readOnly: ReturnType<typeof vi.fn>; propertiesReadOnly: ReturnType<typeof vi.fn>; addMetadata: ReturnType<typeof vi.fn>; change: () => void }>, unsupported: false }));
+const state = vi.hoisted(() => ({ editors: [] as Array<{ container: HTMLElement; text: string; setValue: ReturnType<typeof vi.fn>; focus: ReturnType<typeof vi.fn>; flush: ReturnType<typeof vi.fn>; dispose: ReturnType<typeof vi.fn>; readOnly: ReturnType<typeof vi.fn>; propertiesReadOnly: ReturnType<typeof vi.fn>; addMetadata: ReturnType<typeof vi.fn>; change: () => void }>, unsupported: false }));
 vi.mock("./native-markdown-editor", () => ({
   createNativeMarkdownEditor: (options: { container: HTMLElement; initialValue?: string; onChange: () => void }) => {
     if (state.unsupported) throw new Error("unsupported");
-    const editor = { container: options.container, text: options.initialValue ?? "", focus: vi.fn(), flush: vi.fn(), dispose: vi.fn(), readOnly: vi.fn(), propertiesReadOnly: vi.fn(), addMetadata: vi.fn(() => true), change: options.onChange };
+    const editor = { container: options.container, text: options.initialValue ?? "", setValue: vi.fn((value: string, _cursorOffset?: number) => { editor.text = value; options.onChange(); }),
+      focus: vi.fn(), flush: vi.fn(), dispose: vi.fn(), readOnly: vi.fn(), propertiesReadOnly: vi.fn(), addMetadata: vi.fn(() => true), change: options.onChange };
     state.editors.push(editor);
-    return { getValue: () => editor.text, setValue: (value: string) => { editor.text = value; options.onChange(); }, focus: editor.focus, flush: editor.flush, dispose: editor.dispose, setReadOnly: editor.readOnly, setPropertiesReadOnly: editor.propertiesReadOnly, addMetadata: editor.addMetadata, mountTitle: (element: HTMLElement) => options.container.prepend(element) };
+    return { getValue: () => editor.text, setValue: editor.setValue, focus: editor.focus, flush: editor.flush, dispose: editor.dispose, setReadOnly: editor.readOnly, setPropertiesReadOnly: editor.propertiesReadOnly, addMetadata: editor.addMetadata, mountTitle: (element: HTMLElement) => options.container.prepend(element) };
   },
 }));
 
@@ -890,6 +891,16 @@ describe("quick input templates", () => {
     await manager.open(); await tick();
     submit.mockReturnValue(new Promise(() => {})); send().click(); await tick();
     expect(submit.mock.calls[0][0]).toMatchObject({ target: { title: expect.stringMatching(/^daily \d{4}$/), folderPath: "Inbox" } });
+  });
+  it("sets the cursor when applying either the default template or a selected template", async () => {
+    register(); register("later"); settings.quickInputTemplateId = "daily";
+    readTemplate.mockResolvedValueOnce("{{cursor}}Default");
+    await manager.open(); await tick();
+    const editor = state.editors[0];
+    expect(editor.setValue).toHaveBeenLastCalledWith("Default", 0);
+    readTemplate.mockResolvedValueOnce("Last line{{cursor}}");
+    await choose("later"); await tick();
+    expect(editor.setValue).toHaveBeenLastCalledWith("Last line", "Last line".length);
   });
   it("keeps template selection locked through an uncertain frozen submission", async () => {
     register(); await manager.open(); await choose("daily");
