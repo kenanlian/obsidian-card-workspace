@@ -436,6 +436,10 @@ export class ScopeController implements DisposableController {
       if (event.fileKind === null && oldKind === null) {
         return false;
       }
+      // Box paths and metadata may already be gone when the view receives the delete.
+      if (event.eventType === "delete" && this.context.store.getBaseCard(event.path)) {
+        return true;
+      }
     }
     const relevantTo = (scope: CardScope): boolean => this.isPathRelevantToScope(scope, event.path)
       || (event.oldPath !== null && this.isPathRelevantToScope(scope, event.oldPath));

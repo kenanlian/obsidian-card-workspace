@@ -300,6 +300,7 @@ vi.mock("./note-ops", async () => {
 });
 
 import { FolderCardView } from "./FolderCardView";
+import { reconcileBoxForVaultMutation } from "./card-boxes";
 import { buildNavMenuDeps } from "./menus/nav-menu-deps";
 import type { SearchController } from "./controllers/SearchController";
 import { createBoxScope, createFolderScope, createLinksScope } from "./scope";
@@ -3448,6 +3449,30 @@ describe("FolderCardView navigation scope activation", () => {
       expect.objectContaining({ kind: "tag", ref: "work", missing: false }),
       expect.objectContaining({ kind: "folder", ref: "gone", missing: true }),
     ]);
+  });
+
+  it("removes a deleted note from the open box after its manual membership is pruned", async () => {
+    const { view, plugin } = createHarness();
+    const kept = createCard("notes/kept.md", "Kept").file;
+    const deleted = createCard("notes/new.md", "New").file;
+    const files = new Map([kept, deleted].map(file => [file.path, file]));
+    vi.mocked(view.app.vault.getAbstractFileByPath).mockImplementation(path => files.get(path) ?? null);
+    const box = { ...createBox(), rules: [], group: DEFAULT_GROUP_SPEC, manualPaths: [kept.path, deleted.path] };
+    const settings = readSettingsObject(plugin);
+    settings.boxes = [box];
+    await view.handleScopeSelection({
+      scope: createBoxScope(box.id), requestId: 1, requestedAtMs: 0, source: "programmatic",
+    });
+    const cardPaths = () => getPanelState(view).cards.records.map(card => card.path);
+    expect(cardPaths()).toContain(deleted.path);
+
+    const event = { eventType: "delete", path: deleted.path, oldPath: null, isFolder: false, fileKind: "markdown" } as const;
+    files.delete(deleted.path);
+    settings.boxes = [reconcileBoxForVaultMutation(box, event)];
+    view.handleVaultMutation(event);
+
+    expect(cardPaths()).toEqual([kept.path]);
+    expect(view.getCardScope()).toEqual(createBoxScope(box.id));
   });
 
   it("does not insert a created file into an active box it is not a member of", () => {
