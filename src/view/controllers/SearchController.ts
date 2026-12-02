@@ -16,6 +16,7 @@ const SEARCH_DEBOUNCE_MS = 120;
 
 export interface SearchControllerDeps {
   context: ViewContext;
+  initialSearchOptions?: { fieldScope: SearchFieldScope; sort: SearchResultSort };
   getSearchService: () => SearchService | null;
   getSearchSnapshot: () => SearchServiceSnapshot | null;
   subscribeSearchSnapshots: (
@@ -50,9 +51,9 @@ export interface SearchRefreshOptions {
 /** Owns one view's indexed-search runtime, including both stale-result guards. */
 export class SearchController implements DisposableController {
   private query = "";
-  private fieldScope: SearchFieldScope = "all";
+  private fieldScope: SearchFieldScope;
   private committedFieldScope: SearchFieldScope = "all";
-  private sort: SearchResultSort = "relevance";
+  private sort: SearchResultSort;
   private inputRevision = 0;
   private endedInputRevision = 0;
   /** Query represented by `execution` / `orderedPaths` and the visible-card projection. */
@@ -72,7 +73,10 @@ export class SearchController implements DisposableController {
   /** Stream the indexed state was last reconciled for; see {@link syncViewMode}. */
   private taskMode = false;
 
-  constructor(private readonly deps: SearchControllerDeps) {}
+  constructor(private readonly deps: SearchControllerDeps) {
+    this.fieldScope = deps.initialSearchOptions?.fieldScope ?? "all";
+    this.sort = deps.initialSearchOptions?.sort ?? "relevance";
+  }
 
   private get context(): ViewContext {
     return this.deps.context;
@@ -250,6 +254,7 @@ export class SearchController implements DisposableController {
     this.clearDebounce();
     this.requestEpoch.bump();
     this.context.publishGroups("search");
+    this.context.onBrowseChange?.();
     void this.refreshProjection();
   }
 
@@ -261,6 +266,7 @@ export class SearchController implements DisposableController {
     } else {
       this.context.publishGroups("search");
     }
+    this.context.onBrowseChange?.();
   }
 
   onQueryChange(detail: { query?: unknown }): void {
@@ -270,6 +276,7 @@ export class SearchController implements DisposableController {
     }
 
     this.query = nextQuery;
+    this.context.onBrowseChange?.();
     this.inputRevision += 1;
     this.requestEpoch.bump();
     this.status = this.deriveStatus();
@@ -352,7 +359,9 @@ export class SearchController implements DisposableController {
     if (this.query.trim() || this.committedQuery.trim()) this.invalidateSearchPreviews();
     this.clearDebounce();
     this.requestEpoch.bump();
+    const changed = this.query !== "";
     this.query = "";
+    if (changed) this.context.onBrowseChange?.();
     this.inputRevision += 1;
     this.endedInputRevision = this.inputRevision;
     this.status = this.deriveStatus();

@@ -36,7 +36,7 @@
     findIndexAtOffset,
     getHydrateRangeForPanelRows,
     projectPanelRows,
-    type PanelRow,
+    type PanelRow as ProjectedRow,
   } from "./row-projection";
   import { pinnedHeaderAnchorOffset, resolveStickyGroupHeader } from "./sticky-group-header";
   import { estimateRowHeight, estimateTaskRowHeight, resolveAppearanceLayoutIdentity } from "./appearance-layout";
@@ -116,9 +116,18 @@
   type SelectFolderPayload = Pick<FolderActionPayload, "path">;
 
   interface FolderCardPanelProps {
+    onRegionReady?: (element: HTMLElement | null) => void;
+    onInteractionCleanup?: (cancel: (() => void) | null) => void;
+    onReadingPositionChange?: () => void;
     onReadingPosition?: (bridge: import("./scope-history").ReadingPositionBridge | null) => void;
     runtimeDevice?: import("../runtime/platform").RuntimeDevice;
     panelModel: PanelModel;
+    showNavigation?: boolean;
+    stream?: import("./stream-panel-model").StreamToolbarState;
+    onStreamMenu?: (anchor: HTMLElement) => void;
+    onStreamClose?: () => void;
+    initialSearchOpen?: boolean;
+    onSearchOpenChange?: (open: boolean) => void;
     attachSearchHistorySuggest?: AttachSearchHistorySuggest;
     onOpenNote?: (payload: OpenNotePayload) => void;
     onSearchSnippetsCommand?: (payload: { path: string; command: "expand" | "more" | "collapse" }) => void;
@@ -238,6 +247,7 @@
 
   let {
     panelModel,
+    showNavigation = true, stream, onStreamMenu, onStreamClose, initialSearchOpen = false, onSearchOpenChange,
     attachSearchHistorySuggest,
     onOpenNote,
     onSearchSnippetsCommand,
@@ -248,7 +258,7 @@
     onPinToggle,
     onCardHoverLink,
     onCardDragStart, resolveCardDragPaths, onBeginCardDrag, onDropCards,
-    onReadingPosition, runtimeDevice = "desktop",
+    onRegionReady, onInteractionCleanup, onReadingPosition, onReadingPositionChange, runtimeDevice = "desktop",
     onToolbarAction,
     onSortChange,
     onGroupChange,
@@ -451,7 +461,6 @@
   const USER_SCROLL_LOCK_MS = 180;
   const panelInstanceId = $props.id();
 
-  type ProjectedRow = PanelRow<NoteCardRecord | TaskCardRecord>;
   type ProjectedCardRow = Extract<ProjectedRow, { kind: "cards" }>;
 
   let viewportEl = $state<HTMLDivElement | null>(null);
@@ -655,6 +664,7 @@
   }
 
   const dragSession = new DragSession();
+  $effect(() => { untrack(() => onInteractionCleanup?.(() => dragSession.cancel())); return () => { onInteractionCleanup?.(null); }; });
   let frozenDragSource: import("./drag-session").DragSource | null = null;
   let dragNavigation = $state(false);
   const displayedNav = $derived(dragNavigation ? { ...nav, visible: true } : nav);
@@ -688,6 +698,7 @@
 
   function bindViewport(node: HTMLDivElement): { destroy: () => void } {
     viewportEl = node;
+    onRegionReady?.(node);
     syncViewportMetrics(node);
 
     const resizeObserver = new ResizeObserver(() => {
@@ -700,6 +711,7 @@
       destroy() {
         resizeObserver.disconnect();
         if (viewportEl === node) {
+          onRegionReady?.(null);
           viewportEl = null;
         }
       },
@@ -737,14 +749,25 @@
     });
   });
 
-  $effect(() => {
-    const nextScopeIdentity = scopeIdentity;
-    const revision = cards.sequenceRevision;
-    const groupRevision = cards.groupRevision;
-    const nextArrangementIdentity = taskMode
+  // The host replaces the cards group when previews arrive. Keep only scalar
+  // structure dependencies here; mounted rows read current records by index.
+  const sequenceRevision = $derived(cards.sequenceRevision);
+  const groupRevision = $derived(cards.groupRevision);
+  const materializedCount = $derived(rowSource.length);
+  const arrangementIdentity = $derived(taskMode
       ? ["tasks", projection.taskSort?.field ?? "", projection.taskSort?.direction ?? "", projection.taskGroup?.dimension ?? "", projection.taskGroup?.timeGranularity ?? ""].join("\u0000")
-      : [scope.draw?.active ? `draw:${scope.draw.revision}` : "browse", projection.sortField, projection.sortDirection, projection.group.dimension, projection.group.propertyKey ?? "", projection.group.timeGranularity ?? "", projection.group.orderBy, projection.group.orderDirection].join("\u0000");
-    const nextBrowseFilterMode = resolveBrowseFilterMode(scope, projection.activeFilterTags.length, nav.propertyFilterCount), columns = columnCount;
+      : [scope.draw?.active ? `draw:${scope.draw.revision}` : "browse", projection.sortField, projection.sortDirection, projection.group.dimension, projection.group.propertyKey ?? "", projection.group.timeGranularity ?? "", projection.group.orderBy, projection.group.orderDirection].join("\u0000"));
+  const browseFilterMode = $derived(resolveBrowseFilterMode(scope, projection.activeFilterTags.length, nav.propertyFilterCount));
+
+  $effect(() => {
+    void panelModel;
+    void sequenceRevision;
+    void groupRevision;
+    void materializedCount;
+    const nextScopeIdentity = scopeIdentity;
+    const nextArrangementIdentity = arrangementIdentity;
+    const nextBrowseFilterMode = browseFilterMode;
+    const columns = columnCount;
     untrack(() => {
       const scopeChanged = nextScopeIdentity !== lastProjectedScopeIdentity;
       const arrangementChanged = lastArrangementIdentity !== null && nextArrangementIdentity !== lastArrangementIdentity;
@@ -771,17 +794,9 @@
           preferCardIndex: isFlatLayout(projectedRows),
         });
       }
-      projectedRows = projectPanelRows<NoteCardRecord | TaskCardRecord>(taskMode ? taskRecords : cards.records, groupSegments, columns);
+      projectedRows = projectPanelRows(rowSource, groupSegments, columns);
       rebuildPositionsFrom(0);
     });
-    void nextScopeIdentity; void revision; void groupRevision; void nextArrangementIdentity; void nextBrowseFilterMode;
-  });
-
-  $effect(() => {
-    if (!cards.loading && rowSource.length > 0 && projectedRows.length === 0) {
-      projectedRows = projectPanelRows(rowSource, groupSegments, columnCount);
-      rebuildPositionsFrom(0);
-    }
   });
 
   $effect(() => {
@@ -892,7 +907,7 @@
   }
 
   function handleSearchSnippetsCommand(payload: { path: string; command: "expand" | "more" | "collapse" }): void {
-    const rowIndex = projectedRows.findIndex(row => row.kind === "cards" && row.cards.some(card => card.path === payload.path));
+    const rowIndex = projectedRows.findIndex(row => row.kind === "cards" && row.paths.includes(payload.path));
     const rowAnchor = captureRowAnchor({ scrollTop, rowPositions, rows: projectedRows, rowIndex });
     snippetInteraction = rowAnchor ? {
       anchor: { ref: { kind: "card", path: payload.path }, offset: rowAnchor.offset },
@@ -992,13 +1007,32 @@
     return getSpacerStyle(bottomPadding);
   }
 
+  let readingPositionTimer: number | undefined;
+  let readingPositionWindow: Window | null = null;
+  onDestroy(() => readingPositionWindow?.clearTimeout(readingPositionTimer));
+
+  function saveSettledPosition(): void {
+    const remaining = userScrollLockUntilMs - Date.now();
+    if (remaining > 0 && readingPositionWindow) {
+      readingPositionTimer = readingPositionWindow.setTimeout(saveSettledPosition, remaining);
+    } else {
+      readingPositionTimer = undefined;
+      onReadingPositionChange?.();
+    }
+  }
+
   function handleScroll(): void {
     if (!viewportEl) {
       return;
     }
 
-    if (!isAdjustingScroll) {
+    // applyScrollTop already recorded programmatic moves before their DOM scroll event.
+    if (!isAdjustingScroll && viewportEl.scrollTop !== scrollTop) {
       markUserScrolling();
+      if (onReadingPositionChange && readingPositionTimer === undefined) {
+        readingPositionWindow = viewportEl.ownerDocument.defaultView ?? window;
+        readingPositionTimer = readingPositionWindow.setTimeout(saveSettledPosition, USER_SCROLL_LOCK_MS);
+      }
     }
 
     scrollTop = viewportEl.scrollTop;
@@ -1037,12 +1071,13 @@
 <div
   style={taskDateColorStyle(appearance.taskDateColors)}
   data-fce-device={runtimeDevice}
-  class="fce-shell {dragNavigation ? 'is-drag-navigation' : ''} {bulk.bulkMode ? 'is-bulk-mode' : ''} {nav.layoutMode === 'single' ? 'is-single' : 'is-dual'} {displayedNav.visible ? 'is-nav-visible' : 'is-nav-hidden'}"
+  class="fce-shell {dragNavigation ? 'is-drag-navigation' : ''} {bulk.bulkMode ? 'is-bulk-mode' : ''} {showNavigation && nav.layoutMode === 'single' ? 'is-single' : 'is-dual'} {showNavigation && displayedNav.visible ? 'is-nav-visible' : 'is-nav-hidden'}"
   data-fce-font-size={appearance.uiFontSize ?? "default"}
   data-fce-density={appearance.uiDensity ?? "default"}
   data-fce-card-style={appearance.cardStyle ?? "default"}
   use:bindShell
 >
+  {#if showNavigation}
   <NavigationPane
     {dragSession} {onDropCards}
     {strings}
@@ -1061,8 +1096,10 @@
     onNavPaneResize={handleNavPaneResize}
     onToggleNavPane={handleToggleNavPane}
   />
+  {/if}
   <div class="fce-main-pane {bulk.bulkMode ? 'is-bulk-mode' : ''}">
   <Toolbar
+    {initialSearchOpen} {onSearchOpenChange} {stream} {onStreamMenu} {onStreamClose}
     {runtimeDevice}
     {attachSearchHistorySuggest}
     {strings}
