@@ -28,8 +28,13 @@ describe("done date transaction filter", () => {
     expect(tr.changes.invert(tr.startState.doc).apply(tr.newDoc).toString()).toBe(doc);
   });
 
-  it("treats any non-space status as complete and keeps block ids last", () => {
-    expect(flip("- [ ] task ^abc", "/", { userEvent: "input.type" }).newDoc.toString()).toBe(`- [/] task ${DONE} ${TODAY} ^abc`);
+  it.each(["/", "-", "X"])("dates transitions to and from x for status %s", (status) => {
+    const typed = { userEvent: "input.type" };
+    const custom = `- [${status}] task ^abc`;
+    const done = `- [x] task ${DONE} ${TODAY} ^abc`;
+    expect(flip("- [ ] task ^abc", status, typed).newDoc.toString()).toBe(custom);
+    expect(flip(custom, "x", typed).newDoc.toString()).toBe(done);
+    expect(flip(done, status, typed).newDoc.toString()).toBe(custom);
   });
 
   it("removes every done token when a task is reopened", () => {

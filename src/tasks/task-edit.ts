@@ -40,7 +40,7 @@ export function setTaskStatus(line: string, completed: boolean, options: TaskSta
   }
   const patches: LinePatch[] = [];
   if (completed) {
-    if (parsed.statusChar === " ") {
+    if (!parsed.completed) {
       patches.push({ from: parsed.statusSpan.from, to: parsed.statusSpan.to, insert: "x" });
     }
     if (options.autoDoneDate && parsed.dates.done === undefined) {

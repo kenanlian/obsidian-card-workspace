@@ -103,8 +103,9 @@ describe("setTaskStatus and toggleTaskStatus", () => {
     ["- [ ] task", true, AUTO, `- [x] task ${DONE} ${TODAY}`],
     ["- [ ] task", true, MANUAL, "- [x] task"],
     ["- [x] task", true, AUTO, `- [x] task ${DONE} ${TODAY}`],
-    ["- [-] task", true, AUTO, `- [-] task ${DONE} ${TODAY}`],
-    ["- [/] task", true, MANUAL, null],
+    ["- [-] task", true, AUTO, `- [x] task ${DONE} ${TODAY}`],
+    ["- [/] task", true, MANUAL, "- [x] task"],
+    ["- [X] task", true, MANUAL, "- [x] task"],
     [`- [ ] task ${DONE} 2026-01-01`, true, AUTO, `- [x] task ${DONE} 2026-01-01`],
     [`- [ ] task ${DONE} 2026-02-30`, true, AUTO, `- [x] task ${DONE} ${TODAY}`],
     [`- [x] task ${DONE} ${TODAY}`, true, AUTO, null],
@@ -129,7 +130,7 @@ describe("setTaskStatus and toggleTaskStatus", () => {
     expectEdit(checked, toggleTaskStatus(checked, AUTO), `- [ ] a ${CREATED} 2026-01-01`);
 
     const custom = "- [-] a";
-    expectEdit(custom, toggleTaskStatus(custom, MANUAL), "- [ ] a");
+    expectEdit(custom, toggleTaskStatus(custom, MANUAL), "- [x] a");
     expect(toggleTaskStatus("plain", AUTO)).toBeNull();
   });
 

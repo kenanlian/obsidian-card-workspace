@@ -62,7 +62,7 @@ describe("createCardRecord", () => {
     const getFileCache = vi.fn(() => ({ listItems: [{ task: " " }, { task: "x" }, { task: "-" }] }));
     const record = createCardRecord(appWith(getFileCache), file, "markdown");
 
-    expect(record.taskSummary).toEqual({ total: 3, incomplete: 1 });
+    expect(record.taskSummary).toEqual({ total: 3, incomplete: 2 });
     expect(getFileCache).toHaveBeenCalledTimes(1);
     expect(getFileCache).toHaveBeenCalledWith(file);
   });

@@ -45,9 +45,8 @@ const DUE_TEAR_OFF_MARKER = "\u{1F5D3}";
  */
 const TASK_LINE_PATTERN = /^([ \t]*(?:>[ \t]*)*)((?:[-*+]|\d+[.)])[ \t]+)\[(.)\](.*)\r?$/u;
 
-/** Any status other than a single space counts as complete. */
 export function isCompletedStatusChar(statusChar: string): boolean {
-  return statusChar !== " ";
+  return statusChar === "x";
 }
 
 export function parseTaskLine(line: string): ParsedTaskLine | null {

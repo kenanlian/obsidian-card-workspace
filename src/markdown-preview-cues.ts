@@ -1,4 +1,6 @@
 /** Pure syntax recognizers shared by ordinary previews and source-mapped snippets. */
+import { isCompletedStatusChar } from "./tasks/task-line";
+
 export interface PreviewListItem {
   marker: string;
   body: string;
@@ -18,7 +20,7 @@ export function parsePreviewListItem(line: string): PreviewListItem | null {
   if (!task) return { marker, body: sourceBody, bodyOffset: line.length - sourceBody.length,
     isTask: false, taskKind: "none", taskGlyph: "" };
   const state = task[1];
-  const taskKind = state === " " ? "open" : state === "x" || state === "X" ? "done" : "custom";
+  const taskKind = state === " " ? "open" : isCompletedStatusChar(state) ? "done" : "custom";
   const body = task[2] ?? "";
   return { marker: ordered ? marker : "", body, bodyOffset: line.length - body.length,
     isTask: true, taskKind, taskGlyph: taskKind === "custom" ? state : "" };

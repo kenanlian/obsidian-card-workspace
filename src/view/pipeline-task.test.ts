@@ -85,7 +85,7 @@ describe("runTaskPipeline expansion", () => {
       line: 2, text: "child", completed: true, statusChar: "x",
       dates: { created: null, done: "2026-11-01", due: null }, children: [],
     })]);
-    expect(cancelled).toMatchObject({ completed: true, statusChar: "-" });
+    expect(cancelled).toMatchObject({ completed: false, statusChar: "-" });
   });
 
   it("skips non-Markdown cards and cards whose entry is not loaded", () => {
@@ -262,8 +262,8 @@ describe("task grouping", () => {
     const roots = { "a.md": [task(0, "- [x] done"), task(1, "- [ ] open"), task(2, "- [/] partial")] };
     const en = groupOf(roots, { dimension: "status" });
     expect(en.segments.map((segment) => [segment.key, segment.label, segment.count])).toEqual([
-      ["task-status:open", "Incomplete", 1],
-      ["task-status:done", "Completed", 2],
+      ["task-status:open", "Incomplete", 2],
+      ["task-status:done", "Completed", 1],
     ]);
     const zh = groupOf(roots, { dimension: "status" }, { strings: getUiStrings("zh").sortGroup });
     expect(zh.segments.map((segment) => segment.label)).toEqual(["未完成", "已完成"]);

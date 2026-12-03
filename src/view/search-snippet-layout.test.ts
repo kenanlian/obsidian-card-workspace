@@ -17,7 +17,8 @@ describe("search snippet presentation", () => {
   });
   it.each([
     ["- needle", "•", "none", ""], ["1. needle", "1.", "none", ""], ["2) needle", "2)", "none", ""],
-    ["  - [ ] needle", "", "open", ""], ["- [X] needle", "", "done", ""], ["2) [?] needle", "2)", "custom", "?"],
+    ["  - [ ] needle", "", "open", ""], ["- [x] needle", "", "done", ""],
+    ["- [X] needle", "", "custom", "X"], ["2) [?] needle", "2)", "custom", "?"],
   ])("uses ordinary list and task cues: %s", async (source, marker, taskKind, taskGlyph) => {
     const result = await snippet(source);
     expect(result.presentation?.list).toEqual({ marker, taskKind, taskGlyph });

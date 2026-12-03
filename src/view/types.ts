@@ -172,7 +172,7 @@ export interface TaskCardItem {
   readonly lineText: string;
   /** Description without date tokens or a trailing block id. */
   readonly text: string;
-  /** Any status other than a single space. */
+  /** The checkbox status is lowercase `x`. */
   readonly completed: boolean;
   readonly statusChar: string;
   readonly dates: TaskCardDates;

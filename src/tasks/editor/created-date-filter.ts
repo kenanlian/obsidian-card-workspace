@@ -162,7 +162,7 @@ function exitAutomaticEmptyTask(view: EditorView): boolean {
   const line = state.doc.lineAt(state.selection.main.head);
   if (!state.field(automaticTasks).includes(line.from)) return false;
   const parsed = parseTaskLine(line.text);
-  if (!parsed || parsed.completed || parsed.description !== "" || parsed.blockId !== null
+  if (!parsed || parsed.statusChar !== " " || parsed.description !== "" || parsed.blockId !== null
     || parsed.dateTokens.length !== 1 || parsed.dateTokens[0].kind !== "created") return false;
   // Remove this empty list item, retaining its surrounding quote/indent context.
   const prefix = /^[ \t]*(?:>[ \t]*)*/u.exec(line.text)?.[0] ?? "";

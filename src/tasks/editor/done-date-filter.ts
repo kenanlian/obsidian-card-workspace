@@ -46,8 +46,8 @@ export function filterDoneDates(tr: Transaction, today: () => string): Transacti
     if (previous === null || next === null) {
       continue;
     }
-    const completed = previous.statusChar === " " && next.statusChar !== " ";
-    const reopened = previous.statusChar !== " " && next.statusChar === " ";
+    const completed = !previous.completed && next.completed;
+    const reopened = previous.completed && !next.completed;
     if (!completed && !reopened) {
       continue;
     }

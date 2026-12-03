@@ -1,9 +1,8 @@
 /**
  * Derive a checkbox-task count summary from Obsidian's metadata cache.
  *
- * A list item is a task iff `typeof item.task === "string"`. Incomplete means
- * `item.task === " "` (a single space). Any other string, including `"x"`,
- * `"X"`, `"-"`, and `"/"`, is complete.
+ * A list item is a task iff `typeof item.task === "string"`. Only lowercase
+ * `"x"` counts as complete.
  *
  * Returns `null` when there is no cache, no list items, or no tasks — never
  * `{ total: 0 }`. The metadata cache already scopes `listItems` to real list
@@ -11,14 +10,13 @@
  */
 
 import type { App, CachedMetadata, TFile } from "obsidian";
+import { isCompletedStatusChar } from "../tasks/task-line";
 import { isMarkdownCardKind, type CardFileKind } from "./file-kind";
 
 export interface CardTaskSummary {
   readonly total: number;
   readonly incomplete: number;
 }
-
-const INCOMPLETE_TASK_MARKER = " ";
 
 /**
  * Count tasks in a metadata cache snapshot.
@@ -44,7 +42,7 @@ export function summarizeTaskListItems(cache: CachedMetadata | null): CardTaskSu
     }
 
     total += 1;
-    if (item.task === INCOMPLETE_TASK_MARKER) {
+    if (!isCompletedStatusChar(item.task)) {
       incomplete += 1;
     }
   }

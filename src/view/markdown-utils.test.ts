@@ -159,12 +159,12 @@ describe("buildLightPreview", () => {
     expect(result.html).not.toContain("<li>");
   });
   it("renders task states as read-only marks, including nonstandard single characters", () => {
-    const result = buildLightPreview("- [ ] first task\n- [x] done task\n1) [X] ordered done\n+ [>] in progress\n- [ ]");
+    const result = buildLightPreview("- [ ] first task\n- [x] done task\n1) [X] uppercase task\n+ [>] in progress\n- [ ]");
     expect(result.mode).toBe("text");
     expect(result.html).toBe([
       '<p class="fce-preview-list-item"><span class="fce-preview-task"></span><span class="fce-preview-list-content">first task</span></p>',
       '<p class="fce-preview-list-item"><span class="fce-preview-task fce-preview-task-done"></span><span class="fce-preview-list-content">done task</span></p>',
-      '<p class="fce-preview-list-item"><span class="fce-preview-list-marker">1)</span><span class="fce-preview-task fce-preview-task-done"></span><span class="fce-preview-list-content">ordered done</span></p>',
+      '<p class="fce-preview-list-item"><span class="fce-preview-list-marker">1)</span><span class="fce-preview-task"><span class="fce-preview-task-glyph">X</span></span><span class="fce-preview-list-content">uppercase task</span></p>',
       '<p class="fce-preview-list-item"><span class="fce-preview-task"><span class="fce-preview-task-glyph">&gt;</span></span><span class="fce-preview-list-content">in progress</span></p>',
       '<p class="fce-preview-list-item"><span class="fce-preview-task"></span><span class="fce-preview-list-content"></span></p>',
     ].join(""));

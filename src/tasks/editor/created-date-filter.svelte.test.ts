@@ -65,14 +65,14 @@ describe("created date tracker", () => {
     expect(state.doc.toString()).toBe(`- [ ] buy milk${STAMP}\n- [ ] walk dog${STAMP}\nnext`);
   });
 
-  it("ends an automatically dated empty list with Enter", () => {
+  it.each([[" ", ""], ["/", `- [/] ${STAMP}`]])("handles Enter on an automatically dated empty task with status %j", (status, expected) => {
     const parent = document.body.appendChild(document.createElement("div"));
     const view = new EditorView({ parent, state: stateOf("", 0) });
     cleanups.push(() => view.destroy());
-    view.dispatch({ changes: { from: 0, insert: "- [ ] " }, selection: { anchor: 6 }, userEvent: "input.type" });
-    expect(view.state.doc.toString()).toBe(`- [ ] ${STAMP}`);
+    view.dispatch({ changes: { from: 0, insert: `- [${status}] ` }, selection: { anchor: 6 }, userEvent: "input.type" });
+    expect(view.state.doc.toString()).toBe(`- [${status}] ${STAMP}`);
     view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-    expect(view.state.doc.toString()).toBe("");
+    expect(view.state.doc.toString()).toBe(expected);
   });
 
   it("does not date tasks that already existed, were reopened, or already have a created date", () => {

@@ -35,8 +35,13 @@ describe("task tree filtering", () => {
     expect(tree.children).toHaveLength(3);
   });
   it("intersects dates and status independently without inheriting missing dates", () => {
-    const root = task(0, "- [ ] parent ➕ 2026-11-06", [task(1, "  - [x] start ✅ 2026-11-06"), task(2, "  - [-] end ✅ 2026-11-12"), task(3, "  - [x] outside ✅ 2026-11-13"), task(4, "  - [x] undated")]);
+    const root = task(0, "- [ ] parent ➕ 2026-11-06", [
+      task(1, "  - [x] start ✅ 2026-11-06"), task(2, "  - [x] end ✅ 2026-11-12"),
+      task(3, "  - [x] outside ✅ 2026-11-13"), task(4, "  - [x] undated"),
+      task(5, "  - [-] cancelled ✅ 2026-11-12"),
+    ]);
     expect(filterTaskTrees([root], { status: "completed", date }, today, 1).map(item => item.line)).toEqual([1, 2]);
+    expect(filterTaskTrees([root], { status: "incomplete", date }, today, 1).map(item => item.line)).toEqual([5]);
   });
 });
 describe("task clipboard formats", () => {

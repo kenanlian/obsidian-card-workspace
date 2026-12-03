@@ -57,24 +57,10 @@ describe("summarizeTaskListItems", () => {
     ).toEqual({ total: 3, incomplete: 0 });
   });
 
-  it("counts a hyphen marker as complete", () => {
-    expect(summarizeTaskListItems(cacheWith([listItem("-")]))).toEqual({
+  it.each(["-", "X", "/", "xx", ""])("counts task status %j as incomplete", (status) => {
+    expect(summarizeTaskListItems(cacheWith([listItem(status)]))).toEqual({
       total: 1,
-      incomplete: 0,
-    });
-  });
-
-  it("counts an uppercase X marker as complete", () => {
-    expect(summarizeTaskListItems(cacheWith([listItem("X")]))).toEqual({
-      total: 1,
-      incomplete: 0,
-    });
-  });
-
-  it("counts a slash marker as complete", () => {
-    expect(summarizeTaskListItems(cacheWith([listItem("/")]))).toEqual({
-      total: 1,
-      incomplete: 0,
+      incomplete: 1,
     });
   });
 
@@ -90,13 +76,6 @@ describe("summarizeTaskListItems", () => {
         ]),
       ),
     ).toEqual({ total: 2, incomplete: 1 });
-  });
-
-  it("treats a multi-character task string as complete without throwing", () => {
-    expect(summarizeTaskListItems(cacheWith([listItem("xx")]))).toEqual({
-      total: 1,
-      incomplete: 0,
-    });
   });
 });
 

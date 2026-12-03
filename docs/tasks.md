@@ -10,7 +10,7 @@ The first time a folder or box enters task view, the stream shows **Reading task
 
 Each card is one root checkbox task. Nested checkbox tasks appear under it as subtasks, and the footer counts them as completed/total, announced as **1 of 3 subtasks complete**. A card without subtasks has no footer unless **Show source note on task cards** is on. A list item that is not a checkbox is omitted. A checkbox nested under a plain bullet stays under the nearest checkbox ancestor, or becomes its own card when there is no checkbox above it. Only Markdown files contribute tasks.
 
-A status character other than a single space counts as done. `- [x]`, `- [-]`, and `- [/]` are all complete; `- [ ]` is not. The marker may be `-`, `*`, `+`, or a number, including inside a blockquote. Checking an open task writes `[x]`. Unchecking writes `[ ]`, including when the line was `[-]` or `[/]`. Checking or unchecking one line does not change its parent or its children. The count is only a tally.
+Only a lowercase `[x]` counts as complete. `[ ]`, `[X]`, `[-]`, `[/]`, and other custom statuses count as incomplete. The list marker may be `-`, `*`, `+`, or a number, including inside a blockquote. Checking an incomplete task on a card writes `[x]`. Unchecking writes `[ ]`. Each checkbox controls its own line.
 
 The card text is plain. Inline Markdown markers are removed, and a link shows its visible label. Dates and a trailing block id (`^block-id`) are left in the note and omitted from the text. **Show source note on task cards**, off by default, adds the note's name at the bottom of each card; clicking it opens the note. This setting is stored on each device. Clicking the task text, or pressing Enter or Space on it, opens that line. Ctrl/Cmd-click or middle-click opens a new tab, and so do **Open task** and **Open task in new tab** in the context menu. **Copy task text** copies the plain text and reports **Task text copied.** or **Could not copy the task text.**
 
@@ -60,7 +60,7 @@ Dates use the Obsidian Tasks emoji syntax and stay in the Markdown line:
 - [ ] Write the notes ➕ 2026-11-14 📅 2026-11-20
 - [x] Ship the build ✅ 2026-11-14
   - [ ] Nested subtask
-- [-] Cancelled, treated as done
+- [-] Cancelled, counted as incomplete
 ```
 
 A created date is ➕, a completion date is ✅, and a due date is written as 📅. A due date written as 📆 or 🗓 is still read as due, and editing it rewrites that token as 📅. The date is `YYYY-MM-DD`. The first valid date of each kind is the one the card and the buttons use. Other Tasks fields, such as priority, recurrence, start, and scheduled, stay in the task text and are not separate chips. Disabling Card Workspace leaves every character in the note. The task stream, the command, the buttons, and the automatic completion date stop with the plugin.
