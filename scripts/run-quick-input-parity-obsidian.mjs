@@ -337,36 +337,34 @@ const scenarios = {
   "remapped-find": ctx => findReplace(ctx, false, true),
 };
 for (const name of selected) assert.ok(name in scenarios, "Unknown --case " + name);
-for (const remapped of [false, true]) {
-  const names = Object.keys(scenarios).filter(name => name.startsWith("remapped-") === remapped && (!selected.length || selected.includes(name)));
-  if (!names.length) continue;
-  const ctx = await startHost({ revision: values.revision, remapped });
+// Each comparison starts with a fresh profile. File-backed hover editors,
+// modal scopes and OS focus from an earlier scenario must not change its control.
+for (const name of selected.length ? selected : Object.keys(scenarios)) {
+  const ctx = await startHost({ revision: values.revision, remapped: name.startsWith("remapped-") });
   try {
     Object.assign(report, { revision: ctx.revision, bundleHash: ctx.bundleHash, runtime: ctx.runtime });
-    for (const name of names) {
-      const errors = [];
-      const observe = page => page.on("pageerror", onError);
-      const onError = error => errors.push(error.stack || error.message);
-      const context = ctx.main.context();
-      context.on("page", observe);
-      for (const page of context.pages()) observe(page);
-      console.log("Running", name);
-      try {
-        const result = await scenarios[name](ctx);
-        report.scenarios[name] = { passed: true, result };
-        if (name === "math") report.math = result;
-      } catch (error) {
-        report.scenarios[name] = { passed: false, failure: String(error.stack || error) };
-        console.error(name, error.message);
-      } finally {
-        context.off("page", observe);
-        for (const page of context.pages()) {
-          page.off("pageerror", onError);
-          if (page !== ctx.main && !page.isClosed()) await cancel(page).catch(() => page.close().catch(() => {}));
-        }
-        if (errors.length) report.errors.push({ name, errors });
-        await writeFile(output, JSON.stringify(report, null, 2) + "\n");
+    const errors = [];
+    const observe = page => page.on("pageerror", onError);
+    const onError = error => errors.push(error.stack || error.message);
+    const context = ctx.main.context();
+    context.on("page", observe);
+    for (const page of context.pages()) observe(page);
+    console.log("Running", name);
+    try {
+      const result = await scenarios[name](ctx);
+      report.scenarios[name] = { passed: true, result };
+      if (name === "math") report.math = result;
+    } catch (error) {
+      report.scenarios[name] = { passed: false, failure: String(error.stack || error) };
+      console.error(name, error.message);
+    } finally {
+      context.off("page", observe);
+      for (const page of context.pages()) {
+        page.off("pageerror", onError);
+        if (page !== ctx.main && !page.isClosed()) await cancel(page).catch(() => page.close().catch(() => {}));
       }
+      if (errors.length) report.errors.push({ name, errors });
+      await writeFile(output, JSON.stringify(report, null, 2) + "\n");
     }
   } finally { await ctx.close(); }
 }
