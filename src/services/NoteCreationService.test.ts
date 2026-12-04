@@ -918,6 +918,9 @@ describe("quick-input pasted attachments", () => {
     const source = "\u0060" + a.marker + "\u0060";
     const literal = await f.service.submitQuickInput(plain({ text: source }));
     expect(f.contents.get(literal.file.path)).toBe(source);
+    const raw = plain({ submissionId: "orphan", text: a.marker });
+    await expect(f.service.submitQuickInput(raw)).rejects.toMatchObject({ code: "unresolved-draft-attachment" });
+    await expect(f.service.submitQuickInput({ ...raw, text: a.uri })).rejects.toBeInstanceOf(QuickInputPreflightError);
     expect(f.createBinary).not.toHaveBeenCalled();
     expect(f.getPath).not.toHaveBeenCalled();
   });

@@ -34,3 +34,62 @@ it("stages binary paste at the mobile source selection and leaves plain text to 
     expect(editor.getAttachments?.("")).toEqual([]);
   } finally { editor.dispose(); container.remove(); }
 });
+
+it("exports a self-contained clipboard to a second mobile source editor after its originating draft closes", async () => {
+  const make = () => {
+    const container = document.body.createDiv();
+    const unavailable = vi.fn(), unresolved = vi.fn(), unreadable = vi.fn();
+    const editor = createMobileDraftEditor({ app: {} as App, container, placeholder: "", initialValue: "",
+      onAttachmentCopyUnavailable: unavailable, onUnresolvedDraftAttachment: unresolved, onUnreadableClipboard: unreadable,
+      onChange: vi.fn(), onModEnter: vi.fn() });
+    return { editor, text: container.querySelector("textarea")!, unavailable, unresolved, unreadable,
+      close: () => { editor.dispose(); container.remove(); } };
+  };
+  const clip = (files: File[] = []) => {
+    const formats = new Map<string, string>();
+    return { files, items: [], get types() { return [...formats.keys()]; }, setData: (type: string, value: string) => formats.set(type, value),
+      getData: (type: string) => formats.get(type) ?? "", clearData: () => formats.clear() };
+  };
+  const dispatch = (el: HTMLElement, action: string, data: ReturnType<typeof clip>) => {
+    const event = new Event(action, { bubbles: true, composed: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: data });
+    el.dispatchEvent(event); return event;
+  };
+  const a = make(), b = make();
+  try {
+    dispatch(a.text, "paste", clip([new File([Uint8Array.of(0, 255, 32)], "screen (1).png", { type: "image/png" })]));
+    const original = a.editor.getValue();
+    a.editor.setValue("Notes " + original.replace("[screen (1).png]", "[Edited]") + "\n" + original);
+    a.text.select();
+    const copied = clip();
+    await vi.waitFor(() => {
+      dispatch(a.text, "copy", copied);
+      expect(copied.getData("text/plain")).toContain("data:image/png;name=screen%20%281%29.png;size=3;base64,AP8g");
+    });
+    for (const type of ["text/plain", "text/markdown", "text/html"]) {
+      expect(copied.getData(type)).toContain("AP8g");
+      expect(copied.getData(type)).not.toContain("card-workspace-draft:");
+    }
+    const cut = clip();
+    dispatch(a.text, "cut", cut);
+    expect(cut.getData("text/markdown")).toBe(copied.getData("text/markdown"));
+    expect(a.editor.getValue()).toBe("");
+    a.close();
+    expect(dispatch(b.text, "paste", copied).defaultPrevented).toBe(true);
+    const transferred = b.editor.getValue();
+    expect(transferred).toMatch(/^Notes !\[Edited\]\(card-workspace-draft:/);
+    const snapshot = b.editor.getAttachments!(transferred);
+    expect(snapshot).toHaveLength(1);
+    expect(snapshot[0]).toMatchObject({ filename: "screen (1).png", blob: { size: 3, type: "image/png" } });
+    expect(original).not.toContain(snapshot[0].uri);
+    const lone = clip(); lone.setData("text/plain", original);
+    dispatch(b.text, "paste", lone);
+    expect(b.unresolved).toHaveBeenCalledOnce();
+    expect(b.editor.getValue()).toBe(transferred);
+    const truncated = clip();
+    truncated.setData("text/plain", copied.getData("text/plain").slice(0, -2));
+    dispatch(b.text, "paste", truncated);
+    expect(b.unreadable).toHaveBeenCalledOnce();
+    expect(b.editor.getValue()).toBe(transferred);
+  } finally { a.close(); b.close(); }
+});

@@ -113,6 +113,34 @@ describe("desktop draft command ownership", () => {
     expect(f.unsafe).not.toHaveBeenCalled();
   });
 
+  it("rebinds a host-created cell after adoption so native commands see its actual focus and selection", () => {
+    const f = fixture();
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const oldRoot = frame.contentDocument!;
+    const cell = new EditorView({ doc: "selected cell", parent: oldRoot.body, root: oldRoot });
+    try {
+      f.content.append(cell.dom);
+      expect(cell.root).toBe(oldRoot);
+      cell.contentDOM.focus();
+      expect(cell.root).toBe(document);
+      expect(cell.hasFocus).toBe(true);
+      cell.dispatch({ selection: { anchor: 0, head: 8 } });
+      const fold = vi.fn((checking: boolean, editor: Editor) => {
+        expect(editor).toBe(f.editor);
+        return cell.hasFocus;
+      });
+      const id = "editor:toggle-fold";
+      f.commands[id] = { id, name: "Fold current line", editorCheckCallback: fold };
+      f.press("p", { metaKey: true }, cell.contentDOM);
+      const rows = Array.from(document.querySelectorAll<HTMLElement>(".suggestion-item"));
+      const row = rows.find(item => item.textContent === "Fold current line");
+      expect(row).toBeDefined();
+      row!.click();
+      expect(fold).toHaveBeenLastCalledWith(false, f.editor, f.owner);
+      expect(cell.state.sliceDoc(cell.state.selection.main.from, cell.state.selection.main.to)).toBe("selected");
+    } finally { cell.destroy(); }
+  });
+
   it("uses current remaps, skips unsafe conflicts, blocks file commands and releases its listeners", () => {
     const f = fixture();
     f.hotkeys.bakedHotkeys[2].key = "b";

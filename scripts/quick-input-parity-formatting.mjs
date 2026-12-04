@@ -40,7 +40,7 @@ export async function runFormattingParity({ main, openDraft, workspace, seed, te
     ["blue", "green", "orange", "purple", "red", "yellow"]);
   const results = {};
   const background = await workspace(main).then(() => textOf(main));
-  const table = "Table\n\n| A | B |\n| --- | --- |\n| x | y |\n\nEnd";
+  const table = "Table\n\n| A | B |\n| --- | --- |\n| axis | other |\n\nEnd";
   for (const target of ["ordinary", "draft"]) {
     await workspace(main);
     const sibling = target === "draft" ? await openDraft() : null;
@@ -73,12 +73,30 @@ export async function runFormattingParity({ main, openDraft, workspace, seed, te
         details.operations[id] = { text: expected, selection: await position(page) };
       }
       await seed(page, table);
-      const cell = page.locator(".cm-table-widget td, .table-wrapper td").filter({ hasText: "x" }).first();
+      const cellFor = text => page.locator(".cm-table-widget td, .table-wrapper td").filter({ hasText: text }).first();
+      const cell = cellFor("axis");
       await cell.click();
       details.audit.table = await auditPalette(page, registry);
-      await cell.click();
+      let tableText = table;
+      for (const [value, id, shortcut] of [["axis", "editor:toggle-highlight-red", "Meta+Shift+p"], ["other", "editor:toggle-highlight-blue", "Meta+Alt+h"]]) {
+        await cellFor(value).click();
+        await page.keyboard.press("Meta+ArrowLeft");
+        await page.keyboard.press("Shift+ArrowRight");
+        await page.keyboard.press("Shift+ArrowRight");
+        const selected = await page.evaluate(() => getSelection().toString());
+        assert.equal(selected, value.slice(0, 2), "Expected a nested cell selection");
+        if (id.endsWith("-red")) await palette(main, page, id, shortcut);
+        else await page.keyboard.press(shortcut);
+        const result = await waitFor(() => textOf(page), s => s !== tableText, "Formatting the nested cell did not modify the table");
+        const decorated = details.operations[id].text.replace("sample", selected) + value.slice(2);
+        assert.equal(result, tableText.replace(value, decorated), "Only the selected cell substring may change");
+        tableText = result;
+        details.operations["table-cell-" + id] = { selected, text: result };
+        if (sibling) { assert.equal(await textOf(sibling), "unchanged sibling"); assert.equal(await textOf(main), background); }
+      }
+      await page.locator(".cm-table-widget td, .table-wrapper td").first().click();
       await palette(main, page, "editor:table-row-after", "Meta+Shift+p");
-      const changed = await waitFor(() => textOf(page), s => s !== table, "Table command must edit the selected table");
+      const changed = await waitFor(() => textOf(page), s => s !== tableText, "Table command must edit the selected table");
       assert.equal(changed.split("\n").length, table.split("\n").length + 1);
       details.operations["editor:table-row-after"] = { text: changed };
       if (sibling) {

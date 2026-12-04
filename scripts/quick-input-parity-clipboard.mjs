@@ -66,10 +66,16 @@ export async function runClipboardParity({ main, vault, openDraft, workspace, te
     return { path: name + ".md", note, binary };
   }
 
-  async function pasteIntoDraft(page, flavors, sourceUri) {
+  const normalizePngDestination = text => text.replace(/\((?:card-workspace-draft:[\w-]+|data:image\/png;[^)]+)\)/g, "(PNG)");
+  async function pasteIntoDraft(page, flavors, sourceUri, nativeMarkdown) {
     await pasteFlavors(page, flavors);
     const text = await waitFor(() => textOf(page), text => privateUri.test(text), "Receiving draft did not stage the copied image");
-    assert.ok(text.startsWith(left) && text.endsWith(right));
+    if (nativeMarkdown !== undefined) {
+      assert.equal(normalizePngDestination(text), normalizePngDestination(nativeMarkdown),
+        "Single-flavor paste must preserve Obsidian's own Markdown conversion");
+    } else {
+      assert.ok(text.startsWith(left) && text.endsWith(right), "Paste changed surrounding Markdown: " + JSON.stringify(text));
+    }
     assert.notEqual(text.match(privateUri)[0], sourceUri, "Receiving draft retained the source draft's identifier");
     await decodeImage(page, preview);
     return text.match(privateUri)[0];
@@ -128,10 +134,15 @@ export async function runClipboardParity({ main, vault, openDraft, workspace, te
   // The copied source was cancelled. Paste after its disposal
   // proves that each standard flavor contains the bytes it advertises.
   for (const type of ["text/plain", "text/markdown", "text/html"]) {
+    const oneFlavor = { [type]: savedFlavors[type] };
+    await workspace(main);
+    await seed(main, "");
+    await pasteFlavors(main, oneFlavor);
+    const normal = await waitFor(() => textOf(main), text => text.includes(png) && text.includes("after"), "Ordinary single-flavor paste failed");
     const receiver = await openDraft();
     await seed(receiver, "");
     const initialFiles = await files();
-    result.singleFlavors[type] = await pasteIntoDraft(receiver, { [type]: savedFlavors[type] }, firstUri);
+    result.singleFlavors[type] = { ordinary: normal, receivedUri: await pasteIntoDraft(receiver, oneFlavor, firstUri, normal) };
     await cancel(receiver);
     assert.deepEqual(await files(), initialFiles);
   }
@@ -150,6 +161,7 @@ export async function runClipboardParity({ main, vault, openDraft, workspace, te
   });
   const normal = await readFile(path.join(vault, "Control.md"), "utf8");
   assert.doesNotMatch(normal, privateUri);
+  assert.ok(normal.includes(png), "Saved ordinary Markdown lost the source PNG bytes");
   result.ordinary = { text: normal, decoded: await decodeImage(main, ".markdown-preview-view img") };
   return result;
 }
@@ -159,6 +171,7 @@ export async function runUnresolvedAttachment({ main, openDraft, workspace, seed
   const files = () => main.evaluate(() => app.vault.getFiles().map(file => file.path).sort());
   const notices = () => main.evaluate(() => [document, ...[...app.plugins.plugins["card-workspace"].quickInputManager.sessions.values()]
     .map(s => s.window.win.document)].flatMap(doc => [...doc.querySelectorAll(".notice")].map(el => el.textContent)));
+  const expectedNotice = await main.evaluate(() => app.plugins.plugins["card-workspace"].getUiStrings().noteInput.unresolvedDraftAttachment);
   const before = await files();
   const page = await openDraft();
   await page.locator(".fce-quick-input-title").fill("Unresolved image");
@@ -168,11 +181,12 @@ export async function runUnresolvedAttachment({ main, openDraft, workspace, seed
     "text/html": '<!-- obsidian --><img alt="stale.png" src="card-workspace-draft:00000000-0000-4000-a000-000000000000">' });
   assert.equal(pasted.prevented, true);
   assert.equal(await textOf(page), "Keep");
+  await waitFor(notices, list => list.includes(expectedNotice), "Draft paste did not explain how to repair a stale reference");
   // Source can also arrive through typing, a template, or older draft content.
   // Exercise the actual send handler, including editability for repair.
   await seed(page, "Keep " + unknown);
   await page.locator(".fce-quick-input-actions .mod-cta").click();
-  const notice = await waitFor(notices, list => list.some(s => /attachment|image/i.test(s)), "Missing unresolved attachment notice");
+  const notice = await waitFor(notices, list => list.some(s => s !== expectedNotice && s.includes(expectedNotice)), "Missing failed Send notice");
   assert.deepEqual(await files(), before);
   assert.equal(page.isClosed(), false);
   const editable = await page.locator(".cm-content:visible").first().getAttribute("contenteditable");
@@ -180,13 +194,16 @@ export async function runUnresolvedAttachment({ main, openDraft, workspace, seed
   await cancel(page);
   await workspace(main);
   await seed(main, "Ordinary sentinel");
+  await main.evaluate(() => { window.priorParityNotices = new Set(document.querySelectorAll(".notice")); });
   const ordinary = await pasteFlavors(main, { "text/plain": unknown, "text/markdown": unknown,
     "text/html": '<!-- obsidian --><img alt="stale.png" src="card-workspace-draft:00000000-0000-4000-a000-000000000000">' });
   assert.ok(ordinary.prevented);
+  await main.waitForFunction(message => [...document.querySelectorAll(".notice")].some(el =>
+    !window.priorParityNotices.has(el) && el.textContent.includes(message)), expectedNotice, { timeout: 4000 });
   await main.evaluate(() => app.workspace.activeLeaf.view.saveImmediately());
   assert.equal(await textOf(main), "Ordinary sentinel");
   const ordinarySaved = await main.evaluate(() => app.vault.read(app.workspace.activeLeaf.view.file));
   assert.equal(ordinarySaved, "Ordinary sentinel");
   assert.deepEqual(await files(), before);
-  return { pasted, notice, editable, ordinary, ordinarySaved, files: before };
+  return { pasted, notice, editable, ordinary, ordinaryNotice: expectedNotice, ordinarySaved, files: before };
 }

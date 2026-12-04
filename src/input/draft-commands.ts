@@ -1,5 +1,5 @@
 import { FuzzySuggestModal, type App, type Command, type Editor, type KeymapContext, type KeymapInfo, type MarkdownFileInfo, type Scope } from "obsidian";
-import type { EditorView } from "@codemirror/view";
+import { EditorView } from "@codemirror/view";
 import { excludedLines } from "../tasks/editor/editor-shared";
 
 interface LocalScope {
@@ -218,10 +218,20 @@ export function installDraftCommands(options: {
     }
     if (event.key === "Escape") options.escape(event);
   };
+  // The host constructs table-cell editors in the vault document, adopts their
+  // DOM into the table, then focuses them. CodeMirror retains its original
+  // selection root until setRoot() is called after adoption.
+  const onEditorFocus = (event: FocusEvent) => {
+    const target = event.target as HTMLElement;
+    const view = EditorView.findFromDOM(target);
+    if (view?.contentDOM === target && view.root !== doc && view.dom.getRootNode() === doc) view.setRoot(doc);
+  };
+  container.addEventListener("focus", onEditorFocus, true);
   win.addEventListener("keydown", route, true);
   return () => {
     disposed = true;
     win.removeEventListener("keydown", route, true);
+    container.removeEventListener("focus", onEditorFocus, true);
     if (palette) {
       palette.shouldRestoreSelection = false;
       palette.close();

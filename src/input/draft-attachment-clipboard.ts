@@ -5,12 +5,12 @@ export interface DraftClipboardSelection {
   cut: () => void;
 }
 
-export function preparePortableAttachment(file: File, encoded: (url: string) => void): FileReader {
+export function preparePortableAttachment(file: File, name: string, encoded: (url: string) => void): FileReader {
   const reader = new FileReader();
   reader.onload = () => {
     const raw = String(reader.result);
     const mime = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(file.type) ? file.type : "application/octet-stream";
-    const filename = encodeURIComponent(file.name).replace(/[!'()*]/g, char => "%" + char.charCodeAt(0).toString(16));
+    const filename = encodeURIComponent(name).replace(/[!'()*]/g, char => "%" + char.charCodeAt(0).toString(16));
     encoded(`data:${mime};name=${filename};size=${file.size};base64,${raw.slice(raw.indexOf(",") + 1)}`);
   };
   reader.readAsDataURL(file);
@@ -23,11 +23,16 @@ export function importPortableAttachments(markdown: string, stage: (file: File, 
   const files = new Map<string, File>();
   // Match the complete destination, never a prefix of an incomplete or malformed payload.
   const link = /(\]\(<?)(data:([\w.+-]+\/[\w.+-]+);name=([^;()<>\s]+);size=(\d+);base64,([A-Za-z0-9+/=]*))(?=>?\))/g;
-  for (const [, , url, mime, name, size, bytes] of markdown.matchAll(link)) {
+  const starts = [...markdown.matchAll(/\]\(<?data:[\w.+-]+\/[\w.+-]+;name=[^;()<>\s]+;size=\d+;base64,/g)];
+  const matches = [...markdown.matchAll(link)];
+  if (starts.length !== matches.length) throw new Error("Incomplete portable attachment");
+  for (const [, , url, mime, name, size, bytes] of matches) {
     if (files.has(url)) continue;
     const binary = atob(bytes);
-    if (binary.length !== Number(size) || btoa(binary) !== bytes) throw new Error("Invalid portable attachment");
-    files.set(url, new File([Uint8Array.from(binary, char => char.charCodeAt(0))], decodeURIComponent(name), { type: mime }));
+    if (binary.length !== Number(size) || bytes.length !== 4 * Math.ceil(binary.length / 3)) throw new Error("Invalid portable attachment");
+    const data = new Uint8Array(binary.length);
+    for (let index = 0; index < data.length; index++) data[index] = binary.charCodeAt(index);
+    files.set(url, new File([data], decodeURIComponent(name), { type: mime }));
   }
   if (!files.size) return null;
   const uris = new Map([...files].map(([url, file]) => [url, stage(file, url)]));
@@ -50,7 +55,7 @@ function sourceHtml(text: string): string {
   return "<!-- obsidian --><p>" + (html + escapeHtml(text.slice(offset))).replace(/\n/g, "<br>") + "</p>";
 }
 
-/** Ask the receiving editor's native copy handler for its rich representation using an in-memory DataTransfer. */
+/** Preserve the source editor’s native text flavors, replacing private URIs in each. */
 export function portableClipboardFormats(text: string, native: DataTransfer | undefined,
   resolve: (uri: string) => string | undefined): Map<string, string> {
   const formats = new Map<string, string>();

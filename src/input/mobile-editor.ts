@@ -7,20 +7,19 @@ export function createMobileDraftEditor(options: Parameters<typeof createNativeM
     options.container.replaceChildren();
     const textarea = options.container.createEl("textarea", { cls: "fce-mobile-draft-source", attr: { placeholder: options.placeholder, "aria-label": options.placeholder } });
     textarea.value = options.initialValue ?? "";
-    const attachments = new DraftAttachments(options.container, textarea, () => !textarea.readOnly, text => {
+    const replaceSelection = (text: string) => {
       // The browser editing command preserves the textarea's native undo history.
-      if (textarea.ownerDocument.activeElement === textarea && textarea.ownerDocument.execCommand?.("insertText", false, text)) return;
+      const command = text ? "insertText" : "delete";
+      if (textarea.ownerDocument.activeElement === textarea && textarea.ownerDocument.execCommand?.(command, false, text)) return;
       textarea.setRangeText(text, textarea.selectionStart, textarea.selectionEnd, "end");
       changed();
-    }, options.onUnreadableClipboard, false, {
-      unavailable: () => options.onAttachmentCopyUnavailable?.(),
-      unresolved: () => options.onUnresolvedDraftAttachment?.(),
-      selection: () => ({ text: textarea.value.slice(textarea.selectionStart, textarea.selectionEnd),
-        cut: () => {
-          if (textarea.ownerDocument.activeElement === textarea && textarea.ownerDocument.execCommand?.("delete", false)) return;
-          textarea.setRangeText("", textarea.selectionStart, textarea.selectionEnd, "end");
-          changed();
-        } }),
+    };
+    const attachments = new DraftAttachments(options.container, textarea, {
+      inline: false, canEdit: () => !textarea.readOnly, insert: replaceSelection,
+      onUnreadable: options.onUnreadableClipboard,
+      onCopyUnavailable: options.onAttachmentCopyUnavailable,
+      onUnresolved: options.onUnresolvedDraftAttachment,
+      selection: () => ({ text: textarea.value.slice(textarea.selectionStart, textarea.selectionEnd), cut: () => replaceSelection("") }),
     });
     const changed = () => { attachments.update(() => textarea.value); options.onChange(); };
     textarea.addEventListener("input", changed);

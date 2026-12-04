@@ -3,6 +3,16 @@ import { importPortableAttachments, portableClipboardFormats, preparePortableAtt
 import type { QuickInputAttachment } from "../note-input";
 import { draftAttachmentLabel, draftAttachmentReferences, hasPrivateDraftReference } from "../quick-input-attachments";
 
+interface AttachmentEditing {
+  canEdit(): boolean;
+  insert(text: string): void;
+  selection(): DraftClipboardSelection;
+  onUnreadable?: () => void;
+  onCopyUnavailable?: () => void;
+  onUnresolved?: () => void;
+  inline: boolean;
+}
+
 /** Pasted files only exist in this editor until a frozen submission takes its own references. */
 export class DraftAttachments {
   private readonly staged = new Map<string, QuickInputAttachment>();
@@ -15,9 +25,7 @@ export class DraftAttachments {
   private readonly copy: (event: ClipboardEvent) => void;
   private readonly paste: (event: ClipboardEvent) => void;
 
-  constructor(private readonly container: HTMLElement, private readonly body: HTMLElement,
-    canPaste: () => boolean, insert: (text: string) => void, unreadable?: () => void, private readonly inline = false,
-    clipboard?: { selection(): DraftClipboardSelection; unavailable(): void; unresolved(): void }) {
+  constructor(private readonly container: HTMLElement, body: HTMLElement, private readonly editing: AttachmentEditing) {
     this.paste = event => {
       if (!event.composedPath().includes(body)) return;
       const data = event.clipboardData;
@@ -29,20 +37,20 @@ export class DraftAttachments {
         const html = data?.getData?.("text/html") ?? "";
         if (hasPrivateDraftReference(markdown) || hasPrivateDraftReference(html)) {
           event.preventDefault(); event.stopImmediatePropagation();
-          if (canPaste()) clipboard?.unresolved();
+          if (editing.canEdit()) editing.onUnresolved?.();
           return;
         }
         if (markdown.includes(";size=") || html.includes(";size=")) {
           let imported: string | null;
           try {
             const source = markdown.includes(";size=") ? markdown : htmlToMarkdown(html);
-            imported = canPaste() ? importPortableAttachments(source, (file, url) => this.stage(file, url).uri) : "";
+            imported = editing.canEdit() ? importPortableAttachments(source, (file, url) => this.stage(file, url).uri) : "";
           } catch {
-            event.preventDefault(); event.stopImmediatePropagation(); unreadable?.(); return;
+            event.preventDefault(); event.stopImmediatePropagation(); editing.onUnreadable?.(); return;
           }
           if (imported !== null) {
             event.preventDefault(); event.stopImmediatePropagation();
-            if (imported) insert(imported);
+            if (imported) editing.insert(imported);
             return;
           }
         }
@@ -51,25 +59,25 @@ export class DraftAttachments {
         // With opaque native clipboard data macOS can still call Obsidian's vault-writing file fallback.
         event.preventDefault();
         event.stopImmediatePropagation();
-        if (canPaste()) unreadable?.();
+        if (editing.canEdit()) editing.onUnreadable?.();
         return;
       }
       // Host Markdown paste handlers may immediately persist clipboard images.
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (!canPaste()) return;
+      if (!editing.canEdit()) return;
       const markers: string[] = [];
       for (const file of files.length ? files : fileItems.map(item => item.getAsFile())) {
         if (!file) continue;
         const { filename, uri } = this.stage(file);
         markers.push(`${file.type.startsWith("image/") ? "!" : ""}[${draftAttachmentLabel(filename)}](${uri})`);
       }
-      if (markers.length) insert(markers.join("\n"));
-      else unreadable?.();
+      if (markers.length) editing.insert(markers.join("\n"));
+      else editing.onUnreadable?.();
     };
     this.copy = event => {
-      if (event === this.nativeCopy || !clipboard || !event.composedPath().includes(body)) return;
-      const selection = clipboard.selection();
+      if (event === this.nativeCopy || !event.composedPath().includes(body)) return;
+      const selection = editing.selection();
       if (!selection.text.includes("card-workspace-draft:")) return;
       if (![...this.staged.keys()].some(uri => selection.text.includes(uri)) && !hasPrivateDraftReference(selection.text)) return;
       event.preventDefault(); event.stopImmediatePropagation();
@@ -78,7 +86,7 @@ export class DraftAttachments {
         if (!data) throw new Error("Clipboard unavailable");
         const win = container.ownerDocument.defaultView!;
         let native: DataTransfer | undefined;
-        if (inline && typeof win.DataTransfer === "function" && typeof win.ClipboardEvent === "function") {
+        if (editing.inline && typeof win.DataTransfer === "function" && typeof win.ClipboardEvent === "function") {
           native = new win.DataTransfer();
           this.nativeCopy = new win.ClipboardEvent("copy", { clipboardData: native, bubbles: true, cancelable: true });
           body.dispatchEvent(this.nativeCopy);
@@ -89,10 +97,10 @@ export class DraftAttachments {
           data.setData(type, value);
           if (data.getData(type) !== value) throw new Error("Incomplete clipboard transfer");
         }
-        if (event.type === "cut" && canPaste()) selection.cut();
+        if (event.type === "cut" && editing.canEdit()) selection.cut();
       } catch {
         data?.clearData();
-        clipboard.unavailable();
+        editing.onCopyUnavailable?.();
       } finally { this.nativeCopy = null; }
     };
     container.addEventListener("copy", this.copy, true);
@@ -111,7 +119,7 @@ export class DraftAttachments {
     if (portable) this.portable.set(uri, portable);
     else {
       // Copy events must fill their DataTransfer synchronously. Encode in the background at paste time.
-      const reader = preparePortableAttachment(file, url => this.portable.set(uri, url));
+      const reader = preparePortableAttachment(file, filename, url => this.portable.set(uri, url));
       this.readers.add(reader);
       reader.onloadend = () => this.readers.delete(reader);
     }
@@ -146,7 +154,7 @@ export class DraftAttachments {
       this.container.ownerDocument.defaultView?.URL.revokeObjectURL(url);
       this.urls.delete(uri);
     }
-    if (this.inline) return;
+    if (this.editing.inline) return;
     for (const ref of references) {
       const url = this.imageUrl(ref.uri);
       if (!url) continue;
