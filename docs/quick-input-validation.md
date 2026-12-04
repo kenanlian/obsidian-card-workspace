@@ -10,7 +10,7 @@ New drafts use same-origin `about:blank` desktop windows. They do not call `work
 
 The desktop adapter requests an initially hidden, transparent window with no system frame, thick frame, native rounded corners or shadow. It observes Electron's actual `did-create-window` constructor options and checks the target native window ID before allowing the document to become ready. Ignored options, missing capabilities and native-frame mode fail before any draft is revealed. Neither the host's `window.open` nor its main-process open handler is replaced.
 
-Each document loads the installed host's local `enhance.js`, relays existing styles in cascade order, and incrementally synchronizes theme classes and font variables. CodeMirror owns its own generated styles. Host window-decoration classes are excluded. The existing native editor adapter still supplies Markdown editing and focus scopes; keyboard events reach the vault's keymap with cancellation reflected back to the originating document.
+Each document loads the installed host's local `enhance.js`, relays existing styles in cascade order, and incrementally synchronizes theme classes and font variables. CodeMirror owns its own generated styles. Host window-decoration classes are excluded. The native editor adapter supplies Markdown editing and focus scopes. Desktop drafts resolve configured editor shortcuts in the originating window. The local command picker passes the native draft editor to supported command callbacks.
 
 The top grip uses `app-region: no-drag` and pointer capture so Chromium can display `grab` on hover and `grabbing` during movement. Native draggable regions suppress pointer events and do not honor that cursor styling. Movement applies screen-DIP deltas to the owning window's bounds without resizing it; pointer release, cancellation, capture loss, blur and disposal end the gesture. The eight edge resize handles remain separate.
 
@@ -93,3 +93,16 @@ Obsidian 1.15.1 requires a process token as the first `window.open` feature. The
 An isolated Windows smoke check passed against Obsidian 1.15.1 and 1.15.0 using the installed Electron 43.8.4 runtime and hidden frame mode. Each version used a generated vault and profile containing the production build. Checks covered native Markdown input with inserted Chinese text, two independent drafts, Cancel, Send saving the note, opening with the main window hidden, system close, plugin-unload cleanup, and actual constructor options for all four owned windows. This check does not extend the physical IME, desktop compositing or global-shortcut acceptance above.
 
 Adapter regression tests cover both protocol prefixes, unavailable or malformed tokens, IPC failure, and constructor-option rejection under both protocols. The repository lint, type checks, production build and full test suite pass.
+
+
+## Desktop editor parity harness
+
+From the task worktree on macOS with locked npm dependencies installed, run:
+
+```sh
+node scripts/run-quick-input-parity-obsidian.mjs --revision HEAD --output "$TMPDIR/quick-input-parity.json"
+```
+
+The harness builds the requested local revision, installs it in a temporary vault and profile, and checks the running Obsidian version. It uses the local 1.15.1 app archive and the installed Obsidian executable. The JSON report identifies the revision, bundle hash, tested interactions and any failures. The math comparison saves screenshots beside the report, along with rule lists and glyph geometry in the JSON.
+
+Keyboard and composition tests use Chromium automation. The PNG fixture delivers binary data to the editor through a clipboard event and leaves the system clipboard intact. Physical IME candidate selection, operating-system clipboard transport, and other operating systems require separate verification.
