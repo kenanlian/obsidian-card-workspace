@@ -195,6 +195,21 @@ describe("native Markdown editor compatibility seam", () => {
     content.dispatchEvent(new FocusEvent("focus")); expect(f.keymap.pushScope).toHaveBeenCalledTimes(2);
   });
 
+  it("releases an embedded owner when the host derives its active MarkdownView from the active leaf", () => {
+    const f = fixture();
+    let override: unknown = null;
+    Object.defineProperty(f.workspace, "activeEditor", {
+      get: () => override ?? f.underlying,
+      set: value => { if (value !== f.underlying) override = value; },
+    });
+    const draft = f.open();
+    draft.focus();
+    expect(f.workspace.activeEditor).not.toBe(f.underlying);
+    draft.dispose();
+    expect(f.workspace.activeEditor).toBe(f.underlying);
+    expect(override).toBeNull();
+  });
+
   it.each(["tags", "property"])("keeps the %s completion scope above the draft scope when focusing from a toolbar button", (kind) => {
     const f = fixture();
     f.open();
@@ -347,4 +362,45 @@ it("clamps body focus out of frontmatter while preserving an existing body selec
   editor.focus(); expect(cm.state.selection.main.head).toBe(17);
   cm.dispatch({ selection: { anchor: 18, head: 20 } });
   editor.focus(); expect(cm.state.selection.main.anchor).toBe(18); expect(cm.state.selection.main.head).toBe(20);
+});
+
+it("owns binary paste in the receiving draft, keeps its editable image label and disposes inline previews", () => {
+  const f = fixture(), editor = f.open();
+  const cm = EditorView.findFromDOM(f.container.querySelector(".cm-content")!)!;
+  const nativePaste = vi.fn();
+  cm.contentDOM.addEventListener("paste", nativePaste);
+  const createUrl = vi.fn(() => "blob:paste-preview"), revokeUrl = vi.fn();
+  const originalCreate = URL.createObjectURL, originalRevoke = URL.revokeObjectURL;
+  Object.assign(URL, { createObjectURL: createUrl, revokeObjectURL: revokeUrl });
+  try {
+    const sibling = document.body.createDiv(), other = f.open(sibling);
+    const file = new File(["png"], "screenshot.png", { type: "image/png" });
+    const paste = () => {
+      const event = new Event("paste", { bubbles: true, cancelable: true, composed: true });
+      Object.defineProperty(event, "clipboardData", { value: { files: [file], items: [] } });
+      cm.contentDOM.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(paste()).toBe(true);
+    expect(nativePaste).not.toHaveBeenCalled();
+    const marker = editor.getValue();
+    expect(marker).toMatch(/^!\[screenshot\.png\]\(card-workspace-draft:/);
+    expect(editor.getAttachments?.(marker)?.[0].blob).toBe(file);
+    expect(other.getAttachments?.(marker)).toEqual([]);
+    const preview = cm.contentDOM.querySelector("img.fce-draft-image-preview");
+    expect(preview?.getAttribute("src")).toBe("blob:paste-preview");
+    editor.setValue(marker.replace("[screenshot.png]", "[My screenshot]"));
+    expect(cm.contentDOM.querySelector<HTMLImageElement>("img.fce-draft-image-preview")?.alt).toBe("My screenshot");
+    expect(editor.getAttachments?.(editor.getValue())).toHaveLength(1);
+    editor.setValue("");
+    expect(editor.getAttachments?.(editor.getValue())).toEqual([]);
+    expect(revokeUrl).toHaveBeenCalledTimes(1);
+    editor.setValue(marker);
+    expect(createUrl).toHaveBeenCalledTimes(2);
+    editor.setReadOnly(true);
+    expect(paste()).toBe(true);
+    expect(editor.getValue()).toBe(marker);
+    editor.dispose();
+    expect(revokeUrl).toHaveBeenCalledTimes(2);
+  } finally { Object.assign(URL, { createObjectURL: originalCreate, revokeObjectURL: originalRevoke }); }
 });

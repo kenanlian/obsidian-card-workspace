@@ -1,5 +1,3 @@
-import { routeDraftKey } from "./draft-commands";
-
 /** The editor runs in the vault's renderer; this document supplies its DOM realm,
  * theme and host event routing without constructing a workspace popout. */
 export function prepareQuickInputDocument(hostWindow: Window, targetWindow: Window): { ready: Promise<void>; dispose(): void } {
@@ -173,35 +171,9 @@ export function prepareQuickInputDocument(hostWindow: Window, targetWindow: Wind
     listen(win, "blur", release);
     cleanups.push(release);
 
-    // Match the host's popout key routing, including cancellation back to the
-    // original event. Pointer/clipboard events keep their real target document.
-    for (const type of ["keydown", "keyup"]) {
-      listen(win, type, (event) => {
-        focus();
-        const original = event as KeyboardEvent;
-        // Title editing uses the input's own caret/undo/IME behavior. Draft
-        // shortcuts are handled by the owning document below the relay.
-        if ((original.target as HTMLElement | null)?.classList?.contains("fce-quick-input-title")) return;
-        // Send belongs to the draft even when a native property completion
-        // menu has its own host scope. Let the child document capture it directly.
-        if (((original.ctrlKey || original.metaKey) && !original.altKey && original.key === "Enter")
-          || (original.ctrlKey && !original.altKey && original.key === ";")) return;
-        if (routeDraftKey(doc, original)) return;
-        // Construct in the source realm, just as the host's popout relay does.
-        // Do not override native Event.target across DOM realms; the active
-        // editor's Scope owns keyboard routing in the receiving window.
-        const Constructor = original.constructor as typeof KeyboardEvent;
-        const relay = new Constructor(type, original);
-        Object.defineProperty(relay, "isRelayed", { value: true });
-        const preventDefault = relay.preventDefault.bind(relay);
-        relay.preventDefault = () => { preventDefault(); original.preventDefault(); };
-        const stopPropagation = relay.stopPropagation.bind(relay);
-        relay.stopPropagation = () => { stopPropagation(); original.stopPropagation(); };
-        const stopImmediatePropagation = relay.stopImmediatePropagation.bind(relay);
-        relay.stopImmediatePropagation = () => { stopImmediatePropagation(); original.stopImmediatePropagation(); };
-        host.dispatchEvent(relay);
-      }, true);
-    }
+    // Keyboard events stay in the child. Keep activeDocument in sync for the
+    // native editor, its command picker and the scopes opened by completions.
+    listen(win, "keydown", focus, true);
     listen(win, "unload", dispose);
     const ready = Promise.all([enhanced, ...loads]).then(() => {
       if (disposed || win.closed || typeof win.createFragment !== "function" || typeof doc.body.createDiv !== "function") {

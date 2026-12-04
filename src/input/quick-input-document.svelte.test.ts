@@ -96,26 +96,19 @@ describe("custom quick input document", () => {
     expect(clone.isConnected).toBe(false);
   });
 
-  it("relays keys from their source realm and reflects host cancellation back to the child", async () => {
+  it("keeps shortcuts in the active document, including while the editor is mounting or closing", async () => {
     const runtime = prepare(); loadResources(); await runtime.ready;
     const editor = child.document.createElement("div"); child.document.body.append(editor);
-    const received = vi.fn((event: KeyboardEvent) => {
-      if ((event as KeyboardEvent & { isRelayed?: boolean }).isRelayed) event.preventDefault();
-    });
+    const received = vi.fn();
     window.addEventListener("keydown", received);
     cleanups.push(() => window.removeEventListener("keydown", received));
-    const event = new child.KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true, cancelable: true });
-    editor.dispatchEvent(event);
-    expect(received).toHaveBeenCalledOnce();
-    expect(received.mock.calls[0][0].key).toBe("z");
-    expect(received.mock.calls[0][0].ctrlKey).toBe(true);
-    expect(event.defaultPrevented).toBe(true);
+    editor.dispatchEvent(new child.KeyboardEvent("keydown", { key: "f", ctrlKey: true, bubbles: true }));
     expect(window.activeWindow).toBe(child); expect(window.activeDocument).toBe(child.document);
     child.dispatchEvent(new Event("blur")); expect(window.activeWindow).toBe(window);
     child.dispatchEvent(new Event("focus")); expect(window.activeWindow).toBe(child);
     runtime.dispose(); expect(window.activeWindow).toBe(window);
-    editor.dispatchEvent(new child.KeyboardEvent("keydown", { key: "x", bubbles: true }));
-    expect(received).toHaveBeenCalledOnce();
+    editor.dispatchEvent(new child.KeyboardEvent("keydown", { key: "f", ctrlKey: true, bubbles: true }));
+    expect(received).not.toHaveBeenCalled();
   });
 
   it("keeps send shortcuts in the owning draft even while a host completion scope is active", async () => {

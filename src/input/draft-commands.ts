@@ -26,26 +26,17 @@ interface CommandHost {
 const editorCommands = new Set([
   "toggle-fold", "fold-all", "unfold-all", "fold-less", "fold-more", "insert-wikilink", "insert-embed", "insert-link",
   "insert-tag", "set-heading", "toggle-bold", "toggle-italics", "toggle-strikethrough", "toggle-highlight",
-  "toggle-code", "toggle-inline-code", "toggle-blockquote", "toggle-comments", "clear-formatting", "toggle-bullet-list",
+  "toggle-code", "toggle-inline-math", "toggle-blockquote", "toggle-comments", "clear-formatting", "toggle-bullet-list",
   "toggle-numbered-list", "toggle-checklist-status", "cycle-list-checklist", "insert-callout", "insert-codeblock",
   "insert-horizontal-rule", "insert-mathblock", "insert-table", "insert-footnote", "indent-list", "unindent-list",
-  "swap-line-up", "swap-line-down", "delete-paragraph", "add-cursor-below", "add-cursor-above",
-  ...Array.from({ length: 7 }, (_, index) => 'set-heading-' + index),
+  "undo", "redo", "cut", "copy", "paste", "swap-line-up", "swap-line-down", "delete-paragraph", "add-cursor-below", "add-cursor-above",
+  ...Array.from({ length: 7 }, (_, index) => "set-heading-" + index),
   ...["row-before", "row-after", "row-up", "row-down", "row-copy", "row-delete", "col-before", "col-after", "col-left",
-    "col-right", "col-copy", "col-delete", "col-align-left", "col-align-center", "col-align-right"].map(id => 'table-' + id),
-].map(id => 'editor:' + id));
+    "col-right", "col-copy", "col-delete", "col-align-left", "col-align-center", "col-align-right"].map(id => "table-" + id),
+].map(id => "editor:" + id));
 editorCommands.add("card-workspace:insert-task");
 
-const palettes = "command-palette:open";
-const routes = new WeakMap<Document, (event: KeyboardEvent) => void>();
-
-/** Only independent desktop documents install this router. */
-export function routeDraftKey(document: Document, event: KeyboardEvent): boolean {
-  const route = routes.get(document);
-  if (!route) return false;
-  route(event);
-  return true;
-}
+const PALETTE = "command-palette:open";
 
 class DraftCommandPalette extends FuzzySuggestModal<Command> {
   constructor(app: App, private readonly items: Command[], private readonly choose: (id: string) => void,
@@ -90,9 +81,13 @@ export function installDraftCommands(options: {
   let disposed = false;
   let palette: DraftCommandPalette | null = null;
 
-  const run = (command: Command, checking: boolean): boolean => {
+  const run = (command: Command, checking: boolean, inProperties: boolean): boolean => {
     if (disposed || window.activeWindow !== win) return false;
     switch (command.id) {
+      case "card-workspace:quick-input":
+        if (!command.callback) return false;
+        if (!checking) command.callback();
+        return true;
       case "editor:open-search":
       case "editor:open-search-replace": {
         const replace = command.id === "editor:open-search-replace";
@@ -108,27 +103,36 @@ export function installDraftCommands(options: {
         if (!checking) options.addProperty();
         return true;
     }
-    if (!editorCommands.has(command.id) || options.readOnly()) return false;
+    // A native property text field may live inside .cm-content as a widget.
+    // Its selections and formatting shortcuts belong to the input itself.
+    if (inProperties || !editorCommands.has(command.id) || (options.readOnly() && command.id !== "editor:copy")) return false;
     if (command.editorCheckCallback) return !!command.editorCheckCallback(checking, editor, owner);
     if (!command.editorCallback) return false;
     if (!checking) command.editorCallback(editor, owner);
     return true;
   };
 
-  const openPalette = (commands: Record<string, Command>) => {
+  const openPalette = (commands: Record<string, Command>, inProperties: boolean) => {
     if (palette) return;
-    const items = Object.values(commands).filter(command => run(command, true));
+    const items = Object.values(commands).filter(command => run(command, true, inProperties));
     palette = new DraftCommandPalette(app, items, id => {
       if (disposed || window.activeWindow !== win) return;
       const command = host.commands?.commands?.[id];
-      if (command) { editor.focus(); run(command, false); }
+      if (command) { editor.focus(); run(command, false, inProperties); }
     }, () => { palette = null; });
-    palette.setPlaceholder(commands[palettes].name);
+    palette.setPlaceholder(commands[PALETTE].name);
     palette.open();
   };
 
   const route = (event: KeyboardEvent) => {
-    if (event.type !== "keydown" || event.isComposing || event.defaultPrevented) return;
+    if (event.isComposing || event.defaultPrevented) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.classList?.contains("fce-quick-input-title")) return;
+    // The independent draft's document-capture shortcuts work from a property
+    // completion too. A prompt or search widget can reserve its own Enter.
+    if (event.ctrlKey && !event.altKey && event.key === ";") return;
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key === "Enter" &&
+      !target?.closest?.(".modal-container, .prompt, .document-search-container")) return;
     const context = keyContext(event);
     const consume = () => { event.preventDefault(); event.stopPropagation(); };
     const stack = host.keymap.getWindowStack?.(win);
@@ -147,35 +151,44 @@ export function installDraftCommands(options: {
       current = current.parent;
     }
 
-    const target = event.target as HTMLElement | null;
     const body = target?.closest?.(".cm-content");
-    if (!body || !container.contains(body)) {
+    const inProperties = !!target?.closest?.(".metadata-container");
+    if (!container.contains(target) || (!inProperties && !body)) {
       if (container.contains(target) && event.key === "Escape") options.escape(event);
       return;
     }
-    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key === "Enter") return;
-    if (event.ctrlKey && !event.altKey && event.key === ";") return;
     const hotkeys = host.hotkeyManager;
     const commands = host.commands?.commands;
     if (commands && typeof hotkeys?.bake === "function") {
       hotkeys.bake();
-      const index = hotkeys.bakedHotkeys?.findIndex(binding => matches(binding, context)) ?? -1;
-      if (index >= 0) {
-        consume();
+      let assigned = false;
+      for (const [index, binding] of (hotkeys.bakedHotkeys ?? []).entries()) {
+        if (!matches(binding, context)) continue;
+        assigned = true;
         const command = commands[hotkeys.bakedIds[index]];
-        if (command && (!event.repeat || command.repeatable)) {
-          if (command.id === palettes) openPalette(commands);
-          else run(command, false);
+        if (!command || (event.repeat && !command.repeatable)) continue;
+        if (command.id === PALETTE) {
+          consume();
+          openPalette(commands, inProperties);
+          return;
         }
-        return;
+        if (run(command, true, inProperties)) {
+          consume();
+          run(command, false, inProperties);
+          return;
+        }
       }
+      if (assigned) { if (!inProperties) consume(); return; }
     }
     if (event.key === "Escape") options.escape(event);
   };
-  routes.set(doc, route);
+  win.addEventListener("keydown", route, true);
   return () => {
     disposed = true;
-    if (routes.get(doc) === route) routes.delete(doc);
-    palette?.close();
+    win.removeEventListener("keydown", route, true);
+    if (palette) {
+      palette.shouldRestoreSelection = false;
+      palette.close();
+    }
   };
 }
