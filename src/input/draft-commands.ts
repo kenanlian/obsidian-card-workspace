@@ -1,5 +1,8 @@
 import { FuzzySuggestModal, type App, type Command, type Editor, type KeymapContext, type KeymapInfo, type MarkdownFileInfo, type Scope } from "obsidian";
 
+import type { EditorView } from "@codemirror/view";
+import { excludedLines } from "../tasks/editor/editor-shared";
+
 interface LocalScope {
   win?: Window;
   keys?: Array<KeymapInfo & { func(event: KeyboardEvent, context: KeymapContext): unknown }>;
@@ -28,7 +31,7 @@ const editorCommands = new Set([
   "insert-tag", "set-heading", "toggle-bold", "toggle-italics", "toggle-strikethrough", "toggle-highlight",
   "toggle-code", "toggle-inline-math", "toggle-blockquote", "toggle-comments", "clear-formatting", "toggle-bullet-list",
   "toggle-numbered-list", "toggle-checklist-status", "cycle-list-checklist", "insert-callout", "insert-codeblock",
-  "insert-horizontal-rule", "insert-mathblock", "insert-table", "insert-footnote", "indent-list", "unindent-list",
+  "insert-horizontal-rule", "insert-mathblock", "insert-table", "indent-list", "unindent-list",
   "undo", "redo", "cut", "copy", "paste", "swap-line-up", "swap-line-down", "delete-paragraph", "add-cursor-below", "add-cursor-above",
   ...Array.from({ length: 7 }, (_, index) => "set-heading-" + index),
   ...["row-before", "row-after", "row-up", "row-down", "row-copy", "row-delete", "col-before", "col-after", "col-left",
@@ -62,6 +65,33 @@ function matches(binding: KeymapInfo, context: KeymapContext): boolean {
     && (!binding.key || binding.key === context.vkey || binding.key.toLowerCase() === context.key?.toLowerCase());
 }
 
+// A standalone draft has no metadata cache or file-backed definition popover.
+// Keep the reference and its editable definition in the same history event.
+function insertDraftFootnote(view: EditorView): void {
+  const { doc, selection } = view.state;
+  const text = doc.toString();
+  let highest = BigInt(0);
+  const excluded = excludedLines(doc, doc.lines);
+  for (const match of text.matchAll(/\[\^(\d+)\]/g)) {
+    if (excluded(doc.lineAt(match.index!).number)) continue;
+    const id = BigInt(match[1]);
+    if (id > highest) highest = id;
+  }
+  const marker = `[^${highest + BigInt(1)}]`;
+  const { from, to } = selection.main;
+  // Native insertion puts the marker before selected text and leaves that text
+  // intact. Count line breaks after the selection, including when it ends at EOF.
+  const tail = text.slice(Math.max(to, text.length - 2));
+  const separator = tail.endsWith("\n\n") ? "" : tail.endsWith("\n") ? "\n" : "\n\n";
+  const definition = separator + marker + ": ";
+  view.dispatch({
+    changes: [{ from, insert: marker }, { from: doc.length, insert: definition + "\n" }],
+    selection: { anchor: doc.length + marker.length + definition.length },
+    userEvent: "input.footnote",
+    scrollIntoView: true,
+  });
+}
+
 export function installDraftCommands(options: {
   app: App;
   container: HTMLElement;
@@ -93,6 +123,12 @@ export function installDraftCommands(options: {
         const replace = command.id === "editor:open-search-replace";
         if (!options.showSearch || (replace && options.readOnly())) return false;
         if (!checking) options.showSearch(replace);
+        return true;
+      }
+      case "editor:insert-footnote": {
+        const view = (editor as Editor & { cm?: EditorView }).cm;
+        if (!view || inProperties || options.readOnly()) return false;
+        if (!checking) insertDraftFootnote(view);
         return true;
       }
       case "editor:focus":

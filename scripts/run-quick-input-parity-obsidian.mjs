@@ -13,12 +13,17 @@ const { values } = parseArgs({ options: {
 const output = values.output;
 assert.ok(output && path.isAbsolute(output) && output.endsWith(".json"), "Pass --output <absolute JSON file>");
 await mkdir(path.dirname(output), { recursive: true });
-const report = { platform: process.platform, scenarios: {}, errors: [] };
+const report = {
+  platform: process.platform, architecture: process.arch, scenarios: {}, errors: [],
+  limitations: ["PNG paste uses binary ClipboardEvent data and preserves the system clipboard.",
+    "Composition uses Chromium CDP preedit/commit. Physical IME candidate windows, mobile devices and other host versions are outside this fixture."],
+};
 const selected = values.case ?? [];
 const checks = [
-  ["editor:insert-table", /\|.*\|/], ["editor:insert-codeblock", /```/],
+  ["editor:insert-codeblock", /```/],
   ["editor:insert-footnote", /\[\^/], ["editor:insert-wikilink", /\[\[/],
   ["editor:toggle-bold", /\*\*sample\*\*/], ["card-workspace:insert-task", /- \[ \] sample/],
+  ["editor:insert-table", /\|.*\|/],
 ];
 const originalControl = "Control note\n\n$x$\n\nEnd";
 
@@ -51,7 +56,7 @@ async function seed(page, text, select = false) {
   await page.bringToFront();
   await page.locator(".cm-content:visible").first().focus();
   await page.evaluate(({ text, select }) => {
-    const ed = app.workspace.activeEditor?.editor;
+    const ed = document.querySelector(".fce-quick-input") ? app.workspace.activeEditor?.editor : app.workspace.activeLeaf?.view.editor;
     if (ed?.cm.contentDOM.ownerDocument !== document) throw new Error("The active editor does not belong to the focused document");
     ed.setValue(text);
     ed.setSelection(ed.offsetToPos(select ? 0 : text.length), ed.offsetToPos(text.length));
@@ -62,7 +67,7 @@ async function seed(page, text, select = false) {
 function textOf(page) {
   return page.evaluate(() => {
     if (!document.querySelector(".fce-quick-input"))
-      return app.workspace.getLeavesOfType("markdown")[0]?.view.editor.getValue();
+      return app.workspace.activeLeaf?.view.editor?.getValue();
     return app.plugins.plugins["card-workspace"].quickInputManager.sessions.get(window.name)?.draft?.editor.getValue();
   });
 }
@@ -78,9 +83,12 @@ async function palette(main, page, id, shortcut) {
   assert.ok(name, "Fixture command is missing: " + id);
   await page.keyboard.press(shortcut);
   const input = page.locator(".prompt-input:visible");
-  await input.fill(name);
-  const row = page.locator(".suggestion-item:visible").filter({ hasText: name }).first();
-  await row.waitFor();
+  const query = name.replace(/^Card Workspace:\s*/, "");
+  await input.fill(query);
+  const row = page.locator(".suggestion-item:visible").filter({ hasText: query }).first();
+  try { await row.waitFor(); } catch (error) {
+    throw new Error("Palette did not list " + id + ": " + await page.locator(".prompt:visible").allTextContents(), { cause: error });
+  }
   assert.ok(await input.evaluate(el => el === el.ownerDocument.activeElement), "Palette did not own focus");
   await row.click();
   await input.waitFor({ state: "hidden" });
@@ -93,10 +101,19 @@ async function commands(ctx, target, shortcut = "Meta+p") {
   const draft = target !== "ordinary";
   const sibling = draft ? await openDraft() : null;
   if (sibling) await seed(sibling, "untouched sibling");
-  const page = draft ? await openDraft() : main;
+  let page = main;
   const details = {};
   try {
     for (const [id, expected] of checks) {
+      // Previous commands can leave a nested table editor or footnote focus.
+      // Start each control at the same top-level editor, with its sibling retained.
+      if (draft) {
+        if (page !== main) await cancel(page);
+        page = await openDraft();
+      } else {
+        await workspace(main, true);
+        await workspace(main);
+      }
       await seed(page, "sample", id === "editor:toggle-bold");
       console.log("  ", id);
       const name = await palette(main, page, id, shortcut);
@@ -106,11 +123,24 @@ async function commands(ctx, target, shortcut = "Meta+p") {
         assert.equal(await textOf(main), target === "empty" ? undefined : originalControl);
       }
       const selection = await page.evaluate(() => {
-        const editor = app.workspace.activeEditor?.editor;
+        const editor = document.querySelector(".fce-quick-input") ? app.workspace.activeEditor?.editor : app.workspace.activeLeaf?.view.editor;
         if (editor?.cm.contentDOM.ownerDocument !== document) throw new Error("Command left selection in another document");
         return { anchor: editor.getCursor("anchor"), head: editor.getCursor("head") };
       });
       details[id] = { name, result, selection };
+      if (!draft && id === "editor:insert-footnote") {
+        // The file-backed command saves and computes metadata before opening
+        // a footnote popover. Its delayed domAtPos requires the editor to stay mounted.
+        await page.locator(".hover-popover:visible").first().waitFor();
+        await page.locator(".workspace-leaf.mod-active .cm-line").first().click();
+      }
+      if (id === "editor:insert-table") {
+        // Wait for the native Live Preview table to mount its cell editor before
+        // navigating away; abrupt teardown races CodeMirror's scheduled measure.
+        await page.locator(".cm-table-widget:visible, .table-wrapper:visible").first().waitFor();
+        await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+        await page.locator(".cm-line:visible").first().click();
+      }
       // A wikilink's native suggestion can still be open when the next case starts.
       const suggestions = page.locator(".suggestion-container:visible");
       if (await suggestions.count()) await page.keyboard.press("Escape");
@@ -124,9 +154,37 @@ async function commands(ctx, target, shortcut = "Meta+p") {
     }
     return { shortcut, target, details };
   } finally {
-    if (draft) await cancel(page);
+    if (draft && page !== main) await cancel(page);
     if (sibling) await cancel(sibling);
   }
+}
+
+async function repeatedFootnote(ctx) {
+  const { main, openDraft } = ctx;
+  const fixture = "Existing[^1]\n\n[^1]: First definition\n\nNew";
+  const expected = fixture + "[^2]\n\n[^2]: \n";
+  const results = {};
+  for (const target of ["ordinary", "draft"]) {
+    await workspace(main);
+    const page = target === "ordinary" ? main : await openDraft();
+    await seed(page, fixture);
+    if (page === main) await main.evaluate(async () => {
+      const view = app.workspace.activeLeaf.view;
+      await view.saveImmediately();
+      await app.metadataCache.computeFileMetadataAsync(view.file);
+    });
+    await palette(main, page, "editor:insert-footnote", "Meta+p");
+    results[target] = await waitFor(() => textOf(page), text => text === expected, "Second " + target + " footnote");
+    if (page === main) {
+      await page.locator(".hover-popover:visible").first().waitFor();
+      await page.locator(".workspace-leaf.mod-active .cm-line").first().click();
+    } else {
+      await cancel(page);
+      assert.equal(await textOf(main), originalControl);
+    }
+  }
+  assert.equal(results.draft, results.ordinary);
+  return results;
 }
 
 async function findReplace(ctx, ordinary, remapped = false) {
@@ -268,6 +326,7 @@ const scenarios = {
   "ordinary-commands": ctx => commands(ctx, "ordinary"),
   "empty-leaf-commands": ctx => commands(ctx, "empty"),
   "background-note-commands": ctx => commands(ctx, "note"),
+  "repeated-footnote": repeatedFootnote,
   "ordinary-find": ctx => findReplace(ctx, true),
   "draft-find": ctx => findReplace(ctx, false),
   images,
@@ -287,7 +346,7 @@ for (const remapped of [false, true]) {
     for (const name of names) {
       const errors = [];
       const observe = page => page.on("pageerror", onError);
-      const onError = error => errors.push(error.message);
+      const onError = error => errors.push(error.stack || error.message);
       const context = ctx.main.context();
       context.on("page", observe);
       for (const page of context.pages()) observe(page);
@@ -310,6 +369,33 @@ for (const remapped of [false, true]) {
       }
     }
   } finally { await ctx.close(); }
+}
+const ordinary = report.scenarios["ordinary-commands"]?.result?.details;
+if (ordinary) {
+  for (const name of ["empty-leaf-commands", "background-note-commands", "remapped-commands"]) {
+    const actual = report.scenarios[name]?.result?.details;
+    if (!actual) continue;
+    try {
+      for (const [id] of checks) {
+        if (id !== "editor:insert-footnote") {
+          assert.deepEqual(actual[id], ordinary[id], id + " must match the ordinary editor text and selection");
+          continue;
+        }
+        // File-backed Obsidian edits the definition in its floating popover.
+        // An unsaved draft owns the same editing position directly in Markdown.
+        assert.equal(actual[id].name, ordinary[id].name);
+        assert.equal(actual[id].result, ordinary[id].result);
+        const lines = actual[id].result.split("\n");
+        const index = lines.findIndex(line => /^\[\^\d+\]: /.test(line));
+        assert.ok(index >= 0);
+        const position = { line: index, ch: lines[index].length };
+        assert.deepEqual(actual[id].selection, { anchor: position, head: position });
+      }
+    } catch (error) {
+      report.scenarios[name].passed = false;
+      report.scenarios[name].failure = error.message;
+    }
+  }
 }
 report.passed = Object.values(report.scenarios).every(item => item.passed) && report.errors.length === 0;
 await writeFile(output, JSON.stringify(report, null, 2) + "\n");

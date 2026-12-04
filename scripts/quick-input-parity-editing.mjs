@@ -12,13 +12,10 @@ async function exercise(page, seed, textOf) {
   await seed(page, "");
   await page.keyboard.type("[[Parity", { delay: 45 });
   const suggestions = page.locator(".suggestion-container:visible").filter({ hasText: "Parity link target" });
-  const shown = await suggestions.first().waitFor({ state: "visible", timeout: 1800 })
-    .then(() => true, () => false);
-  if (shown) {
-    await page.keyboard.press("Escape");
-    await suggestions.first().waitFor({ state: "hidden" });
-  }
-  return { indented, unindented, suggestionsOpened: shown, wikilink: await textOf(page) };
+  await suggestions.first().waitFor({ state: "visible" });
+  await page.keyboard.press("Escape");
+  await suggestions.first().waitFor({ state: "hidden" });
+  return { indented, unindented, suggestionsOpened: true, wikilink: await textOf(page) };
 }
 
 export async function runEditingParity({ main, openDraft, workspace, seed, textOf, cancel }) {

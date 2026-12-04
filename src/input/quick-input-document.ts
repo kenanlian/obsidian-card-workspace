@@ -88,7 +88,7 @@ export function prepareQuickInputDocument(hostWindow: Window, targetWindow: Wind
           if (clone.getAttribute(attribute.name) !== attribute.value) clone.setAttribute(attribute.name, attribute.value);
         }
         if (source.tagName === "STYLE") {
-          if (source.id === mathStyleId) syncMathStyle(source as HTMLStyleElement, clone);
+          if (source.id === mathStyleId) syncMathStyle(source, clone);
           else if (clone.textContent !== text) clone.textContent = text;
         }
       }

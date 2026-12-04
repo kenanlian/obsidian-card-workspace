@@ -938,7 +938,7 @@ it("reports uncertain attachment paths when the host closed the sending draft", 
   submit.mockReturnValue(new Promise((_resolve, reject) => { fail = reject; }));
   await manager.open();
   setText("my note"); send().click();
-  windows[0].dispose();
+  windows[0].win.dispatchEvent(new Event("unload"));
   fail(new QuickInputAttachmentError(["Media/partial.png"], new Error("failed")));
   await tick();
   expect(notify).toHaveBeenCalledWith(noteInputStrings.en.closedAttachmentFailure(["Media/partial.png"]));
