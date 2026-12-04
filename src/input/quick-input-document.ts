@@ -53,6 +53,16 @@ export function prepareQuickInputDocument(hostWindow: Window, targetWindow: Wind
 
     const relayed = new Map<Element, Element>();
     const loads: Promise<void>[] = [];
+    // MathJax adds glyphs to the CSSOM after the style node has been created.
+    // Those rules need not appear in textContent or emit a head mutation.
+    const mathStyleId = "MJX-CHTML-styles";
+    const syncMathStyle = (source: HTMLStyleElement, clone: Element) => {
+      let text = source.textContent ?? "";
+      try {
+        if (source.sheet) text = Array.from(source.sheet.cssRules, (rule) => rule.cssText).join("\n");
+      } catch { /* Retain the source text if the host does not expose cssRules. */ }
+      if (clone.textContent !== text) clone.textContent = text;
+    };
     const syncStyles = (initial = false) => {
       const sources = new Set<Element>();
       for (const source of Array.from(host.document.head.querySelectorAll<HTMLStyleElement | HTMLLinkElement>('style, link[rel="stylesheet"]'))) {
@@ -77,7 +87,10 @@ export function prepareQuickInputDocument(hostWindow: Window, targetWindow: Wind
         for (const attribute of Array.from(source.attributes)) {
           if (clone.getAttribute(attribute.name) !== attribute.value) clone.setAttribute(attribute.name, attribute.value);
         }
-        if (source.tagName === "STYLE" && clone.textContent !== text) clone.textContent = text;
+        if (source.tagName === "STYLE") {
+          if (source.id === mathStyleId) syncMathStyle(source as HTMLStyleElement, clone);
+          else if (clone.textContent !== text) clone.textContent = text;
+        }
       }
       for (const [source, clone] of relayed) {
         if (!sources.has(source)) { clone.remove(); relayed.delete(source); }
@@ -116,6 +129,25 @@ export function prepareQuickInputDocument(hostWindow: Window, targetWindow: Wind
     syncBody();
     const headObserver = new host.MutationObserver(() => syncStyles());
     headObserver.observe(host.document.head, { childList: true, subtree: true, characterData: true, attributes: true });
+    // Observe completed math output in this document. The host head observer
+    // alone misses insertRule(), especially after another window warmed MathJax.
+    const mathObserver = new host.MutationObserver((records) => {
+      const source = host.document.getElementById(mathStyleId) as HTMLStyleElement | null;
+      const clone = source && relayed.get(source);
+      if (!source || !clone) return;
+      for (const record of records) {
+        for (const node of Array.from(record.addedNodes)) {
+          if (node.nodeType !== 1) continue;
+          const el = node as Element;
+          if (el.matches("mjx-container") || el.querySelector("mjx-container") || el.closest("mjx-container")) {
+            syncMathStyle(source, clone);
+            return;
+          }
+        }
+      }
+    });
+    mathObserver.observe(doc.body, { childList: true, subtree: true });
+    cleanups.push(() => mathObserver.disconnect());
     const bodyObserver = new host.MutationObserver(syncBody);
     bodyObserver.observe(host.document.body, { attributes: true, attributeFilter: ["class", "style"] });
     bodyObserver.observe(host.document.documentElement, { attributes: true, attributeFilter: ["lang"] });

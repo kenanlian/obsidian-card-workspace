@@ -76,6 +76,26 @@ describe("custom quick input document", () => {
     expect(child.document.querySelectorAll("style")).toHaveLength(1); expect(ownedStyle.isConnected).toBe(true);
   });
 
+  it("copies effective MathJax rules at open and after draft-only typesetting", async () => {
+    const math = document.createElement("style");
+    math.id = "MJX-CHTML-styles";
+    math.textContent = ".simple {}";
+    document.head.append(math);
+    math.sheet!.insertRule(".fraction { display: inline-block; }", 1);
+    const runtime = prepare(); loadResources(); await runtime.ready;
+    const clone = child.document.getElementById(math.id)!;
+    expect(clone.textContent).toContain(".fraction");
+    math.sheet!.insertRule(".summation { display: block; }", 2);
+    const output = child.document.createElement("span");
+    output.append(child.document.createElement("mjx-container"));
+    child.document.body.append(output);
+    await tick();
+    expect(child.document.getElementById(math.id)).toBe(clone);
+    expect(clone.textContent).toContain(".summation");
+    runtime.dispose();
+    expect(clone.isConnected).toBe(false);
+  });
+
   it("relays keys from their source realm and reflects host cancellation back to the child", async () => {
     const runtime = prepare(); loadResources(); await runtime.ready;
     const editor = child.document.createElement("div"); child.document.body.append(editor);
