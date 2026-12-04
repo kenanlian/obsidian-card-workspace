@@ -28,7 +28,7 @@ const sectionLabels = {
   folders: { label: "Folders", emptyLabel: null },
   tags: { label: "Tags", emptyLabel: "No tags found" },
   properties: { label: "Properties", emptyLabel: "No properties selected — choose which properties to show" },
-  boxes: { label: "Boxes", emptyLabel: "No card boxes yet — right-click to create one" },
+  boxes: { label: "Collections", emptyLabel: "No collections yet — right-click to create one" },
   templates: { label: "Templates", emptyLabel: "No templates yet" },
   links: { label: "Links", emptyLabel: null },
 } as const;
@@ -158,7 +158,7 @@ describe("projectNavigation", () => {
     ]);
     expect(projection.sections[0]?.emptyLabel).toBe("No favorites yet — right-click an item to add one");
     expect(projection.sections[3]?.emptyLabel).toBe("No properties selected — choose which properties to show");
-    expect(projection.sections[4]?.emptyLabel).toBe("No card boxes yet — right-click to create one");
+    expect(projection.sections[4]?.emptyLabel).toBe("No collections yet — right-click to create one");
     expect(ids(projection.rows).slice(0, 5)).toEqual([
       navigationSectionId("favorites"),
       navigationSectionId("folders"),

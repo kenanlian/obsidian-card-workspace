@@ -11,7 +11,7 @@ describe("resolveGroupHeaderParts", () => {
       { header: { kind: "folder", name: "c", path: "a/b/c" }, icon: "folder", en: "Folder", zh: "文件夹" },
       { header: { kind: "tags", tags: ["x"] }, icon: "tag", en: "Tag", zh: "标签" },
       { header: { kind: "task", text: "t" }, icon: "list-checks", en: "Task status", zh: "任务状态" },
-      { header: { kind: "box-rule", text: "r" }, icon: "package-check", en: "Card box rule", zh: "卡片盒规则" },
+      { header: { kind: "box-rule", text: "r" }, icon: "package-check", en: "Collection rule", zh: "集合规则" },
     ] as const;
 
     for (const { header, icon, en, zh } of cases) {

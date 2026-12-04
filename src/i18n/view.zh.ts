@@ -47,7 +47,7 @@ export const viewStringsZh: ViewStrings = {
     },
     tagManage: {
       tagNotFound: (tag: string) =>
-        `#${tag} 未被任何笔记、收藏、筛选或卡片盒规则使用。`,
+        `#${tag} 未被任何笔记、收藏、筛选或集合规则使用。`,
       renameConfirmTitle: "重命名标签",
       renameConfirm: "重命名",
       renameConfirmBody: (info) => {
@@ -62,7 +62,7 @@ export const viewStringsZh: ViewStrings = {
           parts.push("目标标签在部分笔记中已存在，将合并。");
         }
         if (info.boxClauseCount > 0) {
-          parts.push(`将同步改写 ${info.boxClauseCount} 条卡片盒规则标签条款。`);
+          parts.push(`将同步改写 ${info.boxClauseCount} 条集合规则标签条款。`);
         }
         if (info.favoriteCount > 0) {
           parts.push(`将更新 ${info.favoriteCount} 项收藏。`);
@@ -83,7 +83,7 @@ export const viewStringsZh: ViewStrings = {
           parts.push(`含 ${info.descendantCount} 个子标签。`);
         }
         if (info.boxClauseCount > 0) {
-          parts.push(`将移除 ${info.boxClauseCount} 条卡片盒规则标签条款。`);
+          parts.push(`将移除 ${info.boxClauseCount} 条集合规则标签条款。`);
         }
         if (info.favoriteCount > 0) {
           parts.push(`将移除 ${info.favoriteCount} 项收藏。`);
@@ -221,8 +221,8 @@ export const viewStringsZh: ViewStrings = {
       renameTag: "重命名标签…",
       deleteTag: "删除标签…",
       clearTagFilter: "清除标签筛选",
-      openThisBox: "打开此卡片盒",
-      exitThisBox: "退出此卡片盒",
+      openThisBox: "打开此集合",
+      exitThisBox: "退出此集合",
       restoreExcludedCards: (count: number) => `恢复已移出的 ${count} 篇笔记`,
       favorite: "收藏",
       unfavorite: "取消收藏",

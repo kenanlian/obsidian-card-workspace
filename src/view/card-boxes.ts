@@ -14,7 +14,7 @@ import { deriveRuleId } from "./box-rule-identity";
 import type { CardBoxDefinition, CardBoxSortSpec, Rule } from "./types";
 import { matchesRule } from "./card-box-membership";
 export const DEFAULT_BOX_SORT: CardBoxSortSpec = { field: "mtime", direction: "desc" };
-export const DEFAULT_BOX_NAME = "New card box";
+export const DEFAULT_BOX_NAME = "New collection";
 /** Projects membership fields only: renaming a rule is a label change, not a reload. */
 export function getBoxMembershipSignature(box: CardBoxDefinition): string {
   return JSON.stringify({

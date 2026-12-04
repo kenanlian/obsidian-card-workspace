@@ -44,7 +44,7 @@ function input(overrides: Partial<NavigationProjectionInput> = {}): NavigationPr
       folders: { label: "Folders", emptyLabel: null },
       tags: { label: "Tags", emptyLabel: null },
       properties: { label: "Properties", emptyLabel: null },
-      boxes: { label: "Boxes", emptyLabel: null },
+      boxes: { label: "Collections", emptyLabel: null },
       templates: { label: "Templates", emptyLabel: "No templates yet" },
   links: { label: "Links", emptyLabel: null },
     },

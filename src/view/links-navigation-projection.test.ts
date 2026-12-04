@@ -30,7 +30,7 @@ function buildInput(overrides: Partial<NavigationProjectionInput> = {}): Navigat
       folders: { label: "Folders", emptyLabel: null },
       tags: { label: "Tags", emptyLabel: null },
       properties: { label: "Properties", emptyLabel: null },
-      boxes: { label: "Boxes", emptyLabel: null },
+      boxes: { label: "Collections", emptyLabel: null },
       links: { label: "Links", emptyLabel: null },
     },
     rootFolderLabel: "Root /",

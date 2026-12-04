@@ -367,7 +367,9 @@ describe("BoxActions", () => {
 
     actions.openSaveScopeAsBoxModal();
 
-    expect(mockState.modalInstances.at(-1)?.messages).toEqual(["3 notes match the current view."]);
+    expect(mockState.modalInstances.at(-1)?.messages).toEqual([
+      "The first rule uses the current folder scope and any tag or property filters. 3 notes currently match.",
+    ]);
   });
 
   it("previews the rule-qualified count, not the visible-card count, matching the saved box's member count", async () => {
@@ -389,7 +391,9 @@ describe("BoxActions", () => {
 
     actions.openSaveScopeAsBoxModal();
 
-    expect(mockState.modalInstances.at(-1)?.messages).toEqual(["2 notes match the current view."]);
+    expect(mockState.modalInstances.at(-1)?.messages).toEqual([
+      "The first rule uses the current folder scope and any tag or property filters. 2 notes currently match.",
+    ]);
 
     clickLatestModalButton("Create");
     await flushAsyncWork();
@@ -672,10 +676,10 @@ describe("card box context menus", () => {
 
       expect(mockState.menuInstances).toHaveLength(1);
       expect(getMenuTitles()).toEqual([
-        "Open card box",
+        "Open collection",
         "Draw cards",
-        "Configure card box…",
-        "Add current view to this card box",
+        "Configure collection…",
+        "Add current view as a rule",
         "Add to favorites",
         "Change icon",
         "Make a copy",
@@ -694,9 +698,9 @@ describe("card box context menus", () => {
 
       (view as any).openNavContextMenu(createNavPayload({ section: "boxes", scope: "header" }));
       expect(getMenuTitles()).toEqual([
-        "New card box…",
-        "Save current view as card box…",
-        "Add current view to card box",
+        "New collection…",
+        "Save current view as a collection…",
+        "Add current view as a collection rule",
         "Hide this section",
         "Collapse section",
         "Move section up",
@@ -708,7 +712,7 @@ describe("card box context menus", () => {
       const { view: boxModeView } = createViewWithBox(BOX_ID);
       (boxModeView as any).openNavContextMenu(createNavPayload({ section: "boxes", scope: "header" }));
       expect(getMenuTitles()).toEqual([
-        "New card box…",
+        "New collection…",
         "Hide this section",
         "Collapse section",
         "Move section up",
@@ -720,7 +724,7 @@ describe("card box context menus", () => {
       (boxModeView as any).openNavContextMenu(
         createNavPayload({ section: "boxes", scope: "item", itemId: BOX_ID }),
       );
-      expect(getMenuTitles()).not.toContain("Add current view to this card box");
+      expect(getMenuTitles()).not.toContain("Add current view as a rule");
     });
 
     it("add-current-view submenu targets every card box and routes to the scope rule", () => {
@@ -729,7 +733,7 @@ describe("card box context menus", () => {
 
       (view as any).openNavContextMenu(createNavPayload({ section: "boxes", scope: "header" }));
 
-      const item = findMenuItemByTitle(mockState.menuInstances[0], "Add current view to card box");
+      const item = findMenuItemByTitle(mockState.menuInstances[0], "Add current view as a collection rule");
       expect(item.icon).toBe("package-check");
       expect(item.submenu?.items.map((entry: any) => entry.title)).toEqual(["Reading"]);
 
@@ -751,13 +755,13 @@ describe("card box context menus", () => {
         mouseEvent: { clientX: 3, clientY: 4 },
       });
 
-      const item = findMenuItemByTitle(mockState.menuInstances[0], "Add to card box");
+      const item = findMenuItemByTitle(mockState.menuInstances[0], "Add to collection");
       const submenuItems = (item.submenu?.items ?? []).filter(
         (entry: any) => entry.kind !== "separator",
       );
       expect(submenuItems.map((entry: any) => ({ title: entry.title, icon: entry.icon }))).toEqual([
         { title: "Reading", icon: "box" },
-        { title: "New card box…", icon: "plus" },
+        { title: "New collection…", icon: "plus" },
       ]);
 
       (submenuItems[0] as any).clickHandler();
@@ -773,8 +777,8 @@ describe("card box context menus", () => {
       (view as any).openNavContextMenu(createNavPayload({ section: "boxes", scope: "header" }));
 
       expect(getMenuTitles()).toEqual([
-        "New card box…",
-        "Save current view as card box…",
+        "New collection…",
+        "Save current view as a collection…",
         "Hide this section",
         "Collapse section",
         "Move section up",

@@ -636,8 +636,8 @@ describe("boxes header menu", () => {
 
     expect(result).toBe(true);
     expect(getSignature(menu)).toEqual([
-      { title: "New card box…", icon: "box" },
-      { title: "Save current view as card box…", icon: "package-plus" },
+      { title: "New collection…", icon: "box" },
+      { title: "Save current view as a collection…", icon: "package-plus" },
       "sep",
       { title: "Hide this section", icon: "eye-off" },
       { title: "Collapse section", icon: "chevron-down" },
@@ -652,7 +652,7 @@ describe("boxes header menu", () => {
     const { menu } = build(createPayload({ section: "boxes", scope: "header" }), deps);
 
     expect(getSignature(menu)).toEqual([
-      { title: "New card box…", icon: "box" },
+      { title: "New collection…", icon: "box" },
       "sep",
       { title: "Hide this section", icon: "eye-off" },
       { title: "Collapse section", icon: "chevron-down" },
@@ -673,10 +673,10 @@ describe("box row menu", () => {
 
     expect(result).toBe(true);
     expect(getSignature(menu)).toEqual([
-      { title: "Open card box", icon: "box" },
+      { title: "Open collection", icon: "box" },
       { title: "Draw cards", icon: "dices" },
-      { title: "Configure card box…", icon: "settings-2" },
-      { title: "Add current view to this card box", icon: "list-plus" },
+      { title: "Configure collection…", icon: "settings-2" },
+      { title: "Add current view as a rule", icon: "list-plus" },
       { title: "Add to favorites", icon: "star" },
       "sep",
       { title: "Make a copy", icon: "copy" },
@@ -693,11 +693,11 @@ describe("box row menu", () => {
       deps,
     );
 
-    const exit = findItem(menu, "Exit card box");
+    const exit = findItem(menu, "Exit collection");
     expect(exit?.icon).toBe("log-out");
     exit?.clickHandler?.();
     expect(deps.actions.boxCommand).toHaveBeenCalledWith("exit", "box-1");
-    expect(getTitles(menu)).not.toContain("Add current view to this card box");
+    expect(getTitles(menu)).not.toContain("Add current view as a rule");
   });
 
   it("offers restore only when the box has excluded cards", () => {
@@ -860,8 +860,8 @@ describe("favorites row menu", () => {
       deps,
     );
 
-    expect(getTitles(menu)).toContain("Open card box");
-    expect(getTitles(menu)).toContain("Configure card box…");
+    expect(getTitles(menu)).toContain("Open collection");
+    expect(getTitles(menu)).toContain("Configure collection…");
   });
 
   it("returns false without a favorite payload", () => {
@@ -983,8 +983,8 @@ describe("section header move items", () => {
     expect(titles).toContain("Collapse section");
     expect(titles).toContain("Move section up");
     expect(titles).toContain("Move section down");
-    expect(titles).not.toContain("Create card box");
-    expect(titles).not.toContain("Save scope as card box");
+    expect(titles).not.toContain("Create collection");
+    expect(titles).not.toContain("Save scope as collection");
 
     findItem(menu, "Expand all properties")?.clickHandler?.();
     expect(deps.expansionActions.toggleAllProperties).toHaveBeenCalledOnce();

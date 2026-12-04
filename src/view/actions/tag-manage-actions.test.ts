@@ -100,7 +100,7 @@ describe("TagManagementActions rename flow", () => {
     expect(confirmModal?.messages[0]).toContain("Rename #a/b to #x/y?");
     expect(confirmModal?.messages[0]).toContain("2 notes will be rewritten");
     expect(confirmModal?.messages[0]).toContain("1 subtag");
-    expect(confirmModal?.messages[0]).toContain("1 card box rule tag condition");
+    expect(confirmModal?.messages[0]).toContain("1 collection rule tag condition");
     clickLatestModalButton("Rename");
 
     await vi.waitFor(() => {
@@ -215,7 +215,7 @@ describe("TagManagementActions delete flow", () => {
     await (view as any).modules.tagManageActions.requestDeleteTag("ghost");
 
     expect(mockState.modalInstances.length).toBe(0);
-    expect(mockState.noticeMessages).toContain("#ghost is not used by any note, favorite, filter, or card box rule.");
+    expect(mockState.noticeMessages).toContain("#ghost is not used by any note, favorite, filter, or collection rule.");
     expect(batchRemoveTagsFromFiles).not.toHaveBeenCalled();
   });
 });
