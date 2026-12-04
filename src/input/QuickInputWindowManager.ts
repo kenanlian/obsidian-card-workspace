@@ -168,6 +168,8 @@ export class QuickInputWindowManager {
       const editor = createNativeMarkdownEditor({ app: this.options.app, container: body, placeholder: strings.inputPlaceholder, initialValue: "",
         desktopCommands: { addProperty: () => { if (draft) this.addMetadata(draft, "property"); } },
         onChange: () => { if (draft) this.refresh(draft); },
+        onAttachmentCopyUnavailable: () => this.options.notify(strings.attachmentCopyUnavailable),
+        onUnresolvedDraftAttachment: () => this.options.notify(strings.unresolvedDraftAttachment),
         onUnreadableClipboard: () => this.options.notify(strings.unreadableClipboard),
         onEscape,
         onModEnter: (event) => { if (draft) this.handleModEnter(draft, event); },

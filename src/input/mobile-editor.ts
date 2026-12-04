@@ -12,7 +12,16 @@ export function createMobileDraftEditor(options: Parameters<typeof createNativeM
       if (textarea.ownerDocument.activeElement === textarea && textarea.ownerDocument.execCommand?.("insertText", false, text)) return;
       textarea.setRangeText(text, textarea.selectionStart, textarea.selectionEnd, "end");
       changed();
-    }, options.onUnreadableClipboard);
+    }, options.onUnreadableClipboard, false, {
+      unavailable: () => options.onAttachmentCopyUnavailable?.(),
+      unresolved: () => options.onUnresolvedDraftAttachment?.(),
+      selection: () => ({ text: textarea.value.slice(textarea.selectionStart, textarea.selectionEnd),
+        cut: () => {
+          if (textarea.ownerDocument.activeElement === textarea && textarea.ownerDocument.execCommand?.("delete", false)) return;
+          textarea.setRangeText("", textarea.selectionStart, textarea.selectionEnd, "end");
+          changed();
+        } }),
+    });
     const changed = () => { attachments.update(() => textarea.value); options.onChange(); };
     textarea.addEventListener("input", changed);
     const key = (event: KeyboardEvent) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter") options.onModEnter(event); };

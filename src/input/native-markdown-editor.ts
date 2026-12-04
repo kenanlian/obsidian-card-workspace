@@ -129,6 +129,8 @@ export function createNativeMarkdownEditor(options: {
   desktopCommands?: { addProperty: () => void };
   onChange: () => void;
   onUnreadableClipboard?: () => void;
+  onAttachmentCopyUnavailable?: () => void;
+  onUnresolvedDraftAttachment?: () => void;
   onModEnter: (event: KeyboardEvent) => void;
   onEscape?: (event: KeyboardEvent) => boolean;
 }): NativeMarkdownEditor {
@@ -253,7 +255,26 @@ export function createNativeMarkdownEditor(options: {
     const cm = editor.editor.cm;
     attachments = new DraftAttachments(container, cm.contentDOM, () => !allReadOnly
       && (!propertiesReadOnly || cm.state.selection.ranges.every(range => range.from >= draftFrontmatterSource(cm.state.doc.toString()).length)),
-      text => cm.dispatch(cm.state.replaceSelection(text), { userEvent: "input.paste", scrollIntoView: true }), options.onUnreadableClipboard, true);
+      text => cm.dispatch(cm.state.replaceSelection(text), { userEvent: "input.paste", scrollIntoView: true }), options.onUnreadableClipboard, true, {
+        unavailable: () => options.onAttachmentCopyUnavailable?.(),
+        unresolved: () => options.onUnresolvedDraftAttachment?.(),
+        selection: () => {
+          const state = cm.state;
+          let ranges = state.selection.ranges.filter(range => !range.empty).map(({ from, to }) => ({ from, to }));
+          let text: string;
+          if (ranges.length) text = ranges.map(range => state.sliceDoc(range.from, range.to)).join(state.lineBreak);
+          else {
+            // CodeMirror copies/cuts the current lines when the selections are empty.
+            const lines = new Map(state.selection.ranges.map(range => {
+              const line = state.doc.lineAt(range.from);
+              return [line.number, line] as const;
+            }));
+            text = [...lines.values()].map(line => line.text).join(state.lineBreak);
+            ranges = [...lines.values()].map(line => ({ from: line.from, to: Math.min(line.to + 1, state.doc.length) }));
+          }
+          return { text, cut: () => cm.dispatch({ changes: ranges, userEvent: "delete.cut", scrollIntoView: true }) };
+        },
+      });
     return {
       getValue: () => editor.editor.getValue(),
       getAttachments: text => attachments!.snapshot(text),

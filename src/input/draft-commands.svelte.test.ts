@@ -63,6 +63,56 @@ describe("desktop draft command ownership", () => {
     expect(f.unsafe).not.toHaveBeenCalled();
   });
 
+  it("lists all registered colored highlights and applies the chosen color to the originating editor", () => {
+    const f = fixture();
+    const toggleHighlight = vi.fn();
+
+    const colors = ["red", "orange", "yellow", "green", "blue", "purple"];
+    for (const color of colors) {
+      const id = "editor:toggle-highlight-" + color;
+      f.commands[id] = { id, name: "Highlight " + color, editorCallback: (editor, owner) => toggleHighlight(color, editor, owner) };
+    }
+    for (const color of colors) {
+      f.press("p");
+      const row = Array.from(document.querySelectorAll<HTMLElement>(".suggestion-item")).find(el => el.textContent === "Highlight " + color);
+      expect(row).toBeDefined();
+      row!.click();
+      expect(toggleHighlight).toHaveBeenLastCalledWith(color, f.editor, f.owner);
+    }
+    f.hotkeys.bakedIds.push("editor:toggle-highlight-red");
+    f.hotkeys.bakedHotkeys.push({ key: "h", modifiers: "Meta" });
+    f.press("h");
+    expect(toggleHighlight).toHaveBeenCalledTimes(7);
+    f.readOnly.mockReturnValue(true);
+    f.press("h");
+    expect(toggleHighlight).toHaveBeenCalledTimes(7);
+    expect(f.unsafe).not.toHaveBeenCalled();
+  });
+
+  it("recognizes heading and table families with their original applicability checks and omits file-bound actions", () => {
+    const f = fixture();
+    const heading = vi.fn();
+    const cell = vi.fn((checking: boolean) => checking);
+    const headings = Array.from({ length: 7 }, (_, i) => "editor:set-heading-" + i);
+    const tables = ["row-before", "row-after", "row-up", "row-down", "row-copy", "row-delete",
+      "col-before", "col-after", "col-left", "col-right", "col-copy", "col-delete", "col-align-left",
+      "col-align-center", "col-align-right"].map(suffix => "editor:table-" + suffix);
+    for (const id of headings) f.commands[id] = { id, name: id, editorCallback: heading };
+    for (const id of tables) f.commands[id] = { id, name: id, editorCheckCallback: cell };
+    const excluded = ["editor:rename-heading", "editor:context-menu", "editor:save-file", "editor:download-attachments",
+      "editor:focus-left", "editor:table-col-export", "editor:set-heading-7", "bookmarks:bookmark-current-section",
+      "bases:insert", "third-party:toggle-highlight-red", "editor:toggle-highlight-unknown"];
+    for (const id of excluded) f.commands[id] = { id, name: id, editorCallback: f.unsafe };
+    f.press("p");
+    const rows = Array.from(document.querySelectorAll<HTMLElement>(".suggestion-item"));
+    const names = rows.map(row => row.textContent);
+    expect(names).toEqual(expect.arrayContaining([...headings, ...tables]));
+    for (const id of excluded) expect(names).not.toContain(id);
+    rows.find(row => row.textContent === "editor:table-col-align-center")!.click();
+    expect(cell).toHaveBeenLastCalledWith(false, f.editor, f.owner);
+    expect(f.unsafe).not.toHaveBeenCalled();
+  });
+
   it("uses current remaps, skips unsafe conflicts, blocks file commands and releases its listeners", () => {
     const f = fixture();
     f.hotkeys.bakedHotkeys[2].key = "b";

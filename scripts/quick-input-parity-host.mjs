@@ -55,6 +55,7 @@ export async function startHost({ revision, remapped }) {
       "command-palette:open": [{ modifiers: ["Mod","Shift"], key: "P" }],
       "editor:open-search": [{ modifiers: ["Mod","Shift"], key: "J" }],
       "editor:toggle-bold": [{ modifiers: ["Mod", "Alt"], key: "B" }],
+      "editor:toggle-highlight-blue": [{ modifiers: ["Mod", "Alt"], key: "H" }],
     }));
     await mkdir(path.join(vault, "Media"));
     await writeFile(path.join(vault, "Control.md"), "Control note\n\n$x$\n\nEnd");

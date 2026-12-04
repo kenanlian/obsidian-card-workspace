@@ -32,6 +32,7 @@ const editorCommands = new Set([
   "toggle-numbered-list", "toggle-checklist-status", "cycle-list-checklist", "insert-callout", "insert-codeblock",
   "insert-horizontal-rule", "insert-mathblock", "insert-table", "indent-list", "unindent-list",
   "undo", "redo", "cut", "copy", "paste", "swap-line-up", "swap-line-down", "delete-paragraph", "add-cursor-below", "add-cursor-above",
+  ...["red", "orange", "yellow", "green", "blue", "purple"].map(color => "toggle-highlight-" + color),
   ...Array.from({ length: 7 }, (_, index) => "set-heading-" + index),
   ...["row-before", "row-after", "row-up", "row-down", "row-copy", "row-delete", "col-before", "col-after", "col-left",
     "col-right", "col-copy", "col-delete", "col-align-left", "col-align-center", "col-align-right"].map(id => "table-" + id),

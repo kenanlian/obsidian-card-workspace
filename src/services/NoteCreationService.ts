@@ -16,12 +16,12 @@ import {
   isInitialTemplateTitle,
 } from "../note-input";
 
-import { draftAttachmentReferences } from "../quick-input-attachments";
+import { draftAttachmentReferences, hasPrivateDraftReference } from "../quick-input-attachments";
 import { QuickInputAttachmentBatch, QuickInputAttachmentError, QuickInputAttachmentWriter } from "./QuickInputAttachmentWriter";
 
 export type NoteInputErrorCode = "missing-folder" | "invalid-folder" | "missing-template" | "invalid-template"
   | "missing-template-folder" | "target-conflict" | "invalid-filename" | "moment-unavailable"
-  | "target-mode-changed" | "missing-box" | "invalid-date" | "empty-input" | "invalid-config" | "pending-save-unavailable" | "target-missing" | "target-changed" | "unedited-template-title";
+  | "target-mode-changed" | "missing-box" | "invalid-date" | "empty-input" | "invalid-config" | "pending-save-unavailable" | "target-missing" | "target-changed" | "unedited-template-title" | "unresolved-draft-attachment";
 
 export class NoteInputError extends Error {
   constructor(readonly code: NoteInputErrorCode) {
@@ -154,8 +154,17 @@ export class NoteCreationService {
         snapshot.boxIds = request.boxIds ? [...request.boxIds] : undefined;
         const targetPath = this.resolveQuickInputTarget(snapshot).path;
         const authored = snapshot.expectedMode === "append" ? snapshot.text.slice(getFrontMatterInfo(snapshot.text).contentStart) : snapshot.text;
-        const referenced = snapshot.attachments?.length ? new Set(draftAttachmentReferences(authored).map(ref => ref.uri)) : null;
-        const retained = snapshot.attachments?.filter(attachment => referenced?.has(attachment.uri)) ?? [];
+        const refs = draftAttachmentReferences(authored);
+        const referenced = new Set(refs.map(ref => ref.uri));
+        const retained = snapshot.attachments?.filter(attachment => referenced.has(attachment.uri)) ?? [];
+        const available = new Set(retained.map(attachment => attachment.uri));
+        let offset = 0, unresolved = "";
+        for (const ref of refs) {
+          if (!available.has(ref.uri)) continue;
+          unresolved += authored.slice(offset, ref.from);
+          offset = ref.to;
+        }
+        if (hasPrivateDraftReference(unresolved + authored.slice(offset))) throw new NoteInputError("unresolved-draft-attachment");
         snapshot.attachments = undefined;
         submission = { attachments: retained.length ? new QuickInputAttachmentBatch(retained) : null, request: snapshot, targetPath, pending: null, result: null, inserted: null, attempted: null, creation: null };
         this.submissions.set(snapshot.submissionId, submission);

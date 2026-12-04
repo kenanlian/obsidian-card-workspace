@@ -1775,6 +1775,28 @@ describe("CardWorkspacePlugin editor drop registration", () => {
     expect(controller.dispose).toHaveBeenCalledTimes(1);
   });
 
+  it("stops legacy draft image links before a file-backed editor can paste them", async () => {
+    const { plugin } = createPluginHarness();
+    plugin.onload();
+    await waitForPluginLoad(plugin);
+    const paste = getWorkspaceCallback<[ClipboardEvent, unknown, { file: { path: string } | null }]>("editor-paste");
+    const file = { path: "Note.md" };
+    const link = "![pic](card-workspace-draft:unavailable)";
+    const attempt = (contents: Record<string, string>, target: typeof file | null = file) => {
+      const event = new Event("paste", { cancelable: true });
+      Object.defineProperty(event, "clipboardData", { value: { getData: (type: string) => contents[type] ?? "" } });
+      paste(event as ClipboardEvent, {}, { file: target });
+      return event.defaultPrevented;
+    };
+    expect(attempt({ "text/plain": link })).toBe(true);
+    expect(attempt({ "text/plain": "picture", "text/html": '<img src="card-workspace-draft:unavailable">' })).toBe(true);
+    expect(obsidianMockState.notices).toContain(plugin.getUiStrings().noteInput.unresolvedDraftAttachment);
+    expect(attempt({ "text/plain": "![pic](data:image/png;base64,YQ==)" })).toBe(false);
+    expect(attempt({ "text/markdown": "`" + link + "`" })).toBe(false);
+    expect(attempt({ "text/plain": link }, null)).toBe(false);
+    plugin.onunload();
+  });
+
   it("forwards editor extension and workspace drop events to the controller", async () => {
     const { plugin } = createPluginHarness();
     plugin.onload();

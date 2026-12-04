@@ -14,6 +14,8 @@ export interface NoteInputStrings {
   targetModeChanged: string;
   missingBox: string;
   unreadableClipboard: string;
+  attachmentCopyUnavailable: string;
+  unresolvedDraftAttachment: string;
   closedAttachmentFailure: (paths: string[]) => string;
   partialAttachmentSave: (paths: string[], reason: string) => string;
   savedBoxFailure: (path: string) => string;
@@ -131,6 +133,8 @@ export const noteInputStrings: Record<UiLanguage, NoteInputStrings> = {
     addTags: "Add tags", addProperty: "Add property", appendNote: "Append",
     sourcePropertiesHint: "Native property editing is unavailable for this draft. Edit the YAML source here.",
     targetModeChanged: "The target changed between create and append. Check the send button and send again.",
+    attachmentCopyUnavailable: "The attachment could not be copied. Wait a moment and copy the selection again.",
+    unresolvedDraftAttachment: "This draft link has no attached file. Copy the image from its source or remove the link.",
     unreadableClipboard: "The clipboard did not provide a readable file. Copy the image or file and paste again.",
     closedAttachmentFailure: paths => `The draft closed before sending finished. Check the note and these attachment paths: ${paths.join(", ")}.`,
     partialAttachmentSave: (paths, reason) => `Attachment files may already be saved at ${paths.join(", ")}. Send again to retry. ${reason}`,
@@ -215,6 +219,8 @@ export const noteInputStrings: Record<UiLanguage, NoteInputStrings> = {
     addTags: "添加标签", addProperty: "添加属性", appendNote: "追加",
     sourcePropertiesHint: "此草稿无法使用原生属性编辑，请在此处编辑 YAML 源码。",
     targetModeChanged: "目标已在新建与追加之间变化，请确认发送按钮后再次发送。",
+    attachmentCopyUnavailable: "附件未能复制。请稍等片刻，然后再次复制选中内容。",
+    unresolvedDraftAttachment: "此草稿链接缺少附件。请从原处重新复制图片，或移除该链接。",
     unreadableClipboard: "剪贴板未提供可读取的文件。请复制图片或文件后重新粘贴。",
     closedAttachmentFailure: paths => `草稿已关闭，发送未完成。请检查笔记和这些附件路径：${paths.join("、")}。`,
     partialAttachmentSave: (paths, reason) => `附件可能已保存在 ${paths.join("、")}。请再次发送以重试。${reason}`,

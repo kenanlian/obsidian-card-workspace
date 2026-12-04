@@ -83,7 +83,7 @@ async function palette(main, page, id, shortcut) {
   assert.ok(name, "Fixture command is missing: " + id);
   await page.keyboard.press(shortcut);
   const input = page.locator(".prompt-input:visible");
-  const query = name.replace(/^Card Workspace:\s*/, "");
+  const query = name.replace(/^(?:Card Workspace|Table):\s*/, "");
   await input.fill(query);
   const row = page.locator(".suggestion-item:visible").filter({ hasText: query }).first();
   try { await row.waitFor(); } catch (error) {
@@ -331,6 +331,9 @@ const scenarios = {
   "draft-find": ctx => findReplace(ctx, false),
   images,
   "image-lifecycle": async ctx => (await import("./quick-input-parity-images.mjs")).runImageLifecycle({ ...ctx, paste, seed, textOf, cancel, waitFor, png }),
+  "clipboard-transfer": async ctx => (await import("./quick-input-parity-clipboard.mjs")).runClipboardParity({ ...ctx, workspace, paste, seed, textOf, cancel, waitFor, png }),
+  "unresolved-attachment": async ctx => (await import("./quick-input-parity-clipboard.mjs")).runUnresolvedAttachment({ ...ctx, workspace, seed, textOf, cancel, waitFor }),
+  "remapped-formatting": async ctx => (await import("./quick-input-parity-formatting.mjs")).runFormattingParity({ ...ctx, workspace, seed, textOf, cancel, palette, waitFor }),
   editing,
   "editing-parity": async ctx => (await import("./quick-input-parity-editing.mjs")).runEditingParity({ ...ctx, workspace, seed, textOf, cancel }),
   "remapped-commands": ctx => commands(ctx, "empty", "Meta+Shift+p"),

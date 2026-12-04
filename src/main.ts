@@ -11,6 +11,7 @@ import { resolveRuntimeResourceBudget } from "./runtime/resource-budget";
  * See LICENSE for the GNU General Public License, version 3.
  */
 
+import { hasPrivateDraftReference } from "./quick-input-attachments";
 import { QuickInputAttachmentError } from "./services/QuickInputAttachmentWriter";
 import { QuickInputSubmissionCoordinator, validateQuickInputBoxes } from "./services/QuickInputSubmissionCoordinator";
 import { NoteCreationService, NoteInputError } from "./services/NoteCreationService";
@@ -355,6 +356,16 @@ export default class CardWorkspacePlugin extends Plugin {
         drop: (event, view) => this.editorDropController.handleDomDrop(event, view),
       })),
     ]);
+    // Older drafts exported session-only image URLs in their clipboard data.
+    // Reject those links before a file-backed editor persists a broken embed.
+    this.registerEvent(this.app.workspace.on("editor-paste", (event, _editor, info) => {
+      const data = event.clipboardData;
+      if (event.defaultPrevented || !info.file || !data) return;
+      if (["text/plain", "text/markdown", "text/html"].some(type => hasPrivateDraftReference(data.getData(type)))) {
+        event.preventDefault();
+        new Notice(this.getUiStrings().noteInput.unresolvedDraftAttachment);
+      }
+    }));
     this.registerEvent(
       this.app.workspace.on("editor-drop", (event, editor, info) => {
         if (!this.runtimePlatform.capabilities.editorDrop || event.defaultPrevented) return;
@@ -582,6 +593,7 @@ export default class CardWorkspacePlugin extends Plugin {
         case "unedited-template-title": return strings.editTitleRequired;
         case "invalid-config": case "empty-input": return strings.invalidQuickInputConfig;
         case "target-changed": return strings.targetChanged;
+        case "unresolved-draft-attachment": return strings.unresolvedDraftAttachment;
         case "pending-save-unavailable": return strings.pendingSaveUnavailable;
         case "moment-unavailable": case "invalid-date": return strings.dateFormatUnavailable;
         case "target-missing": return strings.targetNoteMissing;

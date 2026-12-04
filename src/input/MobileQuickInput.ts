@@ -92,6 +92,8 @@ export class MobileQuickInput extends Modal {
     this.sendButton.disabled = true;
     try {
       this.editor = createMobileDraftEditor({ app: this.app, container: body, initialValue: "", placeholder: strings.noteInput.inputPlaceholder,
+        onAttachmentCopyUnavailable: () => this.options.notify(strings.noteInput.attachmentCopyUnavailable),
+        onUnresolvedDraftAttachment: () => this.options.notify(strings.noteInput.unresolvedDraftAttachment),
         onUnreadableClipboard: () => this.options.notify(strings.noteInput.unreadableClipboard),
         onEscape, onChange: () => this.refresh(), onModEnter: event => {
           if (event.defaultPrevented || event.isComposing || session.composing || this.popup || this.templates?.active) return;
