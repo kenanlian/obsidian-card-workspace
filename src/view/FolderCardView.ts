@@ -2,8 +2,8 @@ import { rewrite, tileGeometry, tiles, tileKey, type Placement } from "./stream-
 import { ItemView, Menu, Notice, TFolder, type HoverParent, type HoverPopover, type WorkspaceLeaf, type ViewStateResult } from "obsidian";
 import { mount, unmount } from "svelte";
 import type CardWorkspacePlugin from "../main";
-import { normalizeSettings } from "../settings";
-import { CARD_WORKSPACE_ICON } from "../icons";
+import { normalizeSettings, type PluginSettings } from "../settings";
+import { CARD_WORKSPACE_ICON, NEW_CARD_STREAM_ICON } from "../icons";
 import { builtinCategoryIcon } from "../icon-config";
 import { CardStreamRuntime } from "./CardStreamRuntime";
 import { LeafStreamController, decodeDesktopLeafState, type LeafNavigationState, type StreamSnapshot } from "./stream-state";
@@ -19,9 +19,9 @@ import { createFolderScope, createLinksScope, scopeIdentity, validateScope, type
 import { rewritePathAfterRename } from "./scope-files";
 import { DEFAULT_TASK_FILTER } from "./task-filters";
 import { buildPanelProps } from "./panel-props";
+import { getMenuDom } from "./menu-dom";
 import { normalizePropertyFilterClauses } from "../property-filter-settings";
 import { StreamNameModal } from "./modals/StreamNameModal";
-import { StreamSourcePicker, type StreamSourceChoice } from "./modals/StreamSourcePicker";
 import type { ViewContext } from "./view-context";
 import type { FolderSelectionRequest, NavContextMenuPayload, RefreshRequest, VaultMutationEvent } from "./types";
 import type { ViewUpdateIntent } from "./update-intent";
@@ -33,6 +33,7 @@ const MAIN_WORKSPACE_MIN_WIDTH = 400;
 let streamSequence = 0;
 function nextStreamId(): string { return `stream-${Date.now().toString(36)}-${(++streamSequence).toString(36)}`; }
 type RuntimeEntry = { runtime: CardStreamRuntime; props: ReturnType<CardStreamRuntime["getPanelProps"]> };
+type StreamSource = { scope: CardScope; filter?: PluginSettings["filter"] };
 
 /** ItemView owns leaves and navigation; each plain runtime owns one browsing context. */
 export class FolderCardView extends ItemView implements HoverParent {
@@ -256,6 +257,7 @@ export class FolderCardView extends ItemView implements HoverParent {
     if (!this.desktop || !this.streamPanelModel || this.stopped) return;
     const state = this.streams.getState();
     const nav = this.navigationRuntime, descriptions = this.describeStreams(state.streams);
+    const labels = getStreamUiStrings(this.plugin.getUiLanguage());
     const requireCurrent = (): CardStreamRuntime | null => {
       const runtime = this.currentRuntime;
       if (!runtime) new Notice(this.plugin.getUiLanguage() === "zh" ? "请先选择或新建卡片流。" : "Select or create a card stream first.");
@@ -269,6 +271,10 @@ export class FolderCardView extends ItemView implements HoverParent {
       if (typeof detail.path === "string") void this.selectFolderFromNav(detail.path);
     }, onNavigationIntent: (intent: import("./navigation-model").NavigationIntent) => this.handleNavigationIntent(intent),
       onToggleNavPane: () => { void this.navLayout.onToggleNavPane(); }, onShellResize: (width: number) => this.navLayout.onShellResize(width),
+      createStreamAction: this.unsupported ? undefined : {
+        label: labels.create,
+        onClick: () => { void this.createRootStream(); },
+      },
       newStreamGesture: true };
     this.streamPanelModel.setState({
       layout: state.layout, entries: state.streams.map(stream => {
@@ -281,7 +287,7 @@ export class FolderCardView extends ItemView implements HoverParent {
         };
       }), currentStreamId: state.currentStreamId, maximizedStreamId: state.maximizedStreamId,
       navigationVisible: this.navLayout.getNavVisible(), singlePane: this.navLayout.getLayoutMode() === "single",
-      navPanelModel: nav.panelModel, navProps, labels: getStreamUiStrings(this.plugin.getUiLanguage()),
+      navPanelModel: nav.panelModel, navProps, labels,
       recentlyClosedCount: state.recentlyClosedCount, unsupported: this.unsupported !== null,
     });
   }
@@ -342,7 +348,7 @@ export class FolderCardView extends ItemView implements HoverParent {
     this.component = mount(Panel, { target: this.hostEl, props: {
       model: this.streamPanelModel, onSelect: (id: string) => { if (!this.transferring.has(id)) this.streams.select(id); },
       onCommand: (id: string, command: StreamCommand, anchor?: HTMLElement) => this.handleStreamCommand(id, command, anchor),
-      onCreate: () => this.openNewStreamPicker(), onReopen: () => this.reopenStream(),
+      onCreate: () => { void this.createRootStream(); }, onReopen: () => this.reopenStream(),
       onResize: (width: number, height: number) => this.streams.setSize(width, height),
       onSplitResize: (id: string, ratio: number) => this.streams.resizeSplit(id, ratio),
       onPlace: (id: string, place: Placement) => this.placeStream(id, place),
@@ -469,13 +475,12 @@ export class FolderCardView extends ItemView implements HoverParent {
       images: { ...diagnostics.images, objectUrls: [...this.runtimes.values()].reduce((count, entry) => count + entry.runtime.getRuntimeDiagnostics().images.objectUrls, 0) },
       streams: { total: this.streams.getState().streams.length, active: this.runtimes.size, transferring: this.transferring.size } };
   }
-  async createStream(choice: StreamSourceChoice, place?: Placement): Promise<string | null> {
+  async createStream(source: StreamSource): Promise<string | null> {
     if (!this.desktop || this.stopped || this.unsupported || this.stagedTransfer) return null;
     this.legacySeedPending = false; this.readyToLoad = true;
-    const snapshot = this.makeSnapshot(choice.scope);
-    if (choice.filter) snapshot.browse.filter = choice.filter;
-    if (place && !tiles(this.streams.getState().layout).some(t => tileKey(t) === place.target)) return null;
-    this.streams.add(snapshot, place); this.growToFit(); this.navLayout.returnToCardsViewIfSinglePane();
+    const snapshot = this.makeSnapshot(source.scope);
+    if (source.filter) snapshot.browse.filter = source.filter;
+    this.streams.add(snapshot); this.growToFit(); this.navLayout.returnToCardsViewIfSinglePane();
     await this.ensureRuntime(snapshot.id); return snapshot.id;
   }
   reopenStream(): void {
@@ -496,18 +501,25 @@ export class FolderCardView extends ItemView implements HoverParent {
     const next = Math.min(win.innerWidth - MAIN_WORKSPACE_MIN_WIDTH, dock.size + deficit);
     if (next > dock.size) (dock.setSize as (size: number) => void).call(dock, next);
   }
-  openNewStreamPicker(place?: Placement): void {
-    if (this.unsupported) {
-      void this.plugin.createCardStreamLeaf(this.leaf).then(async leaf => {
-        await leaf.setViewState({ type: FOLDER_CARD_VIEW, active: true });
-        await this.app.workspace.revealLeaf(leaf); await leaf.loadIfDeferred?.();
-        if (leaf.view instanceof FolderCardView) await leaf.view.waitForForeground();
-      }).catch(error => console.warn("[Card Workspace] Recovery pane failed", error));
+  async createRootStream(): Promise<void> {
+    if (!this.desktop || this.stopped) return;
+    const scope = createFolderScope("", this.plugin.getSettings().includeSubfolders);
+    if (!this.unsupported) {
+      await this.createStream({ scope });
       return;
     }
-    new StreamSourcePicker(this.app, this.plugin, choice => { void this.createStream(choice, place); }).open();
+    try {
+      const streams = new LeafStreamController([this.makeSnapshot(scope)]);
+      const leaf = await this.plugin.createCardStreamLeaf(this.leaf);
+      await leaf.setViewState({ type: FOLDER_CARD_VIEW, active: true, state: { ...streams.toJSON(this.navigationState) } });
+      await this.app.workspace.revealLeaf(leaf);
+      await leaf.loadIfDeferred?.();
+      if (leaf.view instanceof FolderCardView) await leaf.view.waitForForeground();
+    } catch (error) {
+      console.warn("[Card Workspace] Recovery pane failed", error);
+    }
   }
-  handleStreamCommand(id: string, command: StreamCommand, anchor?: HTMLElement, place?: Placement): void {
+  handleStreamCommand(id: string, command: StreamCommand, anchor?: HTMLElement): void {
     if (this.transferring.has(id) || this.stopped) return;
     this.legacySeedPending = false;
     this.capture(id);
@@ -522,7 +534,7 @@ export class FolderCardView extends ItemView implements HoverParent {
       case "duplicate": {
         const duplicate = { ...snapshot, id: nextStreamId(), title: snapshot.title ? `${snapshot.title} (2)` : null,
           linksPinned: snapshot.scope.kind === "links" ? true : snapshot.linksPinned, width: null };
-        this.streams.add(duplicate, place ?? { target: "stream:" + id, side: "right" }); this.growToFit(); break;
+        this.streams.add(duplicate, { target: "stream:" + id, side: "right" }); this.growToFit(); break;
       }
       case "rename": new StreamNameModal(this.app, { strings: this.plugin.getUiStrings(), title: labels.rename, name: snapshot.title,
         sourceLabel: this.sourceLabel(snapshot.scope), language: this.plugin.getUiLanguage(), submit: title => { this.streams.update(id, { title }); } }).open(); break;
@@ -536,7 +548,7 @@ export class FolderCardView extends ItemView implements HoverParent {
     this.growToFit();
   }
 
-  private choosePlacement(id: string, anchor: HTMLElement, action: "move" | "create" | "duplicate"): void {
+  private chooseMovePlacement(id: string, anchor: HTMLElement): void {
     const state = this.streams.getState();
     const titles = this.describeStreams(state.streams);
     const labels = getStreamUiStrings(this.plugin.getUiLanguage());
@@ -545,7 +557,7 @@ export class FolderCardView extends ItemView implements HoverParent {
       menu.showAtPosition({ x: rect.left, y: rect.bottom }, anchor.ownerDocument);
     };
     const targets = new Menu();
-    const available = state.layout && action === "move" ? rewrite(state.layout, "stream:" + id, () => null) : state.layout;
+    const available = state.layout && rewrite(state.layout, "stream:" + id, () => null);
     for (const tile of tiles(available)) {
       const members = tiles(tile).filter(t => t.kind === "stream");
       const title = members.map(t => titles.get(t.id)?.title).join(" + ");
@@ -553,10 +565,7 @@ export class FolderCardView extends ItemView implements HoverParent {
         const directions = new Menu();
         for (const side of ["left", "right", "top", "bottom"] as const) {
           directions.addItem(item => item.setTitle(labels.sides[side]).onClick(() => {
-            const place: Placement = { target: tileKey(tile), side };
-            if (action === "move") this.placeStream(id, place);
-            else if (action === "create") this.openNewStreamPicker(place);
-            else this.handleStreamCommand(id, "duplicate", undefined, place);
+            this.placeStream(id, { target: tileKey(tile), side });
           }));
         }
         show(directions);
@@ -569,9 +578,9 @@ export class FolderCardView extends ItemView implements HoverParent {
     const state = this.streams.getState(), index = state.streams.findIndex(stream => stream.id === id);
     if (index < 0) return;
     const labels = getStreamUiStrings(this.plugin.getUiLanguage()), descriptions = this.describeStreams(state.streams);
-    const menu = new Menu();
-    const add = (title: string, icon: string, run: () => void, disabled = false): void => {
-      menu.addItem(item => item.setTitle(title).setIcon(icon).setDisabled(disabled).onClick(run));
+    const menu = new Menu().setUseNativeMenu(false);
+    const add = (title: string, icon: string, run: () => void): void => {
+      menu.addItem(item => item.setTitle(title).setIcon(icon).onClick(run));
     };
     for (const stream of state.streams) {
       const title = descriptions.get(stream.id)!.title;
@@ -581,26 +590,25 @@ export class FolderCardView extends ItemView implements HoverParent {
         .onClick(() => { if (!this.transferring.has(stream.id)) this.streams.select(stream.id); }));
     }
     menu.addSeparator();
-    add(labels.create, "plus", () => this.openNewStreamPicker());
-    add(labels.duplicate, "columns-2", () => this.handleStreamCommand(id, "duplicate"));
-    if (anchor) {
-      add(labels.createAt, "plus", () => this.choosePlacement(id, anchor, "create"));
-      add(labels.splitAt, "panels-top-left", () => this.choosePlacement(id, anchor, "duplicate"));
-    }
-    add(labels.reopen, "rotate-ccw", () => this.reopenStream(), state.recentlyClosedCount === 0);
+    add(labels.create, NEW_CARD_STREAM_ICON, () => { void this.createRootStream(); });
+    add(labels.duplicate, "copy", () => this.handleStreamCommand(id, "duplicate"));
     menu.addSeparator();
     if (state.streams.length > 1) {
       const maximized = state.maximizedStreamId === id;
       add(maximized ? labels.restore : labels.maximize, maximized ? "minimize-2" : "maximize-2", () => this.handleStreamCommand(id, "maximize"));
       add(labels.collapse, "fold-horizontal", () => this.handleStreamCommand(id, "collapse"));
-      if (anchor) add(labels.moveAt, "move", () => this.choosePlacement(id, anchor, "move"));
+      if (anchor) add(labels.moveAt, "move", () => this.chooseMovePlacement(id, anchor));
     }
     add(labels.rename, "pencil", () => this.handleStreamCommand(id, "rename"));
     add(labels.moveToPane, "external-link", () => this.handleStreamCommand(id, "move-to-pane"));
     add(labels.copyToPane, "copy", () => this.handleStreamCommand(id, "copy-to-pane"));
     menu.addSeparator();
     add(labels.close, "x", () => this.handleStreamCommand(id, "close"));
-    if (anchor) { const rect = anchor.getBoundingClientRect(); menu.showAtPosition({ x: rect.left, y: rect.bottom }, anchor.ownerDocument); }
+    if (anchor) {
+      const rect = anchor.getBoundingClientRect();
+      menu.showAtPosition({ x: rect.left, y: rect.bottom }, anchor.ownerDocument);
+      getMenuDom(menu)?.classList.add("fce-stream-menu");
+    }
   }
   async transferStream(id: string, copy = false): Promise<boolean> {
     if (!this.desktop || this.stopped || this.transferring.has(id)) return false;
@@ -656,11 +664,11 @@ export class FolderCardView extends ItemView implements HoverParent {
   private appendNewStreamMenu(menu: Menu, payload: NavContextMenuPayload): boolean {
     const label = this.plugin.getUiLanguage() === "zh" ? "在新卡片流中打开" : "Open in a new card stream";
     if (payload.scope !== "item" || !["folders", "tags", "properties", "boxes", "links", "favorites"].includes(payload.section)) return false;
-    menu.addItem(item => item.setTitle(label).setIcon("panels-top-left").onClick(() => { this.openNavigationSource(payload as import("./navigation-model").NavigationMenuTarget); })); return true;
+    menu.addItem(item => item.setTitle(label).setIcon(NEW_CARD_STREAM_ICON).onClick(() => { this.openNavigationSource(payload as import("./navigation-model").NavigationMenuTarget); })); return true;
   }
   private openNavigationSource(payload: import("./navigation-model").NavigationMenuTarget): boolean {
     if (payload.scope !== "item") return false;
-    const root = createFolderScope("", true); let choice: StreamSourceChoice | null = null;
+    const root = createFolderScope("", true); let choice: StreamSource | null = null;
     if (payload.section === "folders" && typeof payload.itemId === "string") choice = { scope: createFolderScope(payload.itemId, this.plugin.getSettings().includeSubfolders) };
     else if (payload.section === "boxes" && typeof payload.itemId === "string") choice = { scope: { kind: "box", boxId: payload.itemId } };
     else if (payload.section === "tags" && typeof payload.itemId === "string") choice = { scope: root, filter: { tags: [payload.itemId], properties: [] } };

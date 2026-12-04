@@ -38,6 +38,7 @@ import {
   View,
   debounce,
   getFrontMatterInfo,
+  getIconIds,
 } from "obsidian";
 import { isSupportedImagePath } from "./images/image-source";
 import { ThumbnailService } from "./images/ThumbnailService";
@@ -85,7 +86,7 @@ import { resolveSettingsUpdateIntent } from "./view/update-intent";
 import { CardWorkspaceTargetPicker } from "./view/modals/CardWorkspaceTargetPicker";
 import { maxIntent, type ViewUpdateIntent } from "./view/update-intent";
 import { activateDeferredView } from "./view/deferred-view-activation";
-import { CARD_BACKGROUND_ICONS, BULK_ADD_TO_BOX_ICON, BULK_ADD_TO_BOX_ICON_SVG, BULK_REMOVE_FROM_BOX_ICON, BULK_REMOVE_FROM_BOX_ICON_SVG, CARD_WORKSPACE_ICON, CARD_WORKSPACE_ICON_SVG, PLAIN_FOLDER_ICON, PLAIN_FOLDER_ICON_SVG } from "./icons";
+import { CARD_BACKGROUND_ICONS, BULK_ADD_TO_BOX_ICON, BULK_ADD_TO_BOX_ICON_SVG, BULK_REMOVE_FROM_BOX_ICON, BULK_REMOVE_FROM_BOX_ICON_SVG, CARD_WORKSPACE_ICON, CARD_WORKSPACE_ICON_SVG, NEW_CARD_STREAM_ICON, NEW_CARD_STREAM_ICON_SVG, PLAIN_FOLDER_ICON, PLAIN_FOLDER_ICON_SVG } from "./icons";
 
 function normalizeFolderScopePath(path: string): string { return path === "/" ? "" : path; }
 
@@ -425,6 +426,9 @@ export default class CardWorkspacePlugin extends Plugin {
     addIcon(BULK_ADD_TO_BOX_ICON, BULK_ADD_TO_BOX_ICON_SVG);
     addIcon(BULK_REMOVE_FROM_BOX_ICON, BULK_REMOVE_FROM_BOX_ICON_SVG);
     for (const { id, svg } of CARD_BACKGROUND_ICONS) addIcon(id, svg);
+    if (this.runtimePlatform.device === "desktop" && !getIconIds().some(id => id === NEW_CARD_STREAM_ICON || id === `lucide-${NEW_CARD_STREAM_ICON}`)) {
+      addIcon(NEW_CARD_STREAM_ICON, NEW_CARD_STREAM_ICON_SVG);
+    }
   }
 
   onunload(): void {
@@ -1275,7 +1279,7 @@ export default class CardWorkspacePlugin extends Plugin {
       { id: "next-card-stream", label: zh ? "选择下一个卡片流" : "Select next stream", action: "next" },
       { id: "previous-card-stream", label: zh ? "选择上一个卡片流" : "Select previous stream", action: "previous" },
     ];
-    for (const entry of entries) this.addCommand({ id: entry.id, name: entry.label, checkCallback: checking => {
+    for (const entry of entries) this.addCommand({ id: entry.id, name: entry.label, icon: entry.action === "create" ? NEW_CARD_STREAM_ICON : undefined, checkCallback: checking => {
       const view = this.app.workspace.getActiveViewOfType(FolderCardView);
       const state = view?.streams?.getState();
       if (!view || !state || (entry.command && state.currentStreamId === null)
@@ -1283,7 +1287,7 @@ export default class CardWorkspacePlugin extends Plugin {
         || ((entry.action === "next" || entry.action === "previous") && (state.streams.length === 0 || state.currentStreamId === null))) return false;
       if (checking) return true;
       if (entry.command && state.currentStreamId) view.handleStreamCommand(state.currentStreamId, entry.command);
-      else if (entry.action === "create") view.openNewStreamPicker();
+      else if (entry.action === "create") void view.createRootStream();
       else if (entry.action === "reopen") view.reopenStream();
       else {
         const index = state.streams.findIndex(stream => stream.id === state.currentStreamId);

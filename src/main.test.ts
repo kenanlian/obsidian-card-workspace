@@ -534,6 +534,7 @@ vi.mock("obsidian", async () => {
     Menu: MockMenu,
     addIcon,
     getFrontMatterInfo,
+    getIconIds: () => [],
     getAllTags: vi.fn((cache: { path?: string } | null) => {
       return obsidianMockState.vaultTagsByPath[cache?.path ?? ""] ?? null;
     }),
@@ -2981,7 +2982,8 @@ describe("CardWorkspacePlugin indexed search lifecycle", () => {
 
     const obsidianModule = await import("obsidian");
     const addIcon = vi.mocked(obsidianModule.addIcon);
-    expect(addIcon).toHaveBeenCalledTimes(12);
+    expect(addIcon).toHaveBeenCalledTimes(13);
+    expect(addIcon).toHaveBeenCalledWith("columns-2-plus-right", expect.stringContaining('d="M16 12h6"'));
     for (const tint of CARD_BACKGROUND_TINTS) {
       expect(addIcon).toHaveBeenCalledWith(
         `card-workspace-background-${tint}`,
@@ -4451,8 +4453,8 @@ describe("desktop workspace target selection and independent panes", () => {
   it("targets desktop stream commands only at an active pane with a current stream", () => {
     const { plugin, app } = targetHarness(); const candidate = view();
     const state = { streams: [{ id: "a" }, { id: "b" }], currentStreamId: "b" as string | null, recentlyClosedCount: 1 };
-    const select = vi.fn(), reopenStream = vi.fn(), handleStreamCommand = vi.fn(), openNewStreamPicker = vi.fn();
-    Object.assign(candidate, { streams: { getState: () => state, select }, reopenStream, handleStreamCommand, openNewStreamPicker });
+    const select = vi.fn(), reopenStream = vi.fn(), handleStreamCommand = vi.fn(), createRootStream = vi.fn();
+    Object.assign(candidate, { streams: { getState: () => state, select }, reopenStream, handleStreamCommand, createRootStream });
     app.workspace.getActiveViewOfType.mockReturnValue(candidate);
     (plugin as any).registerStreamCommands();
     const commands = new Map((plugin as any).addCommand.mock.calls.map(([command]: any[]) => [command.id, command]));
@@ -4462,7 +4464,9 @@ describe("desktop workspace target selection and independent panes", () => {
     handleStreamCommand.mockClear(); state.currentStreamId = null;
     expect(close.checkCallback(false)).toBe(false); expect(handleStreamCommand).not.toHaveBeenCalled();
     expect((commands.get("next-card-stream") as any).checkCallback(false)).toBe(false); expect(select).not.toHaveBeenCalled();
-    expect((commands.get("new-card-stream") as any).checkCallback(false)).toBe(true); expect(openNewStreamPicker).toHaveBeenCalledOnce();
+    const create = commands.get("new-card-stream") as { icon: string; checkCallback: (checking: boolean) => boolean };
+    expect(create.icon).toBe("columns-2-plus-right");
+    expect(create.checkCallback(false)).toBe(true); expect(createRootStream).toHaveBeenCalledOnce();
     expect((commands.get("reopen-card-stream") as any).checkCallback(false)).toBe(true); expect(reopenStream).toHaveBeenCalledOnce();
     state.currentStreamId = "a";
     expect((commands.get("toggle-maximize-card-stream") as any).checkCallback(false)).toBe(true); expect(handleStreamCommand).toHaveBeenLastCalledWith("a", "maximize");

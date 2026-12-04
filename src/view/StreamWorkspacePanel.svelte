@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { setIcon } from "obsidian";
   import { untrack } from "svelte";
+  import { NEW_CARD_STREAM_ICON } from "../icons";
   import FolderCardPanel from "./FolderCardPanel.svelte";
   import NavigationPane from "./NavigationPane.svelte";
   import type { PanelModelState } from "./panel-model";
@@ -194,6 +196,10 @@
   $effect(() => () => untrack(stopReorder));
 </script>
 
+{#snippet createButton(label: string)}
+  <button type="button" class="fce-stream-create-button" onclick={onCreate}><span aria-hidden="true" use:setIcon={NEW_CARD_STREAM_ICON}></span>{label}</button>
+{/snippet}
+
 <div class="fce-stream-workspace" class:is-single={single} class:is-source-visible={showSources} use:measureRoot>
   {#if showSources && navState}
     <div class="fce-stream-navigation fce-shell" data-fce-font-size={navState.uiFontSize ?? "default"} data-fce-density={navState.uiDensity ?? "default"}>
@@ -202,11 +208,11 @@
   {/if}
   <div class="fce-stream-stage" class:is-hidden={!showStage} class:has-multiple={multiple} class:is-reordering={draggingId !== null} bind:this={stageEl} use:measureStage onclickcapture={swallowDragClick}>
     {#if workspace.unsupported}
-      <div class="fce-stream-empty" role="status"><p>{labels.unsupported}</p><button type="button" onclick={onCreate}>{labels.recovery}</button></div>
+      <div class="fce-stream-empty" role="status"><p>{labels.unsupported}</p>{@render createButton(labels.recovery)}</div>
     {:else if items.length === 0}
       <div class="fce-stream-empty">
         <p>{labels.empty}</p>
-        <button type="button" onclick={onCreate}>{labels.create}</button>
+        {@render createButton(labels.create)}
         {#if workspace.recentlyClosedCount > 0}<button type="button" onclick={onReopen}>{labels.reopen}</button>{/if}
         {#if !showSources}<button type="button" onclick={onToggleNav}>{labels.toggleNavigation}</button>{/if}
       </div>

@@ -128,6 +128,18 @@ beforeEach(() => {
 });
 afterEach(async () => { for (const component of components) await unmount(component); components = []; document.body.innerHTML = ""; vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 describe("StreamWorkspacePanel", () => {
+ it("shows the new-stream action directly after the task view switch", async () => {
+  const state = createWorkspace();
+  const onClick = vi.fn();
+  state.navProps = { createStreamAction: { label: getStreamUiStrings("zh").create, onClick } };
+  const target = await render({ model: createStreamPanelModel(state) });
+  const button = target.querySelector<HTMLButtonElement>('.fce-nav-pane-header button[aria-label="新建卡片流"]')!;
+  expect(button.previousElementSibling?.getAttribute("role")).toBe("switch");
+  expect(button.dataset.icon).toBe("columns-2-plus-right");
+  button.click();
+  expect(onClick).toHaveBeenCalledOnce();
+ });
+
  it("renders streams beside one shared navigation without extra workspace chrome and keeps content mounted when target changes", async () => {
   const model = createStreamPanelModel(createWorkspace()); const onSelect = vi.fn();
   const target = await render({ model, onSelect });
@@ -269,6 +281,7 @@ describe("StreamWorkspacePanel", () => {
   model.setState({ ...state, entries: [], navigationVisible: false }); await tick();
   const buttons = Array.from(target.querySelectorAll<HTMLButtonElement>(".fce-stream-empty button"));
   expect(buttons.map(button => button.textContent)).toEqual([state.labels.create, state.labels.reopen, state.labels.toggleNavigation]);
+  expect(buttons[0].querySelector("[data-icon]")?.getAttribute("data-icon")).toBe("columns-2-plus-right");
   for (const button of buttons) button.click();
   expect([onCreate, onReopen, onToggleNav].every(callback => callback.mock.calls.length === 1)).toBe(true);
  });

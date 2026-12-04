@@ -7,6 +7,7 @@
   import { setIcon, setTooltip } from "obsidian";
   import { tick, untrack } from "svelte";
   import { getUiStrings, type UiStrings } from "../i18n";
+  import { NEW_CARD_STREAM_ICON } from "../icons";
   import { NAV_PANE_WIDTH_MAX, NAV_PANE_WIDTH_MIN } from "../settings";
   import type { PanelNavState, PanelScopeState } from "./panel-model";
   import type { NavigationIntent, NavigationRow } from "./navigation-model";
@@ -41,6 +42,7 @@
     onNavigationIntent?: (payload: NavigationIntent) => void;
     onNavPaneResize?: (width: number) => void;
     onToggleNavPane?: () => void;
+    createStreamAction?: { label: string; onClick: () => void };
     /** Middle-click, or Ctrl/Cmd-click outside filter rows, asks the host for a new card stream. */
     newStreamGesture?: boolean; [key: string]: unknown;
   }
@@ -61,7 +63,7 @@
     dragSession = new DragSession(), onDropCards,
     strings = getUiStrings("en"), nav = EMPTY_NAV, scope = EMPTY_SCOPE, activeFilterTags = [],
     onFolderAction, onFilterChange, onPropertyCommand, onBoxCommand,
-    onNavContextMenu, onNavigationIntent, onNavPaneResize, onToggleNavPane, newStreamGesture = false,
+    onNavContextMenu, onNavigationIntent, onNavPaneResize, onToggleNavPane, createStreamAction, newStreamGesture = false,
   }: Props = $props();
   const labels = $derived(strings.toolbar.navPane);
   const rows = $derived(nav.projection.rows);
@@ -614,6 +616,11 @@
         use:tooltip={strings.tasks.view.toggle}>
         <span class="fce-view-mode-icon" aria-hidden="true" use:icon={"list-checks"}></span><span class="fce-mode-switch" aria-hidden="true"></span>
       </button>
+      {#if createStreamAction}
+        <button type="button" class="clickable-icon fce-nav-header-button fce-nav-create-stream"
+          aria-label={createStreamAction.label} onclick={createStreamAction.onClick}
+          use:icon={NEW_CARD_STREAM_ICON} use:tooltip={createStreamAction.label}></button>
+      {/if}
       <button type="button" class="clickable-icon fce-nav-header-button fce-nav-toggle-all"
         aria-label={expansionLabel} disabled={nav.projection.sections.length === 0}
         onclick={() => emitIntent({ type: "toggle-all-navigation" })}

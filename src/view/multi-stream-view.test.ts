@@ -6,7 +6,6 @@ import { createBoxScope, createFolderScope, createLinksScope } from "./scope";
 import type { StreamSnapshot } from "./stream-state";
 import { CardStreamRuntime } from "./CardStreamRuntime";
 import { createCardBox } from "./card-boxes";
-import { StreamSourcePicker } from "./modals/StreamSourcePicker";
 import { getStreamUiStrings } from "./stream-ui-strings";
 import { getUiStrings } from "../i18n";
 
@@ -208,7 +207,10 @@ describe("desktop leaf stream integration", () => {
     const links = (await view.createStream({ scope: createLinksScope(file.path, "backlinks") }))!;
     view.modules.linksActions.togglePinned();
     expect(view.panelModel.getState().scope.linksPinned).toBe(false);
-    view.handleStreamCommand(links, "duplicate"); await view.waitForForeground();
+    view.handleStreamCommand(links, "menu");
+    const copyItem = mockState.menuInstances.at(-1)!.items.find(item => item.title === "Duplicate stream")!;
+    copyItem.clickHandler!();
+    await view.waitForForeground();
     const copy = view.streams.getState().currentStreamId!;
     expect(copy).not.toBe(links); expect(stream(view, copy).linksPinned).toBe(true);
     expect(view.modules.bulk.getSelectedPaths().size).toBe(0);
@@ -229,6 +231,11 @@ describe("desktop leaf stream integration", () => {
     const future = { version: 900, custom: { mustSurvive: true } };
     await target.setState(future, { history: false });
     expect(target.getState()).toEqual(future);
+    source.settings.lastFolderPath = "notes";
+    const { target: recovery } = targetLeaf(source);
+    await target.createRootStream();
+    expect(target.getState()).toEqual(future);
+    expect(recovery.getCardScopes()).toEqual([createFolderScope("", true)]);
   });
 
   it("moves only after a usable target exists and does not resurrect the source on restore", async () => {
@@ -404,22 +411,6 @@ describe("desktop leaf stream integration", () => {
     expect(view.getRuntimeDiagnostics().streams?.active).toBe(0);
   });
 
-  it("chooses a source category before enumerating notes and creates a clean vault tag source", async () => {
-    const { view, app, plugin } = await setup();
-    app.vault.getAllLoadedFiles = vi.fn(app.vault.getAllLoadedFiles);
-    app.vault.getMarkdownFiles = vi.fn(app.vault.getMarkdownFiles);
-    plugin.navigationMetadataCatalog = { seedScope: vi.fn(), getSnapshot: () => ({ ready: true, tags: ["research"], properties: [] }) };
-    const choose = vi.fn(); const picker = new StreamSourcePicker(app, plugin, choose);
-    const categories = picker.getItems(); expect(categories).toHaveLength(6);
-    expect(app.vault.getAllLoadedFiles).not.toHaveBeenCalled(); expect(app.vault.getMarkdownFiles).not.toHaveBeenCalled();
-    picker.onChooseItem(categories.find(value => value.category === "tags")!);
-    const tagPicker = mockState.suggestModalInstances.at(-1) as unknown as StreamSourcePicker;
-    const tag = tagPicker.getItems()[0]!; tagPicker.onChooseItem(tag);
-    expect(choose).toHaveBeenCalledWith({ scope: createFolderScope("", true), filter: { tags: ["research"], properties: [] } });
-    const id = (await view.createStream(choose.mock.calls[0]![0]))!;
-    expect(stream(view, id)).toMatchObject({ query: "", scope: createFolderScope("", true), browse: { filter: { tags: ["research"], properties: [] } } });
-  });
-
   it("retains selection and reading position while restored search waits for index readiness", async () => {
     const { view, plugin, file } = await setup(); const id = view.streams.getState().currentStreamId!;
     const ready = { initialized: true, disposed: false, mode: "indexed", status: "ready", lastError: null, health: createSearchHealth() };
@@ -458,10 +449,39 @@ describe("desktop leaf stream integration", () => {
     expect(view.getCardScope()).toEqual(createFolderScope("", true));
   });
 
+  it.each(["navigation header", "title menu"])("creates a clean root stream from the %s and makes it current", async entry => {
+    const { view, settings } = await setup();
+    const first = view.streams.getCurrentStreamId()!;
+    await view.modules.tagActions.applyTagFilter(["research"], false);
+    view.modules.search.onQueryChange({ query: "needle" });
+    settings.includeSubfolders = false;
+
+    if (entry === "navigation header") {
+      const action = view.streamPanelModel.getState().navProps.createStreamAction as { onClick: () => void };
+      action.onClick();
+    } else {
+      view.handleStreamCommand(first, "menu");
+      const item = mockState.menuInstances.at(-1)!.items.find(value => value.title === "New card stream")!;
+      expect(item.icon).toBe("columns-2-plus-right");
+      item.clickHandler!();
+    }
+    await view.waitForForeground();
+
+    expect(mockState.suggestModalInstances).toHaveLength(0);
+    const current = view.streams.getCurrentStreamId()!;
+    expect(view.streams.getState().streams.map(value => value.id)).toEqual([first, current]);
+    expect(stream(view, first)).toMatchObject({ scope: createFolderScope("notes", true), query: "needle" });
+    expect(stream(view, current)).toMatchObject({ query: "", browse: { filter: { tags: [], properties: [] } } });
+    expect(view.getCardScope()).toEqual(createFolderScope("", false));
+    expect(view.modules.navLayout.getProjection().rows.find(row => row.kind === "folder" && row.folderPath === "")?.semanticState).toBe("current-range");
+  });
+
   it.each(["en", "zh"] as const)("switches streams and labels the root in %s from one menu", async language => {
     const { view, plugin } = await setup(); const first = view.streams.getState().currentStreamId!;
     plugin.getUiLanguage.mockReturnValue(language);
     plugin.getUiStrings.mockReturnValue(getUiStrings(language));
+    const closed = (await view.createStream({ scope: createFolderScope("notes", true) }))!;
+    view.handleStreamCommand(closed, "close");
     const second = (await view.createStream({ scope: createFolderScope("", true) }))!;
     view.streams.setExpanded(first, false);
     const labels = getStreamUiStrings(language);
@@ -473,10 +493,11 @@ describe("desktop leaf stream integration", () => {
     const rootLabel = getUiStrings(language).toolbar.folderMenu.rootFolder;
     expect(view.streamPanelModel.getState().entries.find(entry => entry.id === second)?.title).toBe(rootLabel);
     expect(items.slice(0, 2).map(item => [item.title, item.checked])).toEqual([[`notes · ${labels.collapsed}`, false], [rootLabel, true]]);
-    expect(items.slice(2).map(item => item.title)).toEqual([labels.create, labels.duplicate, labels.createAt, labels.splitAt, labels.reopen, labels.maximize, labels.collapse,
+    expect(items.slice(2).map(item => item.title)).toEqual([labels.create, language === "zh" ? "复制卡片流" : "Duplicate stream", labels.maximize, labels.collapse,
       labels.moveAt, labels.rename, labels.moveToPane, labels.copyToPane, labels.close]);
-    expect(find(labels.reopen).disabled).toBe(true);
     expect(menu.showAtPosition).toHaveBeenCalledWith({ x: 4, y: 8 }, {});
+    expect(menu.useNativeMenu).toBe(false);
+    expect(menu.dom.classList.add).toHaveBeenCalledWith("fce-stream-menu");
     find(labels.maximize).clickHandler!();
     expect(view.streams.getState()).toMatchObject({ maximizedStreamId: second, visibleIds: [second] });
     items[0].clickHandler!(); await view.waitForForeground();

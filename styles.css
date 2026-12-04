@@ -254,6 +254,7 @@
 .folder-card-view .fce-stream-drop-preview { pointer-events: none; z-index: 3; border: 2px solid var(--fce-accent); background: color-mix(in srgb, var(--fce-accent) 18%, transparent); }
 .folder-card-view .fce-stream-empty { flex: 1 1 auto; margin: auto; padding: 16px; text-align: center; color: var(--fce-text-muted); }
 .folder-card-view .fce-stream-empty button { margin: 4px; }
+.folder-card-view .fce-stream-empty .fce-stream-create-button { display: inline-flex; align-items: center; gap: 6px; }
 .folder-card-view .fce-stream-error { padding: 8px; color: var(--text-error); }
 .folder-card-view .fce-stream-workspace.is-single.is-source-visible .fce-stream-navigation { flex: 1 1 auto; width: 100%; border-right: 0; }
 .folder-card-view .fce-stream-workspace.is-single .fce-stream-navigation > .fce-nav-pane { width: 100% !important; }
@@ -2248,10 +2249,11 @@ body:not(.native-scrollbars) .folder-card-view .fce-list:hover::-webkit-scrollba
   color: var(--text-error, #c0392b);
 }
 
-/* === sort & group menu (Obsidian DOM menu) === */
+/* === toolbar DOM menus === */
 /* DOM menus attach to the document body, so these rules must rely on core
    Obsidian variables instead of the .folder-card-view-scoped --fce-* tokens. */
 .menu.fce-sort-group-menu,
+.menu.fce-stream-menu,
 .menu.fce-task-status-menu {
   min-width: 200px;
 }
