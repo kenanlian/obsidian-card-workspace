@@ -17,6 +17,7 @@ import { QuickInputDraftSession, resolveQuickInputTarget, type QuickInputTarget 
 interface Options {
   app: App; phone: boolean; getSettings: () => PluginSettings; getStrings: () => UiStrings;
   submit: (request: QuickInputRequest) => Promise<NoteInputResult>; notify: (message: string) => void;
+  release?: (submissionId: string) => void;
   describeError?: (error: unknown) => string;
 }
 /** One runtime draft per plugin instance. Closing is guarded even for host Escape/back/dismiss. */
@@ -269,6 +270,7 @@ export class MobileQuickInput extends Modal {
   }
   override onClose(): void {
     this.alive = false;
+    if (this.submission?.request) this.options.release?.(this.submission.request.submissionId);
     this.templates?.dispose(); this.templates = null;
     this.popup?.dispose(); this.popup = null;
     this.confirming?.close(); this.confirming = null;

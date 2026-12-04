@@ -13,6 +13,8 @@ export interface NoteInputStrings {
   sourcePropertiesHint: string;
   targetModeChanged: string;
   missingBox: string;
+  unavailableDraftAttachment: string;
+  partialAttachmentSave: (paths: string[], reason: string) => string;
   savedBoxFailure: (path: string) => string;
   templates: string;
   templatesEmpty: string;
@@ -128,6 +130,8 @@ export const noteInputStrings: Record<UiLanguage, NoteInputStrings> = {
     addTags: "Add tags", addProperty: "Add property", appendNote: "Append",
     sourcePropertiesHint: "Native property editing is unavailable for this draft. Edit the YAML source here.",
     targetModeChanged: "The target changed between create and append. Check the send button and send again.",
+    unavailableDraftAttachment: "This draft is missing a pasted file. Remove its draft link and paste the file again.",
+    partialAttachmentSave: (paths, reason) => `Attachment files may already be saved at ${paths.join(", ")}. Send again to retry. ${reason}`,
     missingBox: "A selected collection is unavailable. Select collections again.",
     savedBoxFailure: (path) => `Saved to ${path}, but adding the note to collections failed. Send again to retry adding it.`,
     templates: "Templates", templatesEmpty: "No templates registered", newTemplate: "New template", setAsTemplate: "Set as template",
@@ -209,6 +213,8 @@ export const noteInputStrings: Record<UiLanguage, NoteInputStrings> = {
     addTags: "添加标签", addProperty: "添加属性", appendNote: "追加",
     sourcePropertiesHint: "此草稿无法使用原生属性编辑，请在此处编辑 YAML 源码。",
     targetModeChanged: "目标已在新建与追加之间变化，请确认发送按钮后再次发送。",
+    unavailableDraftAttachment: "此草稿缺少已粘贴的附件，请删除草稿链接并重新粘贴文件。",
+    partialAttachmentSave: (paths, reason) => `附件可能已保存在 ${paths.join("、")}。请再次发送以重试。${reason}`,
     missingBox: "所选集合已失效，请重新选择。",
     savedBoxFailure: (path) => `已保存到 ${path}，但加入集合失败。再次发送只重试加入集合，不会重复写入笔记。`,
     templates: "模板", templatesEmpty: "尚未注册模板", newTemplate: "新建模板", setAsTemplate: "设置为模板",

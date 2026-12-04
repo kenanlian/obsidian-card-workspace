@@ -4,14 +4,18 @@
  * Copyright 2024 Matthew Meyers, Fevol; MIT (see THIRD_PARTY_NOTICES).
  * The adapter deliberately does not patch workspace methods.
  */
-import { Scope, type App, type Editor, type TFile } from "obsidian";
+import { Scope, type App, type Editor, type MarkdownFileInfo, type TFile } from "obsidian";
 import { Compartment, EditorState, Prec, type Extension } from "@codemirror/state";
 import { drawSelection, EditorView, placeholder } from "@codemirror/view";
+import { installDraftCommands } from "./draft-commands";
+import { DraftAttachments } from "./draft-attachments";
+import type { QuickInputAttachment } from "../note-input";
 import { draftFrontmatterSource } from "./draft-frontmatter";
 import { createDraftPropertiesEditor, type DraftPropertiesEditor, type NativePropertiesConstructor } from "./native-properties-editor";
 
 export interface NativeMarkdownEditor {
   getValue(): string;
+  getAttachments?(text: string): QuickInputAttachment[];
   setValue(value: string, cursorOffset?: number): void;
   focus(): void;
   flush(): void;
@@ -26,6 +30,7 @@ interface InternalEditor {
   editor: Editor & { cm: EditorView };
   owner: Record<string, unknown>;
   set(value: string): void;
+  showSearch?(replace: boolean): void;
   buildLocalExtensions(): Extension[];
   unload(): void;
   destroy(): void;
@@ -120,6 +125,7 @@ export function createNativeMarkdownEditor(options: {
   container: HTMLElement;
   placeholder: string;
   initialValue?: string;
+  desktopCommands?: { addProperty(): void };
   onChange: () => void;
   onModEnter: (event: KeyboardEvent) => void;
   onEscape?: (event: KeyboardEvent) => boolean;
@@ -130,6 +136,8 @@ export function createNativeMarkdownEditor(options: {
   let propertiesReadOnly = false;
   let allReadOnly = false;
   let replacingDocument = false;
+  let disposeCommands: (() => void) | undefined;
+  let attachments: DraftAttachments | undefined;
   const editable = new Compartment();
   const propertiesExtension = new Compartment();
   class DraftEditor extends Base {
@@ -151,7 +159,7 @@ export function createNativeMarkdownEditor(options: {
           transaction.changes.iterChangedRanges((from) => { if (from < source.length) blocked = true; });
           return blocked ? [] : transaction;
         }),
-        EditorView.updateListener.of((update) => { if (update.docChanged) onChange(); }),
+        EditorView.updateListener.of((update) => { if (update.docChanged) { attachments?.update(() => update.state.doc.toString()); onChange(); } }),
       ];
     }
     destroy(): void {
@@ -172,6 +180,9 @@ export function createNativeMarkdownEditor(options: {
     group.owners.delete(native);
     if (app.workspace.activeEditor === (native.owner as unknown)) {
       const previous = [...group.owners.keys()].pop();
+      // The host setter ignores MarkdownView values. Clearing this embedded
+      // owner first lets the active leaf supply its current view again.
+      app.workspace.activeEditor = null;
       app.workspace.activeEditor = previous ? previous.owner as unknown as App["workspace"]["activeEditor"] : group.baseline;
     }
     if (!group.owners.size) focusedDrafts.delete(app);
@@ -203,7 +214,7 @@ export function createNativeMarkdownEditor(options: {
   });
   scope.register(["Mod"], "Enter", (event) => { onModEnter(event); return false; });
   try {
-    const owner: Record<string, unknown> = { app, onMarkdownScroll: () => {}, syncScroll: () => {}, getMode: () => "source",
+    const owner: Record<string, unknown> = { app, file: null, onMarkdownScroll: () => {}, syncScroll: () => {}, getMode: () => "source",
       get editor() { return native?.editor; }, get editMode() { return native; } };
     native = new DraftEditor(app, container, owner);
     // Some host versions create their CodeMirror surface only on the first set.
@@ -228,8 +239,21 @@ export function createNativeMarkdownEditor(options: {
     win.addEventListener("blur", releaseFocus);
     win.addEventListener("focus", focusWindow);
     const editor = native;
+    if (options.desktopCommands) {
+      const showSearch = editor.showSearch?.bind(editor);
+      owner.showSearch = showSearch;
+      disposeCommands = installDraftCommands({ app, container, editor: editor.editor, scope,
+        owner: owner as unknown as MarkdownFileInfo, showSearch, readOnly: () => allReadOnly,
+        canAddProperty: () => !allReadOnly && !propertiesReadOnly, addProperty: options.desktopCommands.addProperty,
+        escape: event => { options.onEscape?.(event); } });
+    }
+    const cm = editor.editor.cm;
+    attachments = new DraftAttachments(container, cm.contentDOM, () => !allReadOnly
+      && (!propertiesReadOnly || cm.state.selection.ranges.every(range => range.from >= draftFrontmatterSource(cm.state.doc.toString()).length)),
+      text => cm.dispatch(cm.state.replaceSelection(text), { userEvent: "input.paste", scrollIntoView: true }));
     return {
       getValue: () => editor.editor.getValue(),
+      getAttachments: text => attachments!.snapshot(text),
       setValue: (value, cursorOffset) => {
         if (disposed) return;
         const cm = editor.editor.cm;
@@ -283,6 +307,8 @@ export function createNativeMarkdownEditor(options: {
       dispose: () => {
         if (disposed) return;
         disposed = true;
+        disposeCommands?.();
+        attachments?.dispose();
         container.removeEventListener("focus", takeFocus, true);
         container.removeEventListener("focusout", focusOut, true);
         win.removeEventListener("blur", releaseFocus);
@@ -294,6 +320,8 @@ export function createNativeMarkdownEditor(options: {
       },
     };
   } catch (error) {
+    disposeCommands?.();
+    attachments?.dispose();
     releaseFocus();
     try { properties?.dispose(); } finally {
       try { native?.unload(); } finally { native?.destroy(); container.replaceChildren(); }

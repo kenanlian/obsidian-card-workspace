@@ -60,7 +60,15 @@ export function normalizeQuickInputVisibility(value: unknown): QuickInputVisibil
 export interface QuickInputDestination { folderPath: string; title: string }
 export type QuickInputMode = "create" | "append";
 
+/** In-memory paste from one draft. The marker belongs to the complete edited document. */
+export interface QuickInputAttachment {
+  marker: string;
+  filename: string;
+  blob: Blob;
+}
+
 export interface QuickInputRequest {
+  attachments?: readonly QuickInputAttachment[];
   submissionId: string;
   target?: QuickInputDestination;
   boxIds?: string[];

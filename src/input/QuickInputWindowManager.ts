@@ -52,6 +52,7 @@ interface Options {
   getSettings: () => PluginSettings;
   getStrings: () => NoteInputStrings;
   submit: (request: QuickInputRequest) => Promise<NoteInputResult>;
+  release?: (submissionId: string) => void;
   describeError?: (error: unknown) => string;
   notify: (message: string) => void;
 }
@@ -164,6 +165,7 @@ export class QuickInputWindowManager {
       !!draft && !draft.composing && !draft.popup && !draft.templates?.active && !draft.pending);
     try {
       const editor = createNativeMarkdownEditor({ app: this.options.app, container: body, placeholder: strings.inputPlaceholder, initialValue: "",
+        desktopCommands: { addProperty: () => { if (draft) this.addMetadata(draft, "property"); } },
         onChange: () => { if (draft) this.refresh(draft); },
         onEscape,
         onModEnter: (event) => { if (draft) this.handleModEnter(draft, event); },
@@ -251,7 +253,8 @@ export class QuickInputWindowManager {
       this.listen(current, win.document, "keydown", (event) => {
         const key = event as KeyboardEvent;
         // An open prompt owns the keyboard until it closes.
-        if (current.popup || current.templates?.active) return;
+        if (current.popup || current.templates?.active ||
+          (key.target as HTMLElement | null)?.closest?.(".modal-container, .document-search-container")) return;
         if (key.ctrlKey && !key.altKey && key.key === ";") {
           key.preventDefault(); key.stopPropagation();
           if (!key.isComposing && !current.composing) this.addMetadata(current, "property");
@@ -449,6 +452,7 @@ export class QuickInputWindowManager {
       draft.request = { ...draft.context, config: { ...draft.context.config, duplicateTitle }, now: new Date(),
         submissionId: `${this.submissionPrefix}-${++this.sequence}`, text,
         target: draft.context.target ? { ...draft.context.target } : undefined, boxIds: [...draft.boxIds],
+        attachments: draft.editor.getAttachments?.(text),
         expectedMode: duplicateTitle === "append" && latest.existing ? "append" : "create" };
     }
     draft.pending = true;
@@ -502,6 +506,7 @@ export class QuickInputWindowManager {
     const draft = session.draft;
     if (draft) {
       this.drafts.delete(draft);
+      if (draft.request) this.options.release?.(draft.request.submissionId);
       draft.popup?.dispose();
       for (const cleanup of draft.cleanup) cleanup();
       try { draft.editor.dispose(); } catch (error) { console.warn("[card-workspace] Quick input editor cleanup failed", error); }

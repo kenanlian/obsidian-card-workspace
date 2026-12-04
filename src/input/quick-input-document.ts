@@ -1,3 +1,5 @@
+import { routeDraftKey } from "./draft-commands";
+
 /** The editor runs in the vault's renderer; this document supplies its DOM realm,
  * theme and host event routing without constructing a workspace popout. */
 export function prepareQuickInputDocument(hostWindow: Window, targetWindow: Window): { ready: Promise<void>; dispose(): void } {
@@ -184,6 +186,7 @@ export function prepareQuickInputDocument(hostWindow: Window, targetWindow: Wind
         // menu has its own host scope. Let the child document capture it directly.
         if (((original.ctrlKey || original.metaKey) && !original.altKey && original.key === "Enter")
           || (original.ctrlKey && !original.altKey && original.key === ";")) return;
+        if (routeDraftKey(doc, original)) return;
         // Construct in the source realm, just as the host's popout relay does.
         // Do not override native Event.target across DOM realms; the active
         // editor's Scope owns keyboard routing in the receiving window.

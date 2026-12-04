@@ -9,6 +9,7 @@ const documentText = (expression) => "Math fixture\n\n" + expression + "\n\nEnd\
 async function measure(page, selector, screenshot) {
   const math = page.locator(selector).last();
   await math.locator("mjx-mtable").waitFor({ state: "visible" });
+  await page.waitForFunction(() => [...(document.getElementById("MJX-CHTML-styles")?.sheet?.cssRules ?? [])].some((rule) => rule.cssText.includes("mjx-mtable")));
   await math.evaluate(async (el) => {
     el.getBoundingClientRect();
     await el.ownerDocument.fonts.ready;
@@ -41,13 +42,16 @@ export async function runMathParity({ main, openDraft, output }) {
   }, documentText("$x$"));
   const normalMath = '.workspace-leaf.mod-active .cm-editor mjx-container[jax="CHTML"]';
   await main.locator(normalMath).last().waitFor({ state: "visible" });
+  await main.waitForFunction(() => document.getElementById("MJX-CHTML-styles")?.sheet?.cssRules.length);
   const initialRules = await main.evaluate(() => document.getElementById("MJX-CHTML-styles").sheet.cssRules.length);
   const draft = await openDraft();
   await draft.locator(".cm-content").first().click();
   await draft.keyboard.insertText(documentText(formula));
   const base = path.join(path.dirname(output), path.parse(output).name + "-math");
   const child = await measure(draft, '.cm-editor mjx-container[jax="CHTML"]', base + "-draft.png");
-  await draft.locator(".fce-quick-input-cancel").click();
+  const closed = draft.waitForEvent("close");
+  await draft.locator(".fce-quick-input-cancel").evaluate((button) => setTimeout(() => button.click(), 0));
+  await closed;
   await main.evaluate((text) => {
     const { editor } = app.workspace.activeLeaf.view;
     editor.setValue(text);

@@ -16,9 +16,11 @@ import {
   isInitialTemplateTitle,
 } from "../note-input";
 
+import { QuickInputAttachmentBatch, QuickInputAttachmentError, QuickInputAttachmentWriter } from "./QuickInputAttachmentWriter";
+
 export type NoteInputErrorCode = "missing-folder" | "invalid-folder" | "missing-template" | "invalid-template"
   | "missing-template-folder" | "target-conflict" | "invalid-filename" | "moment-unavailable"
-  | "target-mode-changed" | "missing-box" | "invalid-date" | "empty-input" | "invalid-config" | "pending-save-unavailable" | "target-missing" | "target-changed" | "unedited-template-title";
+  | "target-mode-changed" | "missing-box" | "invalid-date" | "empty-input" | "invalid-config" | "pending-save-unavailable" | "target-missing" | "target-changed" | "unedited-template-title" | "unavailable-draft-attachment";
 
 export class NoteInputError extends Error {
   constructor(readonly code: NoteInputErrorCode) {
@@ -31,6 +33,7 @@ export class NoteInputError extends Error {
 export class QuickInputPreflightError extends NoteInputError {}
 
 interface QuickSubmission {
+  attachments: QuickInputAttachmentBatch | null;
   request: QuickInputRequest;
   targetPath: string;
   pending: Promise<NoteInputResult> | null;
@@ -47,7 +50,13 @@ export class NoteCreationService {
   private readonly pathQueues = new Map<string, Promise<unknown>>();
   private readonly submissions = new Map<string, QuickSubmission>();
 
-  constructor(private readonly app: App, private readonly beforeQuickWrite?: (request: QuickInputRequest) => void) {}
+  private readonly attachmentWriter: QuickInputAttachmentWriter;
+  constructor(private readonly app: App, private readonly beforeQuickWrite?: (request: QuickInputRequest) => void) {
+    this.attachmentWriter = new QuickInputAttachmentWriter(app);
+  }
+
+  /** Closing the draft releases retry state. Any active write still owns its captured session. */
+  releaseQuickInput(submissionId: string): void { this.submissions.delete(submissionId); }
 
   async createScopeNote(request: ScopeNoteRequest): Promise<NoteInputResult> {
     const folderPath = this.requireFolder(request.folderPath);
@@ -143,7 +152,15 @@ export class NoteCreationService {
         snapshot.target = request.target ? { ...request.target } : undefined;
         snapshot.boxIds = request.boxIds ? [...request.boxIds] : undefined;
         const targetPath = this.resolveQuickInputTarget(snapshot).path;
-        submission = { request: snapshot, targetPath, pending: null, result: null, inserted: null, attempted: null, creation: null };
+        const authored = snapshot.expectedMode === "append" ? snapshot.text.slice(getFrontMatterInfo(snapshot.text).contentStart) : snapshot.text;
+        const retained = snapshot.attachments?.filter(attachment => authored.includes(attachment.marker)) ?? [];
+        // A marker copied from a different draft has no bytes in this draft.
+        if (authored.includes("](card-workspace-draft:")) {
+          const remaining = retained.reduce((text, item) => text.split(item.marker).join(""), authored);
+          if (remaining.includes("](card-workspace-draft:")) throw new NoteInputError("unavailable-draft-attachment");
+        }
+        snapshot.attachments = undefined;
+        submission = { attachments: retained.length ? new QuickInputAttachmentBatch(retained) : null, request: snapshot, targetPath, pending: null, result: null, inserted: null, attempted: null, creation: null };
         this.submissions.set(snapshot.submissionId, submission);
       } catch (error) {
         return Promise.reject(error instanceof NoteInputError ? new QuickInputPreflightError(error.code) : error instanceof Error ? error : new Error(String(error)));
@@ -158,6 +175,8 @@ export class NoteCreationService {
       ? this.serialize(lockedPath, () => this.writeQuickSubmission(captured))
       : this.writeQuickSubmission(captured);
     const pending = writing.catch((error: unknown) => {
+      const paths = captured.attachments?.paths;
+      if (paths?.length) throw new QuickInputAttachmentError(paths, error);
       if (error instanceof QuickInputPreflightError && (captured.attempted || captured.creation || captured.inserted)) throw new NoteInputError(error.code);
       throw error;
     });
@@ -166,6 +185,7 @@ export class NoteCreationService {
       captured.result = result;
       captured.pending = null;
       captured.request.text = "";
+      captured.attachments = null;
       captured.inserted = null;
       captured.attempted = null;
       captured.creation = null;
@@ -220,18 +240,23 @@ export class NoteCreationService {
     if (!appendsToTitle(request)) {
       const folder = this.requireFolder(request.target?.folderPath ?? request.config.folderPath);
       const baseName = request.target ? sanitizeNoteFilename(request.target.title) : this.defaultQuickInputTitle(request.now);
-      return this.createUniqueNote(folder, baseName, request.text, (path) => {
+      return this.createUniqueNote(folder, baseName, (path) => {
         this.preflightQuickInput(request);
-        submission.creation = { path, expected: request.text };
+        return this.prepareQuickCreation(submission, path);
       });
     }
     const file = resolved.file;
     if (!file) {
-      submission.creation = { path: resolved.path, expected: request.text };
-      return { file: await this.app.vault.create(resolved.path, request.text), created: true };
+      const prepared = this.prepareQuickCreation(submission, resolved.path);
+      const content = typeof prepared === "string" ? prepared : await prepared;
+      return { file: await this.app.vault.create(resolved.path, content), created: true };
     }
     // Existing notes retain their own properties; only the draft body is inserted.
-    const body = request.text.slice(getFrontMatterInfo(request.text).contentStart);
+    let body = request.text.slice(getFrontMatterInfo(request.text).contentStart);
+    if (submission.attachments) {
+      body = await this.attachmentWriter.prepare(submission.attachments, resolved.path, body);
+      if (this.preflightQuickInput(request).file !== file) throw new QuickInputPreflightError("target-mode-changed");
+    }
     if (!body.trim()) return { file, created: false };
     const view = this.findMarkdownView(file);
     if (view) {
@@ -268,6 +293,19 @@ export class NoteCreationService {
       });
     }
     return { file, created: false };
+  }
+
+  private prepareQuickCreation(submission: QuickSubmission, path: string): string | Promise<string> {
+    const record = (expected: string) => {
+      submission.creation = { path, expected };
+      return expected;
+    };
+    if (!submission.attachments) return record(submission.request.text);
+    return this.attachmentWriter.prepare(submission.attachments, path, submission.request.text).then(content => {
+      this.preflightQuickInput(submission.request);
+      if (this.app.vault.getAbstractFileByPath(path)) throw new NoteInputError("target-changed");
+      return record(content);
+    });
   }
 
   private preflightQuickInput(request: QuickInputRequest) {
@@ -338,7 +376,7 @@ export class NoteCreationService {
     return path;
   }
 
-  private async createUniqueNote(folder: string, baseName: string, content: string, beforeCreate?: (path: string) => void): Promise<NoteInputResult> {
+  private async createUniqueNote(folder: string, baseName: string, content: string | ((path: string) => string | Promise<string>)): Promise<NoteInputResult> {
     while (true) {
       const path = this.uniquePath(folder, baseName);
       const file = await this.serialize(path, async () => {
@@ -346,9 +384,9 @@ export class NoteCreationService {
         if (this.app.vault.getAbstractFileByPath(path)) return null;
         // Quick-input preflight must run before recording an uncertain creation,
         // including when the destination disappeared while this path was queued.
-        beforeCreate?.(path);
+        const prepared = typeof content === "string" ? content : content(path);
         this.requireFolder(folder);
-        return this.app.vault.create(path, content);
+        return this.app.vault.create(path, typeof prepared === "string" ? prepared : await prepared);
       });
       if (file) return { file, created: true };
     }

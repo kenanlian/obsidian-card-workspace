@@ -40,6 +40,7 @@ export class QuickInputDraftSession {
       this.request = { ...this.context, config: { ...this.context.config, duplicateTitle },
         target: this.context.target ? { ...this.context.target } : undefined,
         now: new Date(), submissionId, text, boxIds: [...boxIds],
+        attachments: editor.getAttachments?.(text),
         expectedMode: duplicateTitle === "append" && existing ? "append" : "create" };
     }
     this.pending = true;

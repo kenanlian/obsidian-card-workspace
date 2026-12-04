@@ -11,6 +11,7 @@ import { resolveRuntimeResourceBudget } from "./runtime/resource-budget";
  * See LICENSE for the GNU General Public License, version 3.
  */
 
+import { QuickInputAttachmentError } from "./services/QuickInputAttachmentWriter";
 import { QuickInputSubmissionCoordinator, validateQuickInputBoxes } from "./services/QuickInputSubmissionCoordinator";
 import { NoteCreationService, NoteInputError } from "./services/NoteCreationService";
 import { TemplateStorageService } from "./services/TemplateStorageService";
@@ -570,6 +571,7 @@ export default class CardWorkspacePlugin extends Plugin {
 
   private describeNoteInputError(error: unknown): string {
     const strings = this.getUiStrings().noteInput;
+    if (error instanceof QuickInputAttachmentError) return strings.partialAttachmentSave(error.paths, this.describeNoteInputError(error.reason));
     if (error instanceof NoteInputError) {
       switch (error.code) {
         case "missing-template-folder": return strings.targetFolderRequired;
@@ -585,6 +587,7 @@ export default class CardWorkspacePlugin extends Plugin {
         case "target-missing": return strings.targetNoteMissing;
         case "target-mode-changed": return strings.targetModeChanged;
         case "missing-box": return strings.missingBox;
+        case "unavailable-draft-attachment": return strings.unavailableDraftAttachment;
       }
     }
     return error instanceof Error ? error.message : String(error);
@@ -614,6 +617,7 @@ export default class CardWorkspacePlugin extends Plugin {
           getSettings: () => this.getSettings(), getStrings: () => this.getUiStrings(), notify: message => { new Notice(message); },
           describeError: error => this.describeNoteInputError(error),
           submit: request => this.submitQuickInput(request),
+          release: id => this.quickInputSubmissions?.release(id),
         });
         this.mobileQuickInput.open(); return { outcome: "ok", value: undefined } as const;
       }).finally(() => { this.mobileQuickInputOpening = null; });
@@ -629,6 +633,7 @@ export default class CardWorkspacePlugin extends Plugin {
         this.quickInputManager = new QuickInputWindowManager({
           app: this.app, desktop: desktop.value, getSettings: () => this.getSettings(), getStrings: () => this.getUiStrings().noteInput,
           submit: request => this.submitQuickInput(request),
+          release: id => this.quickInputSubmissions?.release(id),
           describeError: (error) => this.describeNoteInputError(error),
           notify: (message) => { new Notice(message); },
         });

@@ -3213,6 +3213,8 @@ html.fce-quick-input-window .modal-container .modal {
   box-shadow: none;
   resize: none;
 }
+.fce-draft-image-previews { display: flex; flex: none; gap: 6px; overflow-x: auto; padding: 4px 12px; }
+.fce-draft-image-previews img { max-height: 72px; max-width: 100%; object-fit: contain; }
 .fce-mobile-draft-source:focus { box-shadow: none; }
 .fce-copy-fallback { width: 100%; min-height: 200px; font-size: 16px; }
 body.is-mobile .fce-compat-modal { max-width: calc(100vw - 16px); max-height: 90dvh; overflow: auto; }

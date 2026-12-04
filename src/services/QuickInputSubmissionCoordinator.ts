@@ -20,6 +20,16 @@ export class QuickInputSubmissionCoordinator {
     getSettings(): PluginSettings;
     saveSettings(patch: PartialPluginSettings): Promise<void>;
   }) {}
+  release(submissionId: string): void {
+    const clear = () => {
+      this.options.notes.releaseQuickInput(submissionId);
+      this.saved.delete(submissionId);
+      this.started.delete(submissionId);
+    };
+    const pending = this.pending.get(submissionId);
+    if (pending) void pending.then(clear, clear);
+    else clear();
+  }
   submit(request: QuickInputRequest): Promise<NoteInputResult> {
     const pending = this.pending.get(request.submissionId);
     if (pending) return pending;
