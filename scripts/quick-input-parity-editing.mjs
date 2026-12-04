@@ -13,6 +13,9 @@ async function exercise(page, seed, textOf) {
   await page.keyboard.type("[[Parity", { delay: 45 });
   const suggestions = page.locator(".suggestion-container:visible").filter({ hasText: "Parity link target" });
   await suggestions.first().waitFor({ state: "visible" });
+  // The previous prefix can already show the same row. Wait until the
+  // debounced native query has caught up before dismissing its popup.
+  await page.waitForFunction(() => app.workspace.editorSuggest.currentSuggest?.context?.query === "Parity");
   await page.keyboard.press("Escape");
   await suggestions.first().waitFor({ state: "hidden" });
   return { indented, unindented, suggestionsOpened: true, wikilink: await textOf(page) };
