@@ -36,6 +36,8 @@ Quick input requires **Obsidian frame** or **Hidden frame** under Settings → A
 
 The pin button at the bottom left, before the destination, keeps only that window on top. It starts on for every new window and is never saved; click it to turn pinning off for that window. The top contains only the drag grip; use Cancel to discard a draft. Closing through the operating system also discards unsent input; drafts, window positions and pins do not survive restart. Sending disables repeat-send and cancel; closing a window through the operating system during a send lets the submitted write finish. Successful sends close only their own window. Closing the vault, unloading the plugin or quitting Obsidian closes its quick-input windows. macOS application hiding, Spaces and fullscreen coverage are outside the pin guarantee; Linux runs by capability detection without a Wayland experience guarantee.
 
+In a desktop draft, open the command palette from the body to format text, insert a table or task, or find and replace within that draft. Commands that require a saved note are unavailable. Pasted images stay with the draft until Send. Cancelling an unsent draft discards them. Send writes the referenced attachments using the destination note’s attachment settings. If a send fails after a file write, the notice lists paths to check and the draft can retry the same submission.
+
 Quick input uses an internal native Markdown editor capability adapter. If the host does not provide compatible capabilities, opening shows a message. Automated tests and isolated Linux hosts cover the adapter and window lifecycle; Windows/macOS appearance, physical IME and global-shortcut activation still require verification. See the [validation record](quick-input-validation.md).
 
 # 笔记创建、模板与快速输入
@@ -73,6 +75,8 @@ Quick input uses an internal native Markdown editor capability adapter. If the h
 “快速输入全局快捷键”默认留空。录入组合键或填写 Electron 快捷键格式后，点击“应用”才会尝试注册并保存；仅输入不会注册。新组合无效或被占用时保留原绑定和已保存配置。启动注册失败会保留配置并在设置页显示失败状态。“清除”释放本仓库拥有的绑定并保存空值。保存失败时状态显示全部生效绑定；点击“应用”重试保存，替换成功保存后才释放原绑定。从其他软件调用只显示并聚焦新的速记窗口，不主动恢复主窗口。
 
 左下角、目标位置信息前的置顶按钮仅影响当前窗口，每次新建默认开启，可点击取消当前窗口的置顶，不持久化。顶部仅保留拖动手柄，点击“取消”丢弃草稿。通过系统关闭窗口也会丢弃未发送草稿；草稿、位置、置顶均不跨重启保存。发送期间禁用重复发送和取消；通过系统关闭窗口后，已提交写入仍继续完成。成功仅关闭对应窗口。仓库关闭、插件卸载或 Obsidian 退出时关闭所属速记窗口。macOS 隐藏整个应用、跨桌面空间及覆盖全屏应用不属于置顶保证；Linux 按能力检测运行，不承诺 Wayland 的置顶和全局快捷键体验。
+
+桌面草稿正文支持从命令面板设置格式、插入表格或任务，也可以在当前草稿内查找和替换。需要已保存笔记的命令在草稿中不可用。粘贴的图片暂存在当前草稿中，取消未发送的草稿会一并丢弃图片。发送时，仍被引用的附件按目标笔记的附件设置写入。如果发送在写文件后失败，提示会列出需要核对的路径，可以在原草稿中重试。
 
 原生 Markdown 编辑器使用独立的内部能力兼容适配层，宿主能力不兼容时提示不可用。自动测试和隔离 Linux 宿主覆盖适配接口及窗口生命周期；Windows/macOS 实际验收仍待执行，详见[验收记录](quick-input-validation.md)。
 
