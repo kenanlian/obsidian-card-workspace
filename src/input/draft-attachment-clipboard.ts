@@ -1,4 +1,4 @@
-import { draftAttachmentReferences } from "../quick-input-attachments";
+import { draftAttachmentReferences, hasPrivateDraftReference } from "../quick-input-attachments";
 
 export interface DraftClipboardSelection {
   text: string;
@@ -44,9 +44,10 @@ function escapeHtml(value: string): string {
 }
 
 /** The mobile source textarea has no native rich-text serializer. */
-function sourceHtml(text: string): string {
+function sourceHtml(text: string, resolve: (uri: string) => string | undefined): string {
   let offset = 0, html = "";
   for (const ref of draftAttachmentReferences(text)) {
+    if (!resolve(ref.uri)) continue;
     html += escapeHtml(text.slice(offset, ref.from));
     html += ref.embed ? `<img src="${ref.uri}" alt="${escapeHtml(ref.label)}">`
       : `<a href="${ref.uri}">${escapeHtml(ref.label)}</a>`;
@@ -64,13 +65,11 @@ export function portableClipboardFormats(text: string, native: DataTransfer | un
   }
   if (!formats.get("text/plain")) formats.set("text/plain", text);
   if (!formats.get("text/markdown")) formats.set("text/markdown", text);
-  if (!formats.get("text/html")) formats.set("text/html", sourceHtml(text));
+  if (!formats.get("text/html")) formats.set("text/html", sourceHtml(text, resolve));
   for (const [type, input] of formats) {
-    formats.set(type, input.replace(/card-workspace-draft:[\w-]+/g, uri => {
-      const encoded = resolve(uri);
-      if (!encoded) throw new Error("Attachment clipboard data unavailable");
-      return encoded;
-    }));
+    const portable = input.replace(/card-workspace-draft:[\w-]+/g, uri => resolve(uri) ?? uri);
+    if (hasPrivateDraftReference(portable)) throw new Error("Attachment clipboard data unavailable");
+    formats.set(type, portable);
   }
   return formats;
 }

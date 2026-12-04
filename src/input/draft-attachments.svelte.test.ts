@@ -70,6 +70,13 @@ it("exports a self-contained clipboard to a second mobile source editor after it
       expect(copied.getData(type)).toContain("AP8g");
       expect(copied.getData(type)).not.toContain("card-workspace-draft:");
     }
+    const originalText = a.editor.getValue();
+    const broken = clip();
+    const store = broken.setData;
+    broken.setData = (type, value) => store(type, value.slice(0, 4));
+    dispatch(a.text, "cut", broken);
+    expect(broken.types).toEqual([]);
+    expect(a.editor.getValue()).toBe(originalText);
     const cut = clip();
     dispatch(a.text, "cut", cut);
     expect(cut.getData("text/markdown")).toBe(copied.getData("text/markdown"));

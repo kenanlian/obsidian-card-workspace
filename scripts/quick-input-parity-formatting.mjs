@@ -26,6 +26,11 @@ async function auditPalette(page, commands) {
   return available;
 }
 
+// Native table editing pads columns and re-sizes separator dashes on blur.
+function tableContents(markdown) {
+  return markdown.split("\n").map(line => line.startsWith("|") ? line.split("|").map(cell => cell.trim().replace(/^-{3,}$/, "---")) : line);
+}
+
 const position = page => page.evaluate(() => {
   const editor = document.querySelector(".fce-quick-input") ? app.workspace.activeEditor.editor : app.workspace.activeLeaf.view.editor;
   return { anchor: editor.getCursor("anchor"), head: editor.getCursor("head") };
@@ -87,9 +92,10 @@ export async function runFormattingParity({ main, openDraft, workspace, seed, te
         assert.equal(selected, value.slice(0, 2), "Expected a nested cell selection");
         if (id.endsWith("-red")) await palette(main, page, id, shortcut);
         else await page.keyboard.press(shortcut);
-        const result = await waitFor(() => textOf(page), s => s !== tableText, "Formatting the nested cell did not modify the table");
         const decorated = details.operations[id].text.replace("sample", selected) + value.slice(2);
-        assert.equal(result, tableText.replace(value, decorated), "Only the selected cell substring may change");
+        await page.locator(".cm-line").filter({ hasText: /^End$/ }).first().click();
+        const result = await waitFor(() => textOf(page), s => s.includes(decorated), "Formatting the nested cell did not modify that selection");
+        assert.deepEqual(tableContents(result), tableContents(tableText.replace(value, decorated)), "Only the selected cell substring may change");
         tableText = result;
         details.operations["table-cell-" + id] = { selected, text: result };
         if (sibling) { assert.equal(await textOf(sibling), "unchanged sibling"); assert.equal(await textOf(main), background); }

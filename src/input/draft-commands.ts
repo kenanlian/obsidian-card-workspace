@@ -223,8 +223,8 @@ export function installDraftCommands(options: {
   // selection root until setRoot() is called after adoption.
   const onEditorFocus = (event: FocusEvent) => {
     const target = event.target as HTMLElement;
-    const view = EditorView.findFromDOM(target);
-    if (view?.contentDOM === target && view.root !== doc && view.dom.getRootNode() === doc) view.setRoot(doc);
+    const view = EditorView.findFromDOM?.(target);
+    if (view?.contentDOM === target && view.root !== doc && view.dom.getRootNode() === doc) view.setRoot?.(doc);
   };
   container.addEventListener("focus", onEditorFocus, true);
   win.addEventListener("keydown", route, true);

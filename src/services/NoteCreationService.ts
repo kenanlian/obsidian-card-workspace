@@ -152,8 +152,8 @@ export class NoteCreationService {
         if (snapshot.config.duplicateTitle === "ask") throw new NoteInputError("invalid-config");
         snapshot.target = request.target ? { ...request.target } : undefined;
         snapshot.boxIds = request.boxIds ? [...request.boxIds] : undefined;
-        const targetPath = this.resolveQuickInputTarget(snapshot).path;
-        const authored = snapshot.expectedMode === "append" ? snapshot.text.slice(getFrontMatterInfo(snapshot.text).contentStart) : snapshot.text;
+        const { path: targetPath, mode } = this.resolveQuickInputTarget(snapshot);
+        const authored = (snapshot.expectedMode ?? mode) === "append" ? snapshot.text.slice(getFrontMatterInfo(snapshot.text).contentStart) : snapshot.text;
         const refs = draftAttachmentReferences(authored);
         const referenced = new Set(refs.map(ref => ref.uri));
         const retained = snapshot.attachments?.filter(attachment => referenced.has(attachment.uri)) ?? [];
@@ -263,6 +263,7 @@ export class NoteCreationService {
       body = await this.attachmentWriter.prepare(submission.attachments, resolved.path, body);
       if (this.preflightQuickInput(request).file !== file) throw new QuickInputPreflightError("target-mode-changed");
     }
+    if (hasPrivateDraftReference(body)) throw new QuickInputPreflightError("unresolved-draft-attachment");
     if (!body.trim()) return { file, created: false };
     const view = this.findMarkdownView(file);
     if (view) {
@@ -303,6 +304,7 @@ export class NoteCreationService {
 
   private prepareQuickCreation(submission: QuickSubmission, path: string): string | Promise<string> {
     const record = (expected: string) => {
+      if (hasPrivateDraftReference(expected)) throw new QuickInputPreflightError("unresolved-draft-attachment");
       submission.creation = { path, expected };
       return expected;
     };

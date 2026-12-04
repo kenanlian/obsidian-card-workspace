@@ -157,12 +157,22 @@ export async function runClipboardParity({ main, vault, openDraft, workspace, te
   await main.evaluate(async () => {
     const view = app.workspace.activeLeaf.view;
     await view.saveImmediately();
-    await view.leaf.setViewState({ ...view.leaf.getViewState(), state: { file: view.file.path, mode: "preview" } });
+    const { leaf, file } = view;
+    await leaf.setViewState({ type: "empty" });
+    await leaf.openFile(file, { active: true, state: { mode: "preview" } });
   });
   const normal = await readFile(path.join(vault, "Control.md"), "utf8");
   assert.doesNotMatch(normal, privateUri);
   assert.ok(normal.includes(png), "Saved ordinary Markdown lost the source PNG bytes");
-  result.ordinary = { text: normal, decoded: await decodeImage(main, ".markdown-preview-view img") };
+  try {
+    result.ordinary = { text: normal, decoded: await decodeImage(main, ".markdown-preview-view img") };
+  } catch (error) {
+    const observed = await main.evaluate(() => ({
+      state: app.workspace.activeLeaf.getViewState(), displayed: document.querySelector(".markdown-preview-view")?.innerText,
+      images: [...document.querySelectorAll(".markdown-preview-view img")].map(img => [img.src, img.naturalWidth, img.naturalHeight]),
+    }));
+    throw new Error("Reading the saved ordinary note failed: " + JSON.stringify({ normal, observed }), { cause: error });
+  }
   return result;
 }
 
