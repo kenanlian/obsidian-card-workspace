@@ -9,10 +9,14 @@ class DraftImage extends WidgetType {
     const img = view.dom.ownerDocument.defaultView!.createFragment().createEl("img");
     img.className = "fce-draft-image-preview";
     img.alt = this.alt;
-    img.addEventListener("load", () => view.requestMeasure(), { once: true });
+    img.onload = () => {
+      img.onload = null;
+      view.requestMeasure();
+    };
     img.src = this.url;
     return img;
   }
+  destroy(dom: HTMLElement): void { dom.onload = null; }
 }
 
 /** The source stays editable beside the preview, including an image's alt text. */

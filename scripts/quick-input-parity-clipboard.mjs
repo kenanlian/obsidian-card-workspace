@@ -44,7 +44,7 @@ async function decodeImage(page, selector) {
   return decoded;
 }
 
-export async function runClipboardParity({ main, vault, openDraft, workspace, textOf, seed, paste, cancel, waitFor, png }) {
+export async function runClipboardParity({ main, vault, openDraft, workspace, textOf, seed, paste, cancel, waitFor, png, markPhase }) {
   await workspace(main);
   const files = () => main.evaluate(() => app.vault.getFiles().map(file => file.path).sort());
   const original = await textOf(main);
@@ -83,6 +83,7 @@ export async function runClipboardParity({ main, vault, openDraft, workspace, te
 
   let savedFlavors, firstUri;
   for (const order of ["send recipient then cancel source", "send recipient then source", "cancel source then send recipient", "cancel recipient then send source"]) {
+    markPhase(order + " / source paste and copy");
     const source = await openDraft(), sourceName = "Source " + (result.pairs.length + 1);
     const recipientName = "Recipient " + (result.pairs.length + 1);
     const initialFiles = await files();
@@ -99,11 +100,13 @@ export async function runClipboardParity({ main, vault, openDraft, workspace, te
     }
     for (const [type, value] of Object.entries(flavors)) assert.doesNotMatch(value, privateUri, type);
     if (order.startsWith("cancel source")) { savedFlavors = flavors; firstUri = sourceUri; }
+    markPhase(order + " / recipient paste");
     const recipient = await openDraft();
     await title(recipient, recipientName);
     await seed(recipient, "");
     const recipientUri = await pasteIntoDraft(recipient, flavors, sourceUri);
     assert.deepEqual(await files(), initialFiles);
+    markPhase(order + " / send and cancel");
     const saved = [];
     if (order === "send recipient then cancel source") {
       await send(recipient);
@@ -134,11 +137,13 @@ export async function runClipboardParity({ main, vault, openDraft, workspace, te
   // The copied source was cancelled. Paste after its disposal
   // proves that each standard flavor contains the bytes it advertises.
   for (const type of ["text/plain", "text/markdown", "text/html"]) {
+    markPhase(type + " / ordinary note paste");
     const oneFlavor = { [type]: savedFlavors[type] };
     await workspace(main);
     await seed(main, "");
     await pasteFlavors(main, oneFlavor);
     const normal = await waitFor(() => textOf(main), text => text.includes(png) && text.includes("after"), "Ordinary single-flavor paste failed");
+    markPhase(type + " / recipient paste and cancel");
     const receiver = await openDraft();
     await seed(receiver, "");
     const initialFiles = await files();
@@ -150,10 +155,12 @@ export async function runClipboardParity({ main, vault, openDraft, workspace, te
 
   // A file-backed note receives the same complete copy payload after its source
   // closes. Exercise Obsidian's ordinary paste, save, then its reading renderer.
+  markPhase("all clipboard formats / ordinary note paste");
   await workspace(main);
   await seed(main, "");
   await pasteFlavors(main, savedFlavors);
   await waitFor(() => textOf(main), text => text.includes("Before") && text.includes("after"), "Missing ordinary note paste");
+  markPhase("all clipboard formats / save and reopen in reading view");
   await main.evaluate(async () => {
     const view = app.workspace.activeLeaf.view;
     await view.saveImmediately();

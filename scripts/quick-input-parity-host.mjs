@@ -10,7 +10,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { createHash } from "node:crypto";
 import { chromium } from "@playwright/test";
 
-export async function startHost({ revision, remapped }) {
+export async function startHost({ revision, remapped, onWebError, obsidianApp = "/Applications/Obsidian.app" }) {
   assert.equal(process.platform, "darwin");
   const root = await mkdtemp(path.join(tmpdir(), "quick-input-editor-parity-"));
   const vault = path.join(root, "vault");
@@ -50,7 +50,7 @@ export async function startHost({ revision, remapped }) {
     await copyFile(path.join(homedir(), "Library/Application Support/obsidian/obsidian-1.15.1.asar"), path.join(profile, "obsidian-1.15.1.asar"));
     await writeFile(path.join(config, "community-plugins.json"), '["parity-fixture","card-workspace"]');
     await writeFile(path.join(config, "core-plugins.json"), '["command-palette","file-explorer"]');
-    await writeFile(path.join(config, "app.json"), JSON.stringify({ livePreview: true, showInlineTitle: false, attachmentFolderPath: "Media", alwaysUpdateLinks: true }));
+    await writeFile(path.join(config, "app.json"), JSON.stringify({ settingsPopoutWindow: false, livePreview: true, showInlineTitle: false, attachmentFolderPath: "Media", alwaysUpdateLinks: true }));
     if (remapped) await writeFile(path.join(config, "hotkeys.json"), JSON.stringify({
       "command-palette:open": [{ modifiers: ["Mod","Shift"], key: "P" }],
       "editor:open-search": [{ modifiers: ["Mod","Shift"], key: "J" }],
@@ -61,7 +61,8 @@ export async function startHost({ revision, remapped }) {
     await writeFile(path.join(vault, "Control.md"), "Control note\n\n$x$\n\nEnd");
     await writeFile(path.join(vault, "Parity link target.md"), "Link target\n");
     const offline = '(version 1)(allow default)(deny network-outbound (require-all (remote ip) (require-not (remote ip "localhost:*"))))';
-    child = spawn("/usr/bin/sandbox-exec", ["-p", offline, "/Applications/Obsidian.app/Contents/MacOS/Obsidian",
+    const executable = path.join(obsidianApp, "Contents/MacOS/Obsidian");
+    child = spawn("/usr/bin/sandbox-exec", ["-p", offline, executable,
       "--no-sandbox", "--user-data-dir=" + profile, "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0",
       "--disable-background-networking", "--lang=en-US"], { stdio: ["ignore", "ignore", "pipe"] });
     exited = once(child, "exit");
@@ -79,35 +80,44 @@ export async function startHost({ revision, remapped }) {
     }
     assert.ok(browser, "No DevTools endpoint in the generated profile");
     const context = browser.contexts()[0];
+    // Observe the whole context, including first-run UI, new windows and cleanup.
+    // A child target can disappear before a page-specific listener is attached.
+    if (onWebError) context.on("weberror", onWebError);
     const main = context.pages()[0] ?? await context.waitForEvent("page");
     await main.waitForFunction(() => window.app?.vault?.adapter?.getBasePath?.());
     assert.equal(await realpath(await main.evaluate(() => app.vault.adapter.getBasePath())), await realpath(vault));
     await main.waitForFunction(() => window.parityApiVersion || /Trust author and enable plugins|信任作者/.test(document.body.innerText));
-    if (!await main.evaluate(() => !!window.parityApiVersion)) await main.getByRole("button", { name: /Trust author and enable plugins|信任作者/i }).click();
+    if (!await main.evaluate(() => !!window.parityApiVersion)) {
+      await main.getByRole("button", { name: /Trust author and enable plugins|信任作者/i }).click();
+      await main.locator(".modal.mod-settings:visible").waitFor();
+      assert.equal(context.pages().length, 1, "First-run Settings must belong to the main document");
+      await main.keyboard.press("Escape");
+      await main.locator(".modal.mod-settings").waitFor({ state: "hidden" });
+    }
     await main.waitForFunction(() => window.parityApiVersion && app.plugins.plugins["card-workspace"]);
     await main.waitForFunction(() => app.workspace.layoutReady && app.commands.commands["command-palette:open"] &&
       ![...document.querySelectorAll(".modal-container")].some(el => el.getBoundingClientRect().height > 0));
     await main.bringToFront();
-    // Trust opens Settings in a separate host-owned BrowserWindow in 1.15.1.
-    await main.evaluate(() => app.setting.close());
     // CDP can emulate document focus without activating the macOS application.
     // Obsidian itself assigns activeWindow on native focus.
     await main.evaluate(() => { electron.remote.app.focus({ steal: true }); window.electronWindow.show(); window.electronWindow.focus(); });
-    await main.waitForFunction(() => window.activeWindow === window || window.activeWindow?.closed);
+    await main.waitForFunction(() => window.activeWindow === window);
     const runtime = await main.evaluate(() => ({ obsidian: parityApiVersion, electron: process.versions.electron }));
     assert.equal(runtime.obsidian, "1.15.1");
+    const draftPages = new WeakSet();
     const openDraft = async () => {
       const previous = new Set(context.pages());
       await main.evaluate(() => app.plugins.plugins["card-workspace"].openQuickInput(window));
       const page = context.pages().find(page => !previous.has(page));
       assert.ok(page, "Quick input failed to open an independent window");
+      draftPages.add(page);
       page.setDefaultTimeout(4500);
       await page.locator(".cm-content").waitFor();
       await page.bringToFront();
       return page;
     };
     main.setDefaultTimeout(4500);
-    return { main, vault, openDraft, close, revision, bundleHash, runtime };
+    return { main, vault, openDraft, draftPages, close, revision, bundleHash, runtime };
   } catch (error) {
     await close();
     throw error;

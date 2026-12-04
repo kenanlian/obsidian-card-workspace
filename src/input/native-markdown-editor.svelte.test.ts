@@ -404,3 +404,31 @@ it("owns binary paste in the receiving draft, keeps its editable image label and
     expect(revokeUrl).toHaveBeenCalledTimes(2);
   } finally { Object.assign(URL, { createObjectURL: originalCreate, revokeObjectURL: originalRevoke }); }
 });
+
+it.each(["load while mounted", "remove image", "dispose editor"])("measures an inline image only during its mounted lifetime: %s", action => {
+  const f = fixture(), editor = f.open();
+  const cm = EditorView.findFromDOM(f.container.querySelector(".cm-content")!)!;
+  const originalCreate = URL.createObjectURL, originalRevoke = URL.revokeObjectURL;
+  Object.assign(URL, { createObjectURL: () => "blob:pending-load", revokeObjectURL: vi.fn() });
+  try {
+    const event = new Event("paste", { bubbles: true, cancelable: true, composed: true });
+    const file = new File(["png"], "delayed.png", { type: "image/png" });
+    Object.defineProperty(event, "clipboardData", { value: { files: [file], items: [] } });
+    cm.contentDOM.dispatchEvent(event);
+    const image = cm.contentDOM.querySelector<HTMLImageElement>(".fce-draft-image-preview")!;
+    expect(image.isConnected).toBe(true);
+    const measure = vi.spyOn(cm, "requestMeasure");
+    if (action === "load while mounted") {
+      image.dispatchEvent(new Event("load"));
+      image.dispatchEvent(new Event("load"));
+      expect(measure).toHaveBeenCalledOnce();
+      return;
+    }
+    if (action === "remove image") editor.setValue("");
+    else editor.dispose();
+    expect(image.isConnected).toBe(false);
+    measure.mockClear();
+    image.dispatchEvent(new Event("load"));
+    expect(measure).not.toHaveBeenCalled();
+  } finally { Object.assign(URL, { createObjectURL: originalCreate, revokeObjectURL: originalRevoke }); }
+});

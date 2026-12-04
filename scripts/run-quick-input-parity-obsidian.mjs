@@ -9,7 +9,10 @@ import { startHost } from "./quick-input-parity-host.mjs";
 
 const { values } = parseArgs({ options: {
   revision: { type: "string", default: "HEAD" }, output: { type: "string" }, case: { type: "string", multiple: true },
+  "obsidian-app": { type: "string" },
 } });
+const obsidianApp = values["obsidian-app"];
+if (obsidianApp) assert.ok(path.isAbsolute(obsidianApp), "Pass the absolute path to an Obsidian.app bundle");
 const output = values.output;
 assert.ok(output && path.isAbsolute(output) && output.endsWith(".json"), "Pass --output <absolute JSON file>");
 await mkdir(path.dirname(output), { recursive: true });
@@ -343,33 +346,42 @@ for (const name of selected) assert.ok(name in scenarios, "Unknown --case " + na
 // Each comparison starts with a fresh profile. File-backed hover editors,
 // modal scopes and OS focus from an earlier scenario must not change its control.
 for (const name of selected.length ? selected : Object.keys(scenarios)) {
-  const ctx = await startHost({ revision: values.revision, remapped: name.startsWith("remapped-") });
+  let ctx, phase = "host startup";
+  const errors = [];
+  const markPhase = value => { phase = value; };
+  const onWebError = event => {
+    const error = event.error(), page = event.page();
+    errors.push({ phase, timestamp: new Date().toISOString(), url: page?.url(), location: event.location(),
+      window: page && ctx?.draftPages.has(page) ? "draft" : page && page === ctx?.main ? "main" : "host",
+      message: error.message, stack: error.stack });
+  };
   try {
+    ctx = await startHost({ revision: values.revision, remapped: name.startsWith("remapped-"), onWebError, obsidianApp });
     Object.assign(report, { revision: ctx.revision, bundleHash: ctx.bundleHash, runtime: ctx.runtime });
-    const errors = [];
-    const observe = page => page.on("pageerror", onError);
-    const onError = error => errors.push(error.stack || error.message);
-    const context = ctx.main.context();
-    context.on("page", observe);
-    for (const page of context.pages()) observe(page);
     console.log("Running", name);
-    try {
-      const result = await scenarios[name](ctx);
-      report.scenarios[name] = { passed: true, result };
-      if (name === "math") report.math = result;
-    } catch (error) {
-      report.scenarios[name] = { passed: false, failure: String(error.stack || error) };
-      console.error(name, error.message);
-    } finally {
-      context.off("page", observe);
-      for (const page of context.pages()) {
-        page.off("pageerror", onError);
-        if (page !== ctx.main && !page.isClosed()) await cancel(page).catch(() => page.close().catch(() => {}));
+    markPhase(name);
+    const result = await scenarios[name]({ ...ctx, markPhase });
+    report.scenarios[name] = { passed: true, result };
+    if (name === "math") report.math = result;
+  } catch (error) {
+    report.scenarios[name] = { passed: false, failure: String(error.stack || error) };
+    console.error(name, error.message);
+  } finally {
+    markPhase("fixture cleanup");
+    if (ctx) {
+      try {
+        for (const page of ctx.main.context().pages()) {
+          if (ctx.draftPages.has(page) && !page.isClosed()) await cancel(page);
+        }
+      } catch (error) {
+        errors.push({ phase, message: error.message, stack: error.stack });
+      } finally {
+        await ctx.close();
       }
-      if (errors.length) report.errors.push({ name, errors });
-      await writeFile(output, JSON.stringify(report, null, 2) + "\n");
     }
-  } finally { await ctx.close(); }
+    if (errors.length) report.errors.push({ name, errors });
+    await writeFile(output, JSON.stringify(report, null, 2) + "\n");
+  }
 }
 const ordinary = report.scenarios["ordinary-commands"]?.result?.details;
 if (ordinary) {

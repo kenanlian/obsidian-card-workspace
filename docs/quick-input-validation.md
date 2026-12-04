@@ -106,3 +106,21 @@ node scripts/run-quick-input-parity-obsidian.mjs --revision HEAD --output "$TMPD
 The harness builds the requested local revision, installs it in a temporary vault and profile, and checks the running Obsidian version. It uses the local 1.15.1 app archive and the installed Obsidian executable. The JSON report identifies the revision, bundle hash, tested interactions and any failures. The math comparison saves screenshots beside the report, along with rule lists and glyph geometry in the JSON.
 
 Keyboard and composition tests use Chromium automation. The PNG fixture delivers binary data to the editor through a clipboard event and leaves the system clipboard intact. Physical IME candidate selection, operating-system clipboard transport, and other operating systems require separate verification.
+
+### Renderer errors during clipboard transfer
+
+The rejected macOS arm64 run on Obsidian 1.15.1 / Electron 43.1.1 completed the clipboard assertions, including the saved PNG byte comparison. Its report counted six uncaught `illegal access` messages. The report format at that revision (`e7f7d17`) retained only their text.
+
+Controls on the same installation used a fresh vault, with Card Workspace absent from the enabled plugin list. A fixture plugin read the API version. The two native child windows contained no editor or image.
+
+| Condition at child-window close | Pairs of windows | Uncaught exceptions |
+| --- | ---: | ---: |
+| The surviving renderer still had Node callbacks pending | 7 | 42, six per pair |
+| Identical Node workload, completed before close | 7 | 0 |
+| Browser timers during close | 7 | 3 in one pair |
+
+The first control's 42 raw DevTools events came from the surviving main page at `app://obsidian.md/index.html`. Each reported the string `illegal access`, execution context 1, line and column 0, with no JavaScript stack. The first six exception IDs were 1 through 6. A separate paired-window control with no added main-window work recorded zero exceptions over 30 pairs. This isolates a host failure that can produce the reported signature independently of clipboard data. The original six events have insufficient metadata for individual attribution. Electron identifies a shared Node event loop during same-process child teardown and records the fix on its 43.x branch in 43.5.0. [Electron investigation](https://releases.electronjs.org/pr/52964) · [43.x release record](https://releases.electronjs.org/pr/53041)
+
+The parity fixture keeps first-run Settings in the main document and dismisses the visible modal. The draft windows still open and close independently through the application. Uncaught renderer errors from the browser context carry a timestamp, window, operation, URL and available source location. A temporary observer control threw a named error in a draft after the clipboard assertions completed. The report retained the passing assertions, the draft URL, phase and stack, and the runner exited 1. Use `--obsidian-app /absolute/path/to/Obsidian.app` for a separate installer comparison against the same local 1.15.1 app archive.
+
+An independent CodeMirror regression test dispatches an image load after removing its widget and after disposing the editor. Before the fix, each case requested layout on the old editor. A mounted preview still requests layout on its first load. These tests cover the plugin's preview listener separately from the native renderer failure.
