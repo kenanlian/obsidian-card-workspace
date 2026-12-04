@@ -1,5 +1,4 @@
 import { FuzzySuggestModal, type App, type Command, type Editor, type KeymapContext, type KeymapInfo, type MarkdownFileInfo, type Scope } from "obsidian";
-
 import type { EditorView } from "@codemirror/view";
 import { excludedLines } from "../tasks/editor/editor-shared";
 
@@ -73,7 +72,7 @@ function insertDraftFootnote(view: EditorView): void {
   let highest = BigInt(0);
   const excluded = excludedLines(doc, doc.lines);
   for (const match of text.matchAll(/\[\^(\d+)\]/g)) {
-    if (excluded(doc.lineAt(match.index!).number)) continue;
+    if (excluded(doc.lineAt(match.index).number)) continue;
     const id = BigInt(match[1]);
     if (id > highest) highest = id;
   }
