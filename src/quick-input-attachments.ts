@@ -22,19 +22,44 @@ export function draftAttachmentLabel(filename: string): string {
   return filename.replace(/[[\]\\]/g, character => "\\" + character);
 }
 
-/** Markdown examples may quote a draft URI. Only active link destinations require draft bytes. */
+// Only skip a code span when an unescaped opener has an equal-length closer
+// on the same line. An unmatched backtick must not hide a broken attachment.
+function hasPrivateLinkInLine(line: string): boolean {
+  const scheme = /card-workspace-draft:/i;
+  if (!scheme.test(line)) return false;
+  const ticks = [...line.matchAll(/`+/g)];
+  let start = 0;
+  for (let i = 0; i < ticks.length; i++) {
+    const open = ticks[i];
+    let backslashes = 0;
+    for (let pos = open.index - 1; pos >= 0 && line[pos] === "\\"; pos--) backslashes++;
+    if (backslashes % 2) continue;
+    let close = i + 1;
+    while (close < ticks.length && ticks[close][0].length !== open[0].length) close++;
+    if (close === ticks.length) continue;
+    if (scheme.test(line.slice(start, open.index))) return true;
+    start = ticks[close].index + ticks[close][0].length;
+    i = close;
+  }
+  return scheme.test(line.slice(start));
+}
+
+/** Markdown examples may quote a draft URI. Other occurrences need their source bytes. */
 export function hasPrivateDraftReference(text: string): boolean {
   if (!/card-workspace-draft:/i.test(text)) return false;
   const outsideHtmlCode = text.replace(/<(pre|code)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "");
   let fence: string | undefined;
-  const prose = outsideHtmlCode.split(/\r?\n/).map(line => {
+  for (const line of outsideHtmlCode.split(/\r?\n/)) {
     const delim = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
     if (fence) {
       if (delim && delim[1][0] === fence[0] && delim[1].length >= fence.length && !delim[2].trim()) fence = undefined;
-      return "";
+      continue;
     }
-    if (delim) { fence = delim[1]; return ""; }
-    return line;
-  }).join("\n").replace(/(`+)(?!`)[\s\S]*?\1(?!`)/g, "");
-  return /card-workspace-draft:[\w-]+/i.test(prose);
+    if (delim && !(delim[1][0] === "`" && delim[2].includes("`"))) {
+      fence = delim[1];
+      continue;
+    }
+    if (hasPrivateLinkInLine(line)) return true;
+  }
+  return false;
 }
