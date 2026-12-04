@@ -4,6 +4,7 @@ import type { UiStrings } from "../i18n";
 import { normalizeQuickInputVisibility, type NoteInputResult, type QuickInputRequest } from "../note-input";
 import type { PluginSettings } from "../settings";
 import { NoteCreationService, QuickInputPreflightError } from "../services/NoteCreationService";
+import { QuickInputAttachmentError } from "../services/QuickInputAttachmentWriter";
 import { QuickInputBoxesSaveError } from "../services/QuickInputSubmissionCoordinator";
 import { CompatConfirmationModal } from "../view/modals/compat-modal";
 import { installVisualViewport } from "../runtime/visual-viewport";
@@ -91,6 +92,7 @@ export class MobileQuickInput extends Modal {
     this.sendButton.disabled = true;
     try {
       this.editor = createMobileDraftEditor({ app: this.app, container: body, initialValue: "", placeholder: strings.noteInput.inputPlaceholder,
+        onUnreadableClipboard: () => this.options.notify(strings.noteInput.unreadableClipboard),
         onEscape, onChange: () => this.refresh(), onModEnter: event => {
           if (event.defaultPrevented || event.isComposing || session.composing || this.popup || this.templates?.active) return;
           event.preventDefault(); void this.send();
@@ -244,7 +246,10 @@ export class MobileQuickInput extends Modal {
       if (!this.alive) return;
       this.forceClose = true; this.close(); this.options.notify(strings.sent(result.file.path));
     } catch (error) {
-      if (!this.alive) return;
+      if (!this.alive) {
+        if (error instanceof QuickInputAttachmentError) this.options.notify(strings.closedAttachmentFailure(error.paths));
+        return;
+      }
       if (error instanceof QuickInputPreflightError) {
         session.request = null; session.pending = false; editor.setReadOnly(false); this.updateTarget();
       }

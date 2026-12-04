@@ -5,6 +5,7 @@ import { DEFAULT_SETTINGS, type PluginSettings } from "../settings";
 import type { QuickInputRequest, NoteInputResult } from "../note-input";
 import { QuickInputDesktopError, type QuickInputDesktop, type QuickInputWindowHandle } from "./quick-input-desktop";
 import { QuickInputWindowManager } from "./QuickInputWindowManager";
+import { QuickInputAttachmentError } from "../services/QuickInputAttachmentWriter";
 import { QuickInputPreflightError } from "../services/NoteCreationService";
 import { createCardBox } from "../view/card-boxes";
 import { installObsidianDomHelpers } from "../__mocks__/obsidian-dom";
@@ -929,4 +930,17 @@ describe("quick input templates", () => {
     expect(templateButton().disabled).toBe(true);
     expect(state.editors[0].readOnly).toHaveBeenLastCalledWith(true);
   });
+});
+
+
+it("reports uncertain attachment paths when the host closed the sending draft", async () => {
+  let fail!: (error: Error) => void;
+  submit.mockReturnValue(new Promise((_resolve, reject) => { fail = reject; }));
+  await manager.open();
+  setText("my note"); send().click();
+  windows[0].dispose();
+  fail(new QuickInputAttachmentError(["Media/partial.png"], new Error("failed")));
+  await tick();
+  expect(notify).toHaveBeenCalledWith(noteInputStrings.en.closedAttachmentFailure(["Media/partial.png"]));
+  expect(roots()).toHaveLength(0);
 });

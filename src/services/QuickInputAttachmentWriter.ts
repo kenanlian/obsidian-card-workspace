@@ -1,4 +1,5 @@
 import { TFile, type App } from "obsidian";
+import { draftAttachmentReferences } from "../quick-input-attachments";
 import type { QuickInputAttachment } from "../note-input";
 
 interface AttachmentSlot {
@@ -30,24 +31,31 @@ export class QuickInputAttachmentWriter {
     const work = this.queue.catch(() => undefined).then(async () => {
       if (batch.notePath && batch.notePath !== notePath) throw new Error("Attachment destination changed");
       batch.notePath = notePath;
-      let text = content;
-      for (const slot of batch.slots) {
-        if (!content.includes(slot.attachment.marker)) continue;
+      const slots = new Map(batch.slots.map(slot => [slot.attachment.uri, slot]));
+      const refs = draftAttachmentReferences(content);
+      let offset = 0, text = "";
+      for (const ref of refs) {
+        const slot = slots.get(ref.uri);
+        if (!slot) continue;
         const file = await this.resolveFile(slot, notePath);
-        let link = this.app.fileManager.generateMarkdownLink(file, notePath);
-        if (slot.attachment.blob.type.startsWith("image/") && !link.startsWith("!")) link = "!" + link;
-        text = text.split(slot.attachment.marker).join(link);
+        // Keep edited labels and honor the vault's link format and relative-path preferences.
+        const link = ref.label === slot.attachment.filename
+          ? this.app.fileManager.generateMarkdownLink(file, notePath)
+          : this.app.fileManager.generateMarkdownLink(file, notePath, "", ref.label);
+        text += content.slice(offset, ref.from) + (ref.embed ? "!" : "") + link.replace(/^!/, "");
+        offset = ref.to;
       }
+      text += content.slice(offset);
       return text;
     });
-    this.queue = work;
+    this.queue = work.then(() => undefined, () => undefined);
     return work;
   }
 
   private async resolveFile(slot: AttachmentSlot, notePath: string): Promise<TFile> {
     const { vault, fileManager } = this.app;
     if (slot.file) {
-      if (vault.getAbstractFileByPath(slot.file.path) !== slot.file) throw new Error("Saved attachment is unavailable");
+      if (slot.file.path !== slot.path || vault.getAbstractFileByPath(slot.file.path) !== slot.file) throw new Error("Saved attachment is unavailable");
       return slot.file;
     }
     const data = await slot.attachment.blob.arrayBuffer();

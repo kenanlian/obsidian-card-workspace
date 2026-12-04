@@ -9,10 +9,10 @@ export function createMobileDraftEditor(options: Parameters<typeof createNativeM
     textarea.value = options.initialValue ?? "";
     const attachments = new DraftAttachments(options.container, textarea, () => !textarea.readOnly, text => {
       // The browser editing command preserves the textarea's native undo history.
-      if (textarea.ownerDocument.execCommand?.("insertText", false, text)) return;
+      if (textarea.ownerDocument.activeElement === textarea && textarea.ownerDocument.execCommand?.("insertText", false, text)) return;
       textarea.setRangeText(text, textarea.selectionStart, textarea.selectionEnd, "end");
       changed();
-    });
+    }, options.onUnreadableClipboard);
     const changed = () => { attachments.update(() => textarea.value); options.onChange(); };
     textarea.addEventListener("input", changed);
     const key = (event: KeyboardEvent) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter") options.onModEnter(event); };

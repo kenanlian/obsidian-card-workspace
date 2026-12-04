@@ -16,11 +16,12 @@ import {
   isInitialTemplateTitle,
 } from "../note-input";
 
+import { draftAttachmentReferences } from "../quick-input-attachments";
 import { QuickInputAttachmentBatch, QuickInputAttachmentError, QuickInputAttachmentWriter } from "./QuickInputAttachmentWriter";
 
 export type NoteInputErrorCode = "missing-folder" | "invalid-folder" | "missing-template" | "invalid-template"
   | "missing-template-folder" | "target-conflict" | "invalid-filename" | "moment-unavailable"
-  | "target-mode-changed" | "missing-box" | "invalid-date" | "empty-input" | "invalid-config" | "pending-save-unavailable" | "target-missing" | "target-changed" | "unedited-template-title" | "unavailable-draft-attachment";
+  | "target-mode-changed" | "missing-box" | "invalid-date" | "empty-input" | "invalid-config" | "pending-save-unavailable" | "target-missing" | "target-changed" | "unedited-template-title";
 
 export class NoteInputError extends Error {
   constructor(readonly code: NoteInputErrorCode) {
@@ -153,12 +154,8 @@ export class NoteCreationService {
         snapshot.boxIds = request.boxIds ? [...request.boxIds] : undefined;
         const targetPath = this.resolveQuickInputTarget(snapshot).path;
         const authored = snapshot.expectedMode === "append" ? snapshot.text.slice(getFrontMatterInfo(snapshot.text).contentStart) : snapshot.text;
-        const retained = snapshot.attachments?.filter(attachment => authored.includes(attachment.marker)) ?? [];
-        // A marker copied from a different draft has no bytes in this draft.
-        if (authored.includes("](card-workspace-draft:")) {
-          const remaining = retained.reduce((text, item) => text.split(item.marker).join(""), authored);
-          if (remaining.includes("](card-workspace-draft:")) throw new NoteInputError("unavailable-draft-attachment");
-        }
+        const referenced = snapshot.attachments?.length ? new Set(draftAttachmentReferences(authored).map(ref => ref.uri)) : null;
+        const retained = snapshot.attachments?.filter(attachment => referenced?.has(attachment.uri)) ?? [];
         snapshot.attachments = undefined;
         submission = { attachments: retained.length ? new QuickInputAttachmentBatch(retained) : null, request: snapshot, targetPath, pending: null, result: null, inserted: null, attempted: null, creation: null };
         this.submissions.set(snapshot.submissionId, submission);

@@ -819,3 +819,106 @@ describe("quick input template content", () => {
     await expect(reading).rejects.toMatchObject({ code: "missing-template" });
   });
 });
+
+describe("quick-input pasted attachments", () => {
+  function setup() {
+    const f = fixture();
+    f.folder("Notes"); f.folder("Media");
+    const bytes = new Map<TFile, ArrayBuffer>();
+    const getAvailablePathForAttachment = vi.fn(async (name: string, _source: string) => {
+      let path = "Media/" + name;
+      for (let n = 1; f.entries.has(path); n++) path = `Media/${n}-${name}`;
+      return path;
+    });
+    const generateMarkdownLink = vi.fn((file: TFile, _source: string) => `[[${file.path}]]`);
+    Object.assign(f.app, { fileManager: { getAvailablePathForAttachment, generateMarkdownLink } });
+    const write = async (path: string, data: ArrayBuffer) => {
+      if (f.entries.has(path)) throw new Error("occupied");
+      const file = f.file(path); bytes.set(file, data); return file;
+    };
+    const createBinary = vi.fn(write);
+    Object.assign(f.vault, { createBinary, readBinary: (file: TFile) => bytes.get(file) });
+    return { ...f, bytes, createBinary, write, getPath: getAvailablePathForAttachment, link: generateMarkdownLink };
+  }
+  const image = (id: string) => ({ uri: "card-workspace-draft:" + id, marker: `![shot.png](card-workspace-draft:${id})`, filename: "shot.png", blob: new Blob([id], { type: "image/png" }) });
+
+  it("uses the final numbered note, exclusively creates live references and keeps existing attachments intact", async () => {
+    const f = setup(), pasted = image("a"), removed = image("removed");
+    const existing = await f.write("Media/shot.png", new Uint8Array([42]).buffer);
+    f.file("Notes/Inbox.md");
+    const result = await f.service.submitQuickInput(request({ target: { folderPath: "Notes", title: "Inbox" },
+      config: { folderPath: "", duplicateTitle: "number", insertPosition: "end" }, text: pasted.marker + "\n" + pasted.marker, attachments: [pasted, removed] }));
+    expect(result.file.path).toBe("Notes/Inbox 1.md");
+    expect(f.getPath).toHaveBeenCalledExactlyOnceWith("shot.png", result.file.path);
+    expect(f.link).toHaveBeenCalledWith(f.entries.get("Media/1-shot.png"), result.file.path);
+    expect(f.contents.get(result.file.path)).toBe("![[Media/1-shot.png]]\n![[Media/1-shot.png]]");
+    expect(new Uint8Array(f.bytes.get(existing)!)).toEqual(new Uint8Array([42]));
+  });
+
+  it("passes edited image alt text to Obsidian and preserves an ordinary link to the same bytes", async () => {
+    const f = setup(), pasted = image("a");
+    const edited = pasted.marker.replace("shot.png", "own caption");
+    const result = await f.service.submitQuickInput(plain({ text: edited + "\n" + pasted.marker.slice(1), attachments: [pasted] }));
+    expect(f.link).toHaveBeenCalledWith(f.entries.get("Media/shot.png"), result.file.path, "", "own caption");
+    expect(f.contents.get(result.file.path)).toBe("![[Media/shot.png]]\n[[Media/shot.png]]");
+    expect(f.createBinary).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves independent simultaneous drafts even when both paste the same filename", async () => {
+    const f = setup();
+    await Promise.all(["1", "2"].map(id => {
+      const pic = image(id);
+      return f.service.submitQuickInput(request({ submissionId: id, target: { folderPath: "Notes", title: id },
+        text: pic.marker, attachments: [pic], expectedMode: "create" }));
+    }));
+    expect(f.createBinary).toHaveBeenCalledTimes(2);
+    expect(new Set([f.contents.get("Notes/1.md"), f.contents.get("Notes/2.md")])).toEqual(new Set(["![[Media/shot.png]]", "![[Media/1-shot.png]]"]));
+  });
+
+  it("appends body references only and preserves the open editor through an uncertain save", async () => {
+    const f = setup(), a = image("a"), prop = image("prop");
+    const file = f.file("Notes/" + TITLE + ".md"), opened = f.open(file, "unsaved");
+    vi.mocked(opened.view.save).mockRejectedValueOnce(new Error("write"));
+    const req = request({ text: `---\nx: '${prop.marker}'\n---\n${a.marker}`, attachments: [a, prop], expectedMode: "append" });
+    await expect(f.service.submitQuickInput(req)).rejects.toMatchObject({ paths: ["Media/shot.png"] });
+    await f.service.submitQuickInput(req);
+    expect(f.contents.get(file.path)).toBe("unsaved\n\n![[Media/shot.png]]");
+    expect(f.createBinary).toHaveBeenCalledTimes(1);
+    expect(opened.replaceRange).toHaveBeenCalledTimes(1);
+  });
+
+  it("resumes a partial binary write, including a persisted file whose create rejected", async () => {
+    const f = setup(), a = image("a"), b = image("b");
+    const req = plain({ text: a.marker + b.marker, attachments: [a, b] });
+    f.createBinary.mockImplementationOnce(f.write).mockImplementationOnce(async (path, data) => {
+      await f.write(path, data); throw new Error("uncertain");
+    });
+    await expect(f.service.submitQuickInput(req)).rejects.toMatchObject({ paths: ["Media/shot.png", "Media/1-shot.png"] });
+    expect(f.vault.create).not.toHaveBeenCalled();
+    const result = await f.service.submitQuickInput(req);
+    expect(f.contents.get(result.file.path)).toBe("![[Media/shot.png]]![[Media/1-shot.png]]");
+    expect(f.createBinary).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves an unrelated file at an uncertain path untouched and reports the path", async () => {
+    const f = setup(), a = image("a"), req = plain({ text: a.marker, attachments: [a] });
+    f.createBinary.mockImplementationOnce(async () => { throw new Error("disk failure"); });
+    await expect(f.service.submitQuickInput(req)).rejects.toMatchObject({ paths: ["Media/shot.png"] });
+    const unrelated = await f.write("Media/shot.png", new Uint8Array([3]).buffer);
+    await expect(f.service.submitQuickInput(req)).rejects.toMatchObject({ paths: ["Media/shot.png"] });
+    expect(f.createBinary).toHaveBeenCalledTimes(1);
+    expect(f.vault.create).not.toHaveBeenCalled();
+    expect(f.entries.get("Media/shot.png")).toBe(unrelated);
+  });
+
+  it("keeps known preflight errors editable and leaves literal examples untouched", async () => {
+    const f = setup(), a = image("private");
+    const req = request({ text: a.marker, attachments: [a], expectedMode: "append" });
+    await expect(f.service.submitQuickInput(req)).rejects.toBeInstanceOf(QuickInputPreflightError);
+    const source = "\u0060" + a.marker + "\u0060";
+    const literal = await f.service.submitQuickInput(plain({ text: source }));
+    expect(f.contents.get(literal.file.path)).toBe(source);
+    expect(f.createBinary).not.toHaveBeenCalled();
+    expect(f.getPath).not.toHaveBeenCalled();
+  });
+});

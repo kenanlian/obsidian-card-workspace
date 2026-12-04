@@ -5,6 +5,7 @@ import { setIcon, type App } from "obsidian";
 import type { NoteInputStrings } from "../i18n/noteInput";
 import { normalizeQuickInputVisibility, type QuickInputVisibility, type NoteInputResult, type QuickInputRequest } from "../note-input";
 import { NoteCreationService, QuickInputPreflightError } from "../services/NoteCreationService";
+import { QuickInputAttachmentError } from "../services/QuickInputAttachmentWriter";
 import { QuickInputBoxesSaveError } from "../services/QuickInputSubmissionCoordinator";
 import { CompatConfirmationModal } from "../view/modals/compat-modal";
 import { openQuickInputSuggest } from "./quick-input-suggest";
@@ -167,6 +168,7 @@ export class QuickInputWindowManager {
       const editor = createNativeMarkdownEditor({ app: this.options.app, container: body, placeholder: strings.inputPlaceholder, initialValue: "",
         desktopCommands: { addProperty: () => { if (draft) this.addMetadata(draft, "property"); } },
         onChange: () => { if (draft) this.refresh(draft); },
+        onUnreadableClipboard: () => this.options.notify(strings.unreadableClipboard),
         onEscape,
         onModEnter: (event) => { if (draft) this.handleModEnter(draft, event); },
       });
@@ -469,7 +471,10 @@ export class QuickInputWindowManager {
       this.close(session.draft);
       this.options.notify(this.options.getStrings().sent(result.file.path));
     } catch (error) {
-      if (this.disposed || session.closed || !session.draft) return;
+      if (this.disposed || session.closed || !session.draft) {
+        if (error instanceof QuickInputAttachmentError) this.options.notify(this.options.getStrings().closedAttachmentFailure(error.paths));
+        return;
+      }
       const draft = session.draft;
       if (error instanceof QuickInputPreflightError) {
         draft.request = null;

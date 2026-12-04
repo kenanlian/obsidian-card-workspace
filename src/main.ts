@@ -587,7 +587,6 @@ export default class CardWorkspacePlugin extends Plugin {
         case "target-missing": return strings.targetNoteMissing;
         case "target-mode-changed": return strings.targetModeChanged;
         case "missing-box": return strings.missingBox;
-        case "unavailable-draft-attachment": return strings.unavailableDraftAttachment;
       }
     }
     return error instanceof Error ? error.message : String(error);

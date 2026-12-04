@@ -8,6 +8,7 @@ import { Scope, type App, type Editor, type MarkdownFileInfo, type TFile } from 
 import { Compartment, EditorState, Prec, type Extension } from "@codemirror/state";
 import { drawSelection, EditorView, placeholder } from "@codemirror/view";
 import { installDraftCommands } from "./draft-commands";
+import { draftAttachmentPreviews } from "./draft-attachment-previews";
 import { DraftAttachments } from "./draft-attachments";
 import type { QuickInputAttachment } from "../note-input";
 import { draftFrontmatterSource } from "./draft-frontmatter";
@@ -125,8 +126,9 @@ export function createNativeMarkdownEditor(options: {
   container: HTMLElement;
   placeholder: string;
   initialValue?: string;
-  desktopCommands?: { addProperty(): void };
+  desktopCommands?: { addProperty: () => void };
   onChange: () => void;
+  onUnreadableClipboard?: () => void;
   onModEnter: (event: KeyboardEvent) => void;
   onEscape?: (event: KeyboardEvent) => boolean;
 }): NativeMarkdownEditor {
@@ -151,6 +153,7 @@ export function createNativeMarkdownEditor(options: {
         Prec.highest(editable.of([EditorState.readOnly.of(false), EditorView.editable.of(true),
           EditorView.contentAttributes.of({ contenteditable: "true", tabindex: "0" })])),
         propertiesExtension.of([]),
+        draftAttachmentPreviews(() => attachments),
         EditorState.transactionFilter.of((transaction) => {
           if (replacingDocument || !transaction.docChanged || (!propertiesReadOnly && !allReadOnly)) return transaction;
           if (allReadOnly) return [];
@@ -250,7 +253,7 @@ export function createNativeMarkdownEditor(options: {
     const cm = editor.editor.cm;
     attachments = new DraftAttachments(container, cm.contentDOM, () => !allReadOnly
       && (!propertiesReadOnly || cm.state.selection.ranges.every(range => range.from >= draftFrontmatterSource(cm.state.doc.toString()).length)),
-      text => cm.dispatch(cm.state.replaceSelection(text), { userEvent: "input.paste", scrollIntoView: true }));
+      text => cm.dispatch(cm.state.replaceSelection(text), { userEvent: "input.paste", scrollIntoView: true }), options.onUnreadableClipboard, true);
     return {
       getValue: () => editor.editor.getValue(),
       getAttachments: text => attachments!.snapshot(text),

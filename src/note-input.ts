@@ -62,7 +62,7 @@ export type QuickInputMode = "create" | "append";
 
 /** In-memory paste from one draft. The marker belongs to the complete edited document. */
 export interface QuickInputAttachment {
-  marker: string;
+  uri: string;
   filename: string;
   blob: Blob;
 }
