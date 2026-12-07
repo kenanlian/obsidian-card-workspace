@@ -47,7 +47,7 @@ export const viewStringsEn: ViewStrings = {
     },
     tagManage: {
       tagNotFound: (tag: string) =>
-        `#${tag} is not used by any note, favorite, filter, or collection rule.`,
+        `#${tag} is not used by any note, favorite, filter, or card box rule.`,
       renameConfirmTitle: "Rename tag",
       renameConfirm: "Rename",
       renameConfirmBody: (info) => {
@@ -62,7 +62,7 @@ export const viewStringsEn: ViewStrings = {
           parts.push("The target tag already exists on some notes; tags will be merged.");
         }
         if (info.boxClauseCount > 0) {
-          parts.push(`${info.boxClauseCount} collection rule tag condition${info.boxClauseCount === 1 ? "" : "s"} will be updated.`);
+          parts.push(`${info.boxClauseCount} card box rule tag condition${info.boxClauseCount === 1 ? "" : "s"} will be updated.`);
         }
         if (info.favoriteCount > 0) {
           parts.push(`${info.favoriteCount} favorite${info.favoriteCount === 1 ? "" : "s"} will be updated.`);
@@ -83,7 +83,7 @@ export const viewStringsEn: ViewStrings = {
           parts.push(`This includes ${info.descendantCount} subtag${info.descendantCount === 1 ? "" : "s"}.`);
         }
         if (info.boxClauseCount > 0) {
-          parts.push(`${info.boxClauseCount} collection rule tag condition${info.boxClauseCount === 1 ? "" : "s"} will be removed.`);
+          parts.push(`${info.boxClauseCount} card box rule tag condition${info.boxClauseCount === 1 ? "" : "s"} will be removed.`);
         }
         if (info.favoriteCount > 0) {
           parts.push(`${info.favoriteCount} favorite${info.favoriteCount === 1 ? "" : "s"} will be removed.`);
@@ -221,8 +221,8 @@ export const viewStringsEn: ViewStrings = {
       renameTag: "Rename tag…",
       deleteTag: "Delete tag…",
       clearTagFilter: "Clear tag filter",
-      openThisBox: "Open collection",
-      exitThisBox: "Exit collection",
+      openThisBox: "Open card box",
+      exitThisBox: "Exit card box",
       restoreExcludedCards: (count: number) => `Restore ${count} removed notes`,
       favorite: "Add to favorites",
       unfavorite: "Remove from favorites",

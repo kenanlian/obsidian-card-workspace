@@ -127,9 +127,9 @@ export interface NoteInputStrings {
 
 export const noteInputStrings: Record<UiLanguage, NoteInputStrings> = {
   en: {
-    visibilityNames: { title: "Show title", folder: "Show folder selector", boxes: "Show collection selector", tags: "Show add tags", properties: "Show add property", template: "Show template selector" },
+    visibilityNames: { title: "Show title", folder: "Show folder selector", boxes: "Show card box selector", tags: "Show add tags", properties: "Show add property", template: "Show template selector" },
     visibilityDesc: "These switches apply to new quick input windows. Hidden controls do not disable their capabilities.",
-    title: "Title", boxes: "Collections", boxesEmpty: "No collections yet", noChoiceMatches: "No matches",
+    title: "Title", boxes: "Card boxes", boxesEmpty: "No card boxes yet", noChoiceMatches: "No matches",
     addTags: "Add tags", addProperty: "Add property", appendNote: "Append",
     sourcePropertiesHint: "Native property editing is unavailable for this draft. Edit the YAML source here.",
     targetModeChanged: "The target changed between create and append. Check the send button and send again.",
@@ -138,8 +138,8 @@ export const noteInputStrings: Record<UiLanguage, NoteInputStrings> = {
     unreadableClipboard: "The clipboard did not provide a readable file. Copy the image or file and paste again.",
     closedAttachmentFailure: paths => `The draft closed before sending finished. Check the note and these attachment paths: ${paths.join(", ")}.`,
     partialAttachmentSave: (paths, reason) => `Attachment files may already be saved at ${paths.join(", ")}. Send again to retry. ${reason}`,
-    missingBox: "A selected collection is unavailable. Select collections again.",
-    savedBoxFailure: (path) => `Saved to ${path}, but adding the note to collections failed. Send again to retry adding it.`,
+    missingBox: "A selected card box is unavailable. Select card boxes again.",
+    savedBoxFailure: (path) => `Saved to ${path}, but adding the note to card boxes failed. Send again to retry adding it.`,
     templates: "Templates", templatesEmpty: "No templates registered", newTemplate: "New template", setAsTemplate: "Set as template",
     editTemplate: "Edit template", targetFolder: "New note folder",
     dateFormat: "Date format", timeFormat: "Time format", deleteTemplate: "Delete template",
@@ -179,7 +179,7 @@ export const noteInputStrings: Record<UiLanguage, NoteInputStrings> = {
     duplicateTitleHeading: "A note with this title exists",
     duplicateTitleBody: (path, position) => `"${path}" already exists. Append adds this draft's body to the ${position.toLowerCase()}; draft properties are not added.`,
     createNumberedNote: "Create numbered note",
-    chooseFolderPlaceholder: "Choose a save folder…", chooseBoxesPlaceholder: "Choose collections…",
+    chooseFolderPlaceholder: "Choose a save folder…", chooseBoxesPlaceholder: "Choose card boxes…",
     navigateChoices: "to navigate", toggleChoice: "to toggle", finishChoosing: "to finish",
     quickInputWidthName: "Quick input width", quickInputHeightName: "Quick input height",
     quickInputDimensionDesc: (min, max, defaultValue) =>
@@ -213,9 +213,9 @@ export const noteInputStrings: Record<UiLanguage, NoteInputStrings> = {
     sent: (path) => `Sent to ${path}`, noteCreated: (path) => `Created ${path}`, noteOpened: (path) => `Opened ${path}`,
   },
   zh: {
-    visibilityNames: { title: "显示标题", folder: "显示文件夹选择", boxes: "显示集合选择", tags: "显示标签添加", properties: "显示属性添加", template: "显示模板选择" },
+    visibilityNames: { title: "显示标题", folder: "显示文件夹选择", boxes: "显示卡片盒选择", tags: "显示标签添加", properties: "显示属性添加", template: "显示模板选择" },
     visibilityDesc: "以下开关仅影响之后打开的快速输入窗口。隐藏入口不关闭相应能力。",
-    title: "标题", boxes: "集合", boxesEmpty: "尚未创建集合", noChoiceMatches: "没有匹配项",
+    title: "标题", boxes: "卡片盒", boxesEmpty: "尚未创建卡片盒", noChoiceMatches: "没有匹配项",
     addTags: "添加标签", addProperty: "添加属性", appendNote: "追加",
     sourcePropertiesHint: "此草稿无法使用原生属性编辑，请在此处编辑 YAML 源码。",
     targetModeChanged: "目标已在新建与追加之间变化，请确认发送按钮后再次发送。",
@@ -224,8 +224,8 @@ export const noteInputStrings: Record<UiLanguage, NoteInputStrings> = {
     unreadableClipboard: "剪贴板未提供可读取的文件。请复制图片或文件后重新粘贴。",
     closedAttachmentFailure: paths => `草稿已关闭，发送未完成。请检查笔记和这些附件路径：${paths.join("、")}。`,
     partialAttachmentSave: (paths, reason) => `附件可能已保存在 ${paths.join("、")}。请再次发送以重试。${reason}`,
-    missingBox: "所选集合已失效，请重新选择。",
-    savedBoxFailure: (path) => `已保存到 ${path}，但加入集合失败。再次发送只重试加入集合，不会重复写入笔记。`,
+    missingBox: "所选卡片盒已失效，请重新选择。",
+    savedBoxFailure: (path) => `已保存到 ${path}，但加入卡片盒失败。再次发送只重试加入卡片盒，不会重复写入笔记。`,
     templates: "模板", templatesEmpty: "尚未注册模板", newTemplate: "新建模板", setAsTemplate: "设置为模板",
     editTemplate: "编辑模板", targetFolder: "新建笔记文件夹", dateFormat: "日期格式", timeFormat: "时间格式", deleteTemplate: "删除模板",
     templateInsertPosition: "同名笔记插入位置", insertBodyStart: "正文开头（属性之后）",
@@ -264,7 +264,7 @@ export const noteInputStrings: Record<UiLanguage, NoteInputStrings> = {
     duplicateTitleHeading: "已存在同名笔记",
     duplicateTitleBody: (path, position) => `“${path}”已存在。追加会把本次正文写入${position}，草稿中的属性不会写入。`,
     createNumberedNote: "新建编号笔记",
-    chooseFolderPlaceholder: "选择保存位置…", chooseBoxesPlaceholder: "选择集合…",
+    chooseFolderPlaceholder: "选择保存位置…", chooseBoxesPlaceholder: "选择卡片盒…",
     navigateChoices: "移动", toggleChoice: "选择/取消", finishChoosing: "完成",
     quickInputWidthName: "快速输入窗口宽度", quickInputHeightName: "快速输入窗口高度",
     quickInputDimensionDesc: (min, max, defaultValue) =>

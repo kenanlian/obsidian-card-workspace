@@ -271,7 +271,7 @@ function expectMenuItemEnabled(menu: ObsidianMockMenu, title: string): void {
 }
 
 function getBoxPickerButton(): HTMLButtonElement | null {
-  return document.querySelector<HTMLButtonElement>('button[aria-label="Collection"]');
+  return document.querySelector<HTMLButtonElement>('button[aria-label="Card box"]');
 }
 
 async function clickBoxPickerButton(): Promise<ObsidianMockMenu> {
@@ -323,12 +323,12 @@ describe("Toolbar.svelte", () => {
     expect(document.activeElement).toBe(document.querySelector(".fce-search-input"));
     let menu = await openMoreMenu();
     expect(menu.items.map(itemTitle)).toEqual([
-      "Sort & group", "Bulk actions", "Save current view as a collection", "Add current view as a collection rule",
+      "Sort & group", "Bulk actions", "Save current view as a card box", "Add current view as a card box rule",
     ]);
-    clickMenuItem(menu, "Save current view as a collection");
+    clickMenuItem(menu, "Save current view as a card box");
     expect(captured.boxCommandEvents).toEqual([{ command: "save-scope-as-box" }]);
     menu = await openMoreMenu();
-    clickMenuItem(menu, "Add current view as a collection rule");
+    clickMenuItem(menu, "Add current view as a card box rule");
     const picker = getObsidianMenuInstances().at(-1)!;
     expect(picker.items.map(itemTitle)).toEqual(["Reading", "Plans"]);
     clickMenuItem(picker, "Plans");
@@ -428,7 +428,7 @@ describe("Toolbar.svelte", () => {
       "Create note",
       "Sort & group",
       "Bulk actions",
-      "Collection",
+      "Card box",
       "Toggle search",
     ];
 
@@ -442,7 +442,7 @@ describe("Toolbar.svelte", () => {
 
     expect(getBoxPickerButton()).not.toBeNull();
     const menu = await clickBoxPickerButton();
-    expect(menu.items.map(itemTitle)).toEqual(["Save current view as a collection"]);
+    expect(menu.items.map(itemTitle)).toEqual(["Save current view as a card box"]);
     expect(menu.separators).toBe(0);
 
     await disposeMountedComponent(component);
@@ -455,7 +455,7 @@ describe("Toolbar.svelte", () => {
       "Create note",
       "Sort & group",
       "Bulk actions",
-      "Collection",
+      "Card box",
       "Toggle search",
     ]);
 
@@ -500,10 +500,10 @@ describe("Toolbar.svelte", () => {
     const menu = await clickBoxPickerButton();
     const hide = vi.spyOn(menu, "hide");
     expect(menu.items.map(itemTitle)).toEqual([
-      "Save current view as a collection", "Add current view as a collection rule", "Reading", "Plans",
+      "Save current view as a card box", "Add current view as a card box rule", "Reading", "Plans",
     ]);
     expect(menu.separators).toBe(1);
-    expectMenuItemDisabled(menu, "Add current view as a collection rule");
+    expectMenuItemDisabled(menu, "Add current view as a card box rule");
     clickMenuItem(menu, "Plans");
     await tick();
 
@@ -674,7 +674,7 @@ describe("Toolbar.svelte", () => {
 
     let menu = await openSortMenu();
 
-    expect(findMenuItem(menu, "Collection rule")).toBeUndefined();
+    expect(findMenuItem(menu, "Card box rule")).toBeUndefined();
     expectMenuItemEnabled(menu, "Folder");
 
     await disposeMountedComponent(component);
@@ -688,12 +688,12 @@ describe("Toolbar.svelte", () => {
 
     menu = await openSortMenu();
 
-    expectMenuItemEnabled(menu, "Collection rule");
+    expectMenuItemEnabled(menu, "Card box rule");
     const groupHeadingIndex = menu.items.findIndex((item) => itemTitle(item) === "Group by");
     expect(menu.items.slice(groupHeadingIndex + 1, groupHeadingIndex + 6).map(itemTitle)).toEqual([
-      "None", "Folder", "Tag", "Task status", "Collection rule",
+      "None", "Folder", "Tag", "Task status", "Card box rule",
     ]);
-    clickMenuItem(menu, "Collection rule");
+    clickMenuItem(menu, "Card box rule");
 
     expect(captured.groupChangeEvents).toEqual([
       { dimension: "box-rule", orderBy: "count", orderDirection: "desc" },
@@ -989,7 +989,7 @@ describe("Toolbar.svelte", () => {
 
     const menu = await clickBoxPickerButton();
     const hide = vi.spyOn(menu, "hide");
-    clickMenuItem(menu, "Save current view as a collection");
+    clickMenuItem(menu, "Save current view as a card box");
     await tick();
 
     expect(captured.boxCommandEvents).toContainEqual({ command: "save-scope-as-box" });
@@ -1145,10 +1145,10 @@ describe("Toolbar.svelte", () => {
     expect(bulkButtons).toHaveLength(10);
 
     const addButton = bulkButtons.find(
-      (button) => button.getAttribute("data-tooltip") === "Add to collection",
+      (button) => button.getAttribute("data-tooltip") === "Add to card box",
     );
     const removeButton = bulkButtons.find(
-      (button) => button.getAttribute("data-tooltip") === "Remove from collection",
+      (button) => button.getAttribute("data-tooltip") === "Remove from card box",
     );
     expect(addButton?.getAttribute("data-icon")).toBe(BULK_ADD_TO_BOX_ICON);
     expect(removeButton?.getAttribute("data-icon")).toBe(BULK_REMOVE_FROM_BOX_ICON);

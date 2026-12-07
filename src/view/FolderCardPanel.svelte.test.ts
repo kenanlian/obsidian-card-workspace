@@ -192,7 +192,7 @@ function propertiesNavProjection() {
       folders: { label: "Folders", emptyLabel: null },
       tags: { label: "Tags", emptyLabel: null },
       properties: { label: "Properties", emptyLabel: "No properties selected — choose which properties to show" },
-      boxes: { label: "Collections", emptyLabel: "No collections yet" },
+      boxes: { label: "Card boxes", emptyLabel: "No card boxes yet" },
       links: { label: "Links", emptyLabel: null },
     },
     rootFolderLabel: "Root /",
@@ -1892,7 +1892,7 @@ describe("FolderCardPanel.svelte", () => {
     const headers = Array.from(target.querySelectorAll<HTMLButtonElement>(".fce-card-group-header"));
     expect(headers).toHaveLength(7);
 
-    expect(headers.map(groupDimensionOf)).toEqual(["Tag", "Folder", "topics", "done", "topics", "Task status", "Collection rule"]);
+    expect(headers.map(groupDimensionOf)).toEqual(["Tag", "Folder", "topics", "done", "topics", "Task status", "Card box rule"]);
     expect(headers.every((header) => header.querySelector(".fce-card-group-divider") !== null)).toBe(true);
 
     expect(groupValuesOf(headers[0])).toEqual(["project/alpha", "read"]);

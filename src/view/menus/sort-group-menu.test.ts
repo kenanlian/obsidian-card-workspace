@@ -225,7 +225,7 @@ describe("buildSortGroupMenu", () => {
       availableGroupDimensions: ["none", "folder", "tag", "task"],
     }));
 
-    expect(itemByTitle(menu, "Collection rule")).toBeUndefined();
+    expect(itemByTitle(menu, "Card box rule")).toBeUndefined();
 
     for (const title of ["None", "Folder", "Tag", "Task status"]) {
       expect(itemByTitle(menu, title)?.disabled, `${title} must stay enabled`).toBe(false);
@@ -239,10 +239,10 @@ describe("buildSortGroupMenu", () => {
       availableGroupDimensions: ["none", "folder", "tag", "task", "box-rule"],
     }));
 
-    const boxRule = itemByTitle(menu, "Collection rule");
+    const boxRule = itemByTitle(menu, "Card box rule");
     expect(boxRule?.disabled).toBe(false);
     expect(titles(menu).slice(8, 13)).toEqual([
-      "None", "Folder", "Tag", "Task status", "Collection rule",
+      "None", "Folder", "Tag", "Task status", "Card box rule",
     ]);
     boxRule?.clickHandler?.();
 
@@ -265,7 +265,7 @@ describe("buildSortGroupMenu", () => {
       ["Folder", "folder"],
       ["Tag", "tag"],
       ["Task status", "list-checks"],
-      ["Collection rule", "package-check"],
+      ["Card box rule", "package-check"],
       ["Group order", "list-ordered"],
       ["Default", "list-restart"],
       ["Name", "flag"],

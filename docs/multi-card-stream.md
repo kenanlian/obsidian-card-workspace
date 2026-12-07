@@ -10,7 +10,7 @@ A pane keeps the original two-column layout: source navigation on the left, card
 
 To open a particular source or duplicate a stream:
 
-- Middle-click any navigation row. Ctrl/Cmd-click does the same on folders, collections, links and favorites. On tags and property values, Ctrl/Cmd-click still adds a filter, so use middle-click there.
+- Middle-click any navigation row. Ctrl/Cmd-click does the same on folders, card boxes, links and favorites. On tags and property values, Ctrl/Cmd-click still adds a filter, so use middle-click there.
 - Choose **Open in a new card stream** from a navigation context menu. Tags and property values open over the entire vault, including subfolders, with only the chosen condition.
 - **Duplicate stream** copies the stream's browsing conditions and reading position.
 
@@ -27,7 +27,7 @@ The stream menu lists every stream (a check marks the current one) and offers:
 - **Maximize stream** shows only that stream across the whole stream area. **Restore streams** returns to the previous layout. While maximized, selecting another stream maximizes that one instead.
 - **Collapse stream** shrinks it to a title strip, vertical between columns or horizontal between rows. Clicking the strip expands and selects it; right-clicking opens its menu.
 - **Move stream to…** places the stream along any of the four sides of a stream or group. When several streams are tiled, drag anywhere on the thin three-dot strip above a toolbar to move that stream. You can also drag the title or a collapsed strip. At a shared edge, the outermost band selects the entire group; moving slightly inward selects a smaller group or stream. The shaded preview shows the resulting position. Release to place it, or press Escape to cancel.
-- **Close stream** removes it without deleting notes or collections. Toolbars also show a close button when the pane has more than one stream.
+- **Close stream** removes it without deleting notes or card boxes. Toolbars also show a close button when the pane has more than one stream.
 
 For example, to put A and B above a full-width C, open C’s title menu, choose **Move stream to…**, select **A + B**, and choose **Below**.
 
@@ -37,9 +37,9 @@ All streams may be collapsed or closed. With no current target, choosing a navig
 
 ## Independent browsing, shared notes
 
-Each stream keeps its own source, subfolder inclusion, search, tag/property filters, card/task mode, sorting, grouping, collapsed groups, task filters and reading position. Changing these controls affects only that stream and does not change the defaults used by other streams or the collection definition.
+Each stream keeps its own source, subfolder inclusion, search, tag/property filters, card/task mode, sorting, grouping, collapsed groups, task filters and reading position. Changing these controls affects only that stream and does not change the defaults used by other streams or the card box definition.
 
-Notes, actual tags/properties, collection members and rules, favorites, icons and appearance remain shared. Folder and links streams share existing global pins. Streams browsing the same collection share its pins. Shared changes update relevant streams without clearing their browsing conditions. Collapsed streams refresh from current data when reopened.
+Notes, actual tags/properties, card box members and rules, favorites, icons and appearance remain shared. Folder and links streams share existing global pins. Streams browsing the same card box share its pins. Shared changes update relevant streams without clearing their browsing conditions. Collapsed streams refresh from current data when reopened.
 
 New and duplicated links streams default to a fixed reference. A fixed reference stays unchanged when another note opens, while link results continue updating. Explicit follow mode tracks Obsidian's opened note and shows its reference and mode.
 

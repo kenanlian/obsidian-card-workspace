@@ -45,10 +45,10 @@ Supported identities:
 | Tag (including synthetic parents) | Full tag path |
 | Property name | Normalized property key |
 | Property value | Key + typed value (text `"1"`, number `1`, boolean, missing are distinct) |
-| Collection | Stable collection ID |
+| Card box | Stable card box ID |
 | Backlinks / outgoing links | Direction, independently |
 | Template | Stable registration ID |
-| Card title | File path, shared across folders, collections, and links |
+| Card title | File path, shared across folders, card boxes, and links |
 
 Favorites use their original object's icon. Folder/tag parents and property names
 do not pass icons to their children. A template entry's icon is independent of its
@@ -72,7 +72,7 @@ bounded visible window. [Sources, generator, and Unicode license](../data/emoji/
 are included in the repository.
 
 Folder/file moves preserve overrides; deletion removes corresponding path overrides.
-Collection and template renames keep their stable IDs, and deleting a definition clears its
+Card box and template renames keep their stable IDs, and deleting a definition clears its
 icon. A registered template whose file is temporarily missing keeps its icon.
 Plugin tag renames migrate subtree icons; partial successes keep the old icons and
 copy to the new paths, with an existing destination icon winning conflicts. Fully

@@ -255,9 +255,9 @@ describe("settings pages", () => {
     const plugin = createPlugin(); const tab = createTab(plugin);
     const row = new Setting(tab.containerEl as unknown as MockEl);
     const group = new SettingGroup(tab.containerEl as unknown as MockEl);
-    if (native) rowFor(tab, "Folder for new notes in collections").render!(row as never, group as never);
+    if (native) rowFor(tab, "Folder for new notes in card boxes").render!(row as never, group as never);
     else { mockState.requireApiVersion.mockReturnValue(false); legacyOpen(tab, "New notes and templates"); }
-    const folder = native ? row : renderedRow(tab, "Folder for new notes in collections");
+    const folder = native ? row : renderedRow(tab, "Folder for new notes in card boxes");
     expect(folder.texts[0]!.value).toBe("/"); folder.texts[0]!.type("Inbox");
     expect(plugin.saveSettings).toHaveBeenLastCalledWith({ boxNewNoteFolderPath: "Inbox" });
     folder.texts[0]!.type("/"); expect(plugin.saveSettings).toHaveBeenLastCalledWith({ boxNewNoteFolderPath: "" });

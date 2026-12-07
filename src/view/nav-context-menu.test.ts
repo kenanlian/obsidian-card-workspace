@@ -636,8 +636,8 @@ describe("boxes header menu", () => {
 
     expect(result).toBe(true);
     expect(getSignature(menu)).toEqual([
-      { title: "New collection…", icon: "box" },
-      { title: "Save current view as a collection…", icon: "package-plus" },
+      { title: "New card box…", icon: "box" },
+      { title: "Save current view as a card box…", icon: "package-plus" },
       "sep",
       { title: "Hide this section", icon: "eye-off" },
       { title: "Collapse section", icon: "chevron-down" },
@@ -652,7 +652,7 @@ describe("boxes header menu", () => {
     const { menu } = build(createPayload({ section: "boxes", scope: "header" }), deps);
 
     expect(getSignature(menu)).toEqual([
-      { title: "New collection…", icon: "box" },
+      { title: "New card box…", icon: "box" },
       "sep",
       { title: "Hide this section", icon: "eye-off" },
       { title: "Collapse section", icon: "chevron-down" },
@@ -673,9 +673,9 @@ describe("box row menu", () => {
 
     expect(result).toBe(true);
     expect(getSignature(menu)).toEqual([
-      { title: "Open collection", icon: "box" },
+      { title: "Open card box", icon: "box" },
       { title: "Draw cards", icon: "dices" },
-      { title: "Configure collection…", icon: "settings-2" },
+      { title: "Configure card box…", icon: "settings-2" },
       { title: "Add current view as a rule", icon: "list-plus" },
       { title: "Add to favorites", icon: "star" },
       "sep",
@@ -693,7 +693,7 @@ describe("box row menu", () => {
       deps,
     );
 
-    const exit = findItem(menu, "Exit collection");
+    const exit = findItem(menu, "Exit card box");
     expect(exit?.icon).toBe("log-out");
     exit?.clickHandler?.();
     expect(deps.actions.boxCommand).toHaveBeenCalledWith("exit", "box-1");
@@ -860,8 +860,8 @@ describe("favorites row menu", () => {
       deps,
     );
 
-    expect(getTitles(menu)).toContain("Open collection");
-    expect(getTitles(menu)).toContain("Configure collection…");
+    expect(getTitles(menu)).toContain("Open card box");
+    expect(getTitles(menu)).toContain("Configure card box…");
   });
 
   it("returns false without a favorite payload", () => {
@@ -983,8 +983,8 @@ describe("section header move items", () => {
     expect(titles).toContain("Collapse section");
     expect(titles).toContain("Move section up");
     expect(titles).toContain("Move section down");
-    expect(titles).not.toContain("Create collection");
-    expect(titles).not.toContain("Save scope as collection");
+    expect(titles).not.toContain("New card box…");
+    expect(titles).not.toContain("Save current view as a card box…");
 
     findItem(menu, "Expand all properties")?.clickHandler?.();
     expect(deps.expansionActions.toggleAllProperties).toHaveBeenCalledOnce();

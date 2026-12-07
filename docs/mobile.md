@@ -8,7 +8,7 @@ Open Card Workspace from its ribbon or command. Desktop and mobile default to th
 sidebar. Enabling the plugin does not create a view. On mobile, an existing main-workspace
 card page is relocated into the sidebar after its replacement is ready; later opens reuse
 the sidebar. Startup restores only the saved folder, including vault root, and clears the
-active collection without changing shared settings. During a same-session relocation, the current
+active card box without changing shared settings. During a same-session relocation, the current
 source, browse filters, search text and reading position are retained. Host history starts
 again in the new leaf; open menus, gestures and bulk selection are not transferred.
 
@@ -17,7 +17,7 @@ The toolbar stays visible even when the main editor uses Obsidian's Auto full sc
 Phones use a single toolbar row with navigation, the current source, new note, search,
 and More actions. Tablets use this compact row when the card pane is narrower than
 640px. More actions contains sorting/grouping, bulk selection and the commands for
-the current folder, collection or links view. During bulk selection, the new-note button
+the current folder, card box or links view. During bulk selection, the new-note button
 becomes an explicit exit button; selected counts and bulk operations remain below.
 Navigation switches inside the sidebar, using the same mounted navigation tree; selecting
 a source or filter returns to cards. Tablets use two panes only when the plugin container
@@ -42,13 +42,13 @@ or centered on a tablet. Native Markdown/Properties editing is reused when avail
 otherwise the full Markdown document remains editable in a source textarea. Explicit
 opening requests focus. IME composition blocks sending. Submission flushes active property
 input and freezes the request; pending and failed retries stay read-only and reuse the
-same submission identity. Title, folder, collection and metadata controls follow the current
+same submission identity. Title, folder, card box and metadata controls follow the current
 quick-input settings. Same-name notes use append, numbering or confirmation. If adding a
-saved note to a collection fails, retrying only adds it to the collection. Closing a changed
+saved note to a card box fails, retrying only adds it to the card box. Closing a changed
 nonempty draft requires confirmation. Closing
 a pending submission waits. Drafts live only in memory and are never sent in the background.
 
-Scope navigation participates in Obsidian's view history. Committed folder, collection and links
+Scope navigation participates in Obsidian's view history. Committed folder, card box and links
 switches record history; refreshes, preview updates, failures, superseded requests and
 links-follow do not. History loads through the same scope controller and pipeline. Reading
 anchors are runtime-only, bounded per leaf, and do not enter plugin settings. Use
@@ -65,7 +65,7 @@ visible property keys, hover preview size and quick-input size/color/global shor
 The local record is versioned separately from the shared schema-2 document. Initial values
 come from existing shared settings; startup does not rewrite them. A real device change
 writes only the local record, and shared saves retain the shared document's initial device
-values. Other preferences and all user data remain shared: collections, favorites, pins,
+values. Other preferences and all user data remain shared: card boxes, favorites, pins,
 templates, manual sorting and search history. Local failures retain session memory, show
 a notice and remain visible in runtime diagnostics; they never redirect writes to shared
 storage. Future shared or local schemas are protected from writes.
@@ -106,14 +106,14 @@ unverified until separately tested.
    and Send, unchanged focus during preview publication, discard confirmation, blocked
    pending dismissal, failed retries and no duplicate note writes.
 4. Test Android system Back and iOS host Back with keyboard, menus, navigation and quick
-   input open. Then test folder → collection → links history and restored reading position;
+   input open. Then test folder → card box → links history and restored reading position;
    history exhaustion must return control to Obsidian.
 5. Rotate, split iPad view and use an external keyboard at widths down to 320px. Check
    safe areas, 44px main controls, dialog scrolling and background/resume with no deadlock
    or stale card publication.
 6. Create two equal-name vaults, restart and rename display names; verify cache isolation.
    On multiple devices, change appearance/workspace state and confirm it stays local,
-   while collections/favorites/pins/templates continue to sync.
+   while card boxes/favorites/pins/templates continue to sync.
 
 Automated validation is the complete lint/type/Svelte/production-bundle/Vitest chain.
 Node diagnostics compare the fixed baseline and candidate with the same dependencies,
@@ -133,12 +133,12 @@ start drags.
 
 On a single-pane layout, dragging a card temporarily shows the inline navigation
 without changing the card scope. Drop on a folder to move, a tag to add it, a property
-value to set/append it, or a collection to add a manual member. Drag a selected card to apply
+value to set/append it, or a card box to add a manual member. Drag a selected card to apply
 the operation to the visible selection. Metadata operations skip non-Markdown files
 and report partial failures. The card list returns when the drag ends.
 
 Navigation lists all known vault tags and the configured properties' known values.
-Zero-count items are dimmed but remain filterable in folders and collections. Links pause
+Zero-count items are dimmed but remain filterable in folders and card boxes. Links pause
 metadata filtering and still support expansion and card drops. Whole-vault identities populate from cached metadata during
 idle initialization; no note-body reads are required.
 
