@@ -21,6 +21,7 @@ export interface QuickInputWindowHandle {
   setBounds(bounds: QuickInputRectangle): void;
   setResizable(value: boolean): void;
   webContents: { getZoomFactor(): number; setZoomFactor(factor: number): void; setBackgroundThrottling(allowed: boolean): void };
+  setFullScreenable?(value: boolean): void;
   setWindowButtonVisibility?(visible: boolean): void;
 }
 export interface QuickInputShortcutBridge {
@@ -173,7 +174,12 @@ export function createQuickInputDesktop(mainWindow: Window): QuickInputDesktop {
         const { x, y, width, height } = placement;
         handle.setBounds({ x, y, width, height });
         if (Platform.isMacOS) {
-          if (!handle.setWindowButtonVisibility) throw new QuickInputDesktopError("unavailable");
+          if (typeof handle.setFullScreenable !== "function" || typeof handle.setWindowButtonVisibility !== "function") {
+            throw new QuickInputDesktopError("unavailable");
+          }
+          // Electron marks a non-fullscreenable macOS window as auxiliary,
+          // so the draft can share Obsidian's fullscreen Space at its own size.
+          handle.setFullScreenable(false);
           handle.setWindowButtonVisibility(false);
         }
         win.app = host.app;

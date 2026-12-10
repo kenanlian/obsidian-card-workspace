@@ -12,7 +12,8 @@ function handle() {
     setParentWindow: vi.fn(), setAlwaysOnTop: vi.fn(), setMinimumSize: vi.fn(), setContentSize: vi.fn(),
     getBounds: vi.fn(() => ({ x: 100, y: 100, width: 480, height: 270 })),
     getContentBounds: vi.fn(() => ({ x: 100, y: 100, width: 480, height: 270 })), setBounds: vi.fn(), setResizable: vi.fn(),
-    setWindowButtonVisibility: vi.fn(), webContents: { getZoomFactor: vi.fn(() => 1.25), setZoomFactor: vi.fn(), setBackgroundThrottling: vi.fn() } };
+    setFullScreenable: vi.fn(), setWindowButtonVisibility: vi.fn(),
+    webContents: { getZoomFactor: vi.fn(() => 1.25), setZoomFactor: vi.fn(), setBackgroundThrottling: vi.fn() } };
 }
 function fixture(style: string | undefined = "custom") {
   const mainHandle = handle(), native = handle();
@@ -85,6 +86,7 @@ describe("quick input desktop adapter", () => {
     expect(f.native.setMinimumSize).toHaveBeenCalledExactlyOnceWith(320, 200);
     expect(f.native.setParentWindow).toHaveBeenCalledExactlyOnceWith(null);
     expect(f.native.setAlwaysOnTop).toHaveBeenCalledExactlyOnceWith(true);
+    expect(f.native.setFullScreenable).not.toHaveBeenCalled();
     expect(f.native.setResizable).toHaveBeenCalledExactlyOnceWith(false);
     expect(f.native.webContents.setZoomFactor).toHaveBeenCalledExactlyOnceWith(1.25);
     expect(f.native.webContents.setBackgroundThrottling).toHaveBeenCalledExactlyOnceWith(false);
@@ -95,6 +97,24 @@ describe("quick input desktop adapter", () => {
     expect(f.child.close).toHaveBeenCalledOnce(); expect(runtime.dispose).toHaveBeenCalledOnce();
     expect(f.native.webContents.setBackgroundThrottling).toHaveBeenLastCalledWith(true);
     expect(f.contents.listenerCount("did-create-window")).toBe(0);
+  });
+  it("makes the macOS draft a fullscreen auxiliary window before showing it", async () => {
+    Object.assign(Platform, { isMacOS: true });
+    const f = fixture();
+    const opened = await f.create();
+    expect(f.native.setFullScreenable).toHaveBeenCalledExactlyOnceWith(false);
+    expect(f.native.setWindowButtonVisibility).toHaveBeenCalledExactlyOnceWith(false);
+    expect(f.native.show).not.toHaveBeenCalled();
+    expect(f.mainHandle.setFullScreenable).not.toHaveBeenCalled();
+    opened.dispose();
+  });
+  it("closes a hidden macOS draft if the fullscreen capability is missing", async () => {
+    Object.assign(Platform, { isMacOS: true });
+    const f = fixture();
+    Reflect.deleteProperty(f.native, "setFullScreenable");
+    await expect(f.create()).rejects.toThrow(QuickInputDesktopError);
+    expect(f.native.show).not.toHaveBeenCalled();
+    expect(f.child.close).toHaveBeenCalledOnce();
   });
   it("keeps the legacy popup prefix without requesting an unsupported IPC channel", async () => {
     const f = fixture();
