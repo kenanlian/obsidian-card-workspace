@@ -1,6 +1,6 @@
 # Tasks / 任务
 
-Use the **Task view** switch at the top of navigation to switch between note cards and tasks. Folders, card boxes, outgoing links and backlinks share one mode, remembered on this device. Switching sources keeps the current mode. In a single-pane layout, pressing the button immediately returns to the list; tasks may initially show their reading state.
+Use the **Card view** / **Task view** switch next to the source title in the stream toolbar. The same switch is available on phones. Folders, card boxes, outgoing links and backlinks share one mode, remembered on this device. Switching sources keeps the current mode. Tasks may initially show their reading state.
 
 Folders and linked-note sources share task sort and grouping. Each card box keeps its own task sort and grouping, defaulting to **Due date** / **Ascending** and **None**. Linked-note sources show all tasks in their associated Markdown notes, rather than only tasks near a link. Their tag and property browse filters stay paused.
 
@@ -108,9 +108,9 @@ Enter on an automatically dated empty task still exits the list. Existing tasks 
 复选框出现时立即添加创建日期，空任务也适用，无需回车；光标留在日期之前，自动加日期的空任务仍可回车退出列表。
 已有任务和粘贴任务不会补写日期。
 
-The navigation switch and the task-view badge above the stream identify the current mode, including on mobile.
+The switch next to the source title indicates the current view, including on phones.
 In Settings → Tasks, completed-task text can use no style (default), strikethrough, or muted colour.
 The default due colour is yellow; saved colour choices are preserved.
 
-导航开关与卡片流顶部标识共同提示任务模式。设置 → 任务中可选择完成效果：无样式（默认）、删除线或字体变淡。
+在卡片流顶部、来源标题旁，用「卡片视图／任务视图」开关切换。手机也在这里切换，当前视图在开关上高亮。设置 → 任务中可选择完成效果：无样式（默认）、删除线或字体变淡。
 截止日期默认黄色，已有颜色设置保持不变。
