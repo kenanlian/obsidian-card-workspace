@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { DefaultViewMode } from "../settings";
   import { DragSession, type DragSource } from "./drag-session";
   import { resolveCardDropTarget } from "./card-drop-target";
   import type { CardDropTarget } from "./card-drop";
@@ -26,8 +25,6 @@
     type NavigationSortDragState } from "./navigation-sort-dnd";
   import type { FolderActionPayload, NavContextMenuPayload } from "./types";
   interface Props {
-    viewMode?: DefaultViewMode;
-    onViewModeChange?: (payload: { mode: DefaultViewMode }) => void;
     dragSession?: DragSession;
     onDropCards?: (target: CardDropTarget, paths: string[]) => void;
     strings?: UiStrings;
@@ -59,7 +56,6 @@
     supportsIncludeSubfolders: true, supportsBoxRuleSeeding: true,
   };
   let {
-    viewMode = "cards", onViewModeChange,
     dragSession = new DragSession(), onDropCards,
     strings = getUiStrings("en"), nav = EMPTY_NAV, scope = EMPTY_SCOPE, activeFilterTags = [],
     onFolderAction, onFilterChange, onPropertyCommand, onBoxCommand,
@@ -610,12 +606,6 @@
         onclick={() => onToggleNavPane?.()} use:icon={"arrow-left"} use:tooltip={labels.backToCards}></button>
     {/if}
     <div class="fce-nav-pane-header-group">
-      <button type="button" role="switch" class="fce-nav-header-button fce-view-mode-toggle" class:is-active={viewMode === "tasks"}
-        aria-label={strings.tasks.view.toggle} aria-checked={viewMode === "tasks"}
-        onclick={() => onViewModeChange?.({ mode: viewMode === "tasks" ? "cards" : "tasks" })}
-        use:tooltip={strings.tasks.view.toggle}>
-        <span class="fce-view-mode-icon" aria-hidden="true" use:icon={"list-checks"}></span><span class="fce-mode-switch" aria-hidden="true"></span>
-      </button>
       {#if createStreamAction}
         <button type="button" class="clickable-icon fce-nav-header-button fce-nav-create-stream"
           aria-label={createStreamAction.label} onclick={createStreamAction.onClick}

@@ -128,13 +128,13 @@ beforeEach(() => {
 });
 afterEach(async () => { for (const component of components) await unmount(component); components = []; document.body.innerHTML = ""; vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 describe("StreamWorkspacePanel", () => {
- it("shows the new-stream action directly after the task view switch", async () => {
+ it("shows the new-stream action first in the navigation header group", async () => {
   const state = createWorkspace();
   const onClick = vi.fn();
   state.navProps = { createStreamAction: { label: getStreamUiStrings("zh").create, onClick } };
   const target = await render({ model: createStreamPanelModel(state) });
   const button = target.querySelector<HTMLButtonElement>('.fce-nav-pane-header button[aria-label="新建卡片流"]')!;
-  expect(button.previousElementSibling?.getAttribute("role")).toBe("switch");
+  expect(button.previousElementSibling).toBeNull();
   expect(button.dataset.icon).toBe("columns-2-plus-right");
   button.click();
   expect(onClick).toHaveBeenCalledOnce();

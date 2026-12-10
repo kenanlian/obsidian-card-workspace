@@ -32,6 +32,10 @@ export interface TaskEditorStrings {
 }
 /** Task stream in the card panel: toolbar toggle, task cards, states, and task actions. */
 export interface TaskViewStrings {
+  /** Label of the cards/tasks switcher group. */
+  switcherLabel: string;
+  /** Label of the card-view mode option. */
+  cards: string;
   /** Label of the cards/tasks toggle; its pressed state shows the active stream. */
   toggle: string;
   searchPlaceholder: string;
@@ -102,6 +106,8 @@ export const taskStrings: Record<"en" | "zh", TaskStrings> = {
       dateButtonLabel: (kindLabel, value) => `${kindLabel}: ${value}`,
     },
     view: {
+      switcherLabel: "View mode",
+      cards: "Card view",
       toggle: "Task view",
       searchPlaceholder: "Filter tasks",
       sortFields: { due: "Due date", created: "Created date", done: "Completed date", file: "File", text: "Task text" },
@@ -159,6 +165,8 @@ export const taskStrings: Record<"en" | "zh", TaskStrings> = {
       dateButtonLabel: (kindLabel, value) => `${kindLabel}：${value}`,
     },
     view: {
+      switcherLabel: "视图模式",
+      cards: "卡片视图",
       toggle: "任务视图",
       searchPlaceholder: "筛选任务",
       sortFields: { due: "截止日期", created: "创建日期", done: "完成日期", file: "文件", text: "任务内容" },

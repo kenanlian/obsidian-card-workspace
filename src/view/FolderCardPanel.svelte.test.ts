@@ -2815,14 +2815,14 @@ describe("FolderCardPanel.svelte task stream", () => {
     await unmount(component);
   });
 
-  it("routes task open intents and the navigation view toggle", async () => {
+  it("routes task open intents and the toolbar view switcher", async () => {
     const onTaskOpen = vi.fn();
     const onViewModeChange = vi.fn();
     const { target, component } = mountPanel(createTaskPanelState([createTask("notes/a.md", 2, "Ship it")]), { onTaskOpen, onViewModeChange });
     await tick();
     target.querySelector<HTMLElement>(".fce-task-text")!.click();
     expect(onTaskOpen).toHaveBeenCalledWith({ filePath: "notes/a.md", line: 2, lineText: "- [ ] Ship it" });
-    target.querySelector<HTMLButtonElement>(".fce-view-mode-toggle")!.click();
+    target.querySelector<HTMLButtonElement>('.fce-view-mode-pill[data-mode="cards"]')!.click();
     expect(onViewModeChange).toHaveBeenCalledWith({ mode: "cards" });
     await unmount(component);
   });

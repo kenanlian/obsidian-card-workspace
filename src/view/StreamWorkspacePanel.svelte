@@ -21,7 +21,7 @@
   let { model, onSelect, onCommand, onCreate, onReopen, onResize, onSplitResize, onPlace, onToggleNav }: Props = $props();
   let workspace = $state.raw<StreamPanelState>(untrack(() => model.getState()));
   type NavigationState = Pick<PanelModelState, "nav" | "strings" | "scope">
-    & Pick<PanelModelState["projection"], "viewMode" | "activeFilterTags">
+    & Pick<PanelModelState["projection"], "activeFilterTags">
     & Pick<PanelModelState["appearance"], "uiFontSize" | "uiDensity">;
   let navState = $state.raw<NavigationState | null>(null);
   const labels = $derived(workspace.labels);
@@ -43,12 +43,12 @@
     const navModel = navigationModel;
     if (!navModel) { navState = null; return; }
     return untrack(() => navModel.subscribe(({ nav, strings, scope, projection, appearance }) => {
-      const { viewMode, activeFilterTags } = projection;
+      const { activeFilterTags } = projection;
       const { uiFontSize, uiDensity } = appearance;
       if (navState?.nav === nav && navState.strings === strings && navState.scope === scope
-        && navState.viewMode === viewMode && navState.activeFilterTags === activeFilterTags
+        && navState.activeFilterTags === activeFilterTags
         && navState.uiFontSize === uiFontSize && navState.uiDensity === uiDensity) return;
-      navState = { nav, strings, scope, viewMode, activeFilterTags, uiFontSize, uiDensity };
+      navState = { nav, strings, scope, activeFilterTags, uiFontSize, uiDensity };
     }));
   });
   function measureRoot(node: HTMLDivElement) {
@@ -203,7 +203,7 @@
 <div class="fce-stream-workspace" class:is-single={single} class:is-source-visible={showSources} use:measureRoot>
   {#if showSources && navState}
     <div class="fce-stream-navigation fce-shell" data-fce-font-size={navState.uiFontSize ?? "default"} data-fce-density={navState.uiDensity ?? "default"}>
-      <NavigationPane {...workspace.navProps} strings={navState.strings} nav={{ ...navState.nav, visible: true }} scope={navState.scope} viewMode={navState.viewMode} activeFilterTags={navState.activeFilterTags} />
+      <NavigationPane {...workspace.navProps} strings={navState.strings} nav={{ ...navState.nav, visible: true }} scope={navState.scope} activeFilterTags={navState.activeFilterTags} />
     </div>
   {/if}
   <div class="fce-stream-stage" class:is-hidden={!showStage} class:has-multiple={multiple} class:is-reordering={draggingId !== null} bind:this={stageEl} use:measureStage onclickcapture={swallowDragClick}>

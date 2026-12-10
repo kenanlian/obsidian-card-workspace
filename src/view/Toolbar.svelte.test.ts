@@ -1452,8 +1452,12 @@ describe("Toolbar.svelte task view", () => {
     resetObsidianMenuInstances();
   });
 
-  function getToggle(): HTMLButtonElement | null {
-    return document.querySelector<HTMLButtonElement>(".fce-view-mode-toggle");
+  function getModeSwitcher(): HTMLElement | null {
+    return document.querySelector<HTMLElement>(".fce-view-mode-switcher");
+  }
+
+  function getModeOption(mode: "cards" | "tasks"): HTMLButtonElement | null {
+    return document.querySelector<HTMLButtonElement>(`.fce-view-mode-pill[data-mode="${mode}"]`);
   }
 
   function getBulkButton(): HTMLButtonElement | null {
@@ -1474,25 +1478,42 @@ describe("Toolbar.svelte task view", () => {
     };
   }
 
-  it("omits the toggle when the task view is unavailable", async () => {
+  it("omits the mode switcher when the task view is unavailable", async () => {
     mountToolbar({ viewMode: "tasks" });
     await tick();
-    expect(getToggle()).toBeNull();
+    expect(getModeSwitcher()).toBeNull();
     expect(getBulkButton()).not.toBeNull();
   });
 
-  it("leaves the mode toggle to the navigation header", async () => {
-    mountToolbar({ taskViewAvailable: true, viewMode: "cards" });
+  it("renders the elastic pill-dot switcher beside the title and emits mode changes", async () => {
+    const captured = taskCallbacks();
+    mountToolbar({ taskViewAvailable: true, viewMode: "cards" }, captured.callbacks);
     await tick();
-    expect(getToggle()).toBeNull();
+    const switcher = getModeSwitcher();
+    expect(switcher).not.toBeNull();
+    expect(switcher?.getAttribute("role")).toBe("radiogroup");
+    expect(switcher?.previousElementSibling?.classList.contains("fce-toolbar-scope")).toBe(true);
+    expect(switcher?.nextElementSibling?.classList.contains("fce-toolbar-actions")).toBe(true);
+    const cardsOption = getModeOption("cards")!;
+    const tasksOption = getModeOption("tasks")!;
+    expect(cardsOption.classList.contains("is-active")).toBe(true);
+    expect(cardsOption.getAttribute("aria-checked")).toBe("true");
+    expect(tasksOption.classList.contains("is-active")).toBe(false);
+    expect(tasksOption.getAttribute("aria-checked")).toBe("false");
     expect(getBulkButton()).not.toBeNull();
+
+    tasksOption.click();
+    cardsOption.click();
+    expect(captured.modes).toEqual(["tasks", "cards"]);
   });
 
   it("shows only task actions and relabels search in task mode", async () => {
     const captured = taskCallbacks();
     mountToolbar({ taskViewAvailable: true, viewMode: "tasks", searchStatus: "building" }, captured.callbacks);
     await tick();
-    expect(getToggle()).toBeNull();
+    expect(getModeOption("tasks")?.classList.contains("is-active")).toBe(true);
+    expect(getModeOption("tasks")?.getAttribute("aria-checked")).toBe("true");
+    expect(getModeOption("cards")?.classList.contains("is-active")).toBe(false);
     expect(getBulkButton()).toBeNull();
     expect(Array.from(document.querySelectorAll(".fce-toolbar-actions > button"), button => button.getAttribute("aria-label"))).toEqual([
       strings.tasks.tools.status, strings.tasks.tools.date, strings.tasks.tools.copy, sortGroup.title, strings.toolbar.actions.toggleSearch,
@@ -1546,12 +1567,12 @@ describe("Toolbar.svelte task view", () => {
     expect(getSortButton()?.classList.contains("is-selected")).toBe(true);
   });
 
-  it("omits mode switching and bulk from the phone More menu in task mode", async () => {
+  it("keeps the mode switcher on the toolbar and omits mode switching and bulk from the phone More menu in task mode", async () => {
     const captured = taskCallbacks();
     const actions = createCapturedCallbacks();
     mountToolbar({ runtimeDevice: "phone", taskViewAvailable: true, viewMode: "tasks" }, { ...captured.callbacks, ...actions.callbacks });
     await tick();
-    expect(getToggle()).toBeNull();
+    expect(getModeSwitcher()).not.toBeNull();
     document.querySelector<HTMLButtonElement>(".fce-toolbar-more")?.click();
     await tick();
     const menu = getObsidianMenuInstances().at(-1)!;
@@ -1565,11 +1586,11 @@ describe("Toolbar.svelte task view", () => {
     expect(captured.modes).toEqual([]);
   });
 
-  it("omits the toggle and bulk for task-mode boxes", async () => {
+  it("keeps the mode switcher and omits bulk for task-mode boxes", async () => {
     mountToolbar({ taskViewAvailable: true, viewMode: "tasks", activeBoxId: "box-1", activeBoxName: "Reading",
       availableGroupDimensions: AVAILABLE_BOX_DIMENSIONS });
     await tick();
-    expect(getToggle()).toBeNull();
+    expect(getModeOption("tasks")?.classList.contains("is-active")).toBe(true);
     expect(getBulkButton()).toBeNull();
     expect(document.querySelector(`button[aria-label="${strings.box.configureTitle}"]`)).toBeNull();
   });

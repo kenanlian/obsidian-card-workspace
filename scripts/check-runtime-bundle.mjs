@@ -58,15 +58,19 @@ try {
   assert.equal(view.panelModel.getState().cards.records.length, 1);
   assert.equal(view.panelModel.getState().cards.records[0].path, "note.md");
   assert(win.document.querySelector(".fce-card"), "Production Svelte card should be mounted");
-  const modeSwitch = win.document.querySelector('.fce-view-mode-toggle[role="switch"]');
-  assert(modeSwitch, "Task mode uses an accessible switch");
-  modeSwitch.click();
+  const modeSwitcher = win.document.querySelector('.fce-view-mode-switcher[role="radiogroup"]');
+  assert(modeSwitcher, "Stream toolbar renders an accessible view-mode radiogroup");
+  const cardsOption = modeSwitcher.querySelector('.fce-view-mode-pill[data-mode="cards"][role="radio"]');
+  const tasksOption = modeSwitcher.querySelector('.fce-view-mode-pill[data-mode="tasks"][role="radio"]');
+  assert(cardsOption && tasksOption, "View-mode switcher provides cards and tasks radio options");
+  assert.equal(cardsOption.getAttribute("aria-checked"), "true");
+  tasksOption.click();
   await new Promise(resolve => win.setTimeout(resolve, 0));
-  assert.equal(modeSwitch.getAttribute("aria-checked"), "true");
-  assert(win.document.querySelector(".fce-task-mode-badge"), "Task mode remains visible in the stream header");
-  modeSwitch.click();
+  assert.equal(tasksOption.getAttribute("aria-checked"), "true");
+  assert.equal(cardsOption.getAttribute("aria-checked"), "false");
+  cardsOption.click();
   await new Promise(resolve => win.setTimeout(resolve, 0));
-  assert.equal(win.document.querySelector(".fce-task-mode-badge"), null);
+  assert.equal(cardsOption.getAttribute("aria-checked"), "true");
 
   if (device !== "desktop") {
     const navigation = win.document.querySelector(".fce-nav-pane");

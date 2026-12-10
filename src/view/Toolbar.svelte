@@ -80,6 +80,7 @@
     onSearchSortChange?: (sort: SearchResultSort) => void;
     onSearchHistoryCommand?: (payload: SearchHistoryCommand) => void;
     onBoxCommand?: (payload: BoxCommandPayload) => void;
+    onViewModeChange?: (payload: { mode: DefaultViewMode }) => void;
     onTaskSortChange?: (payload: Partial<TaskSortSpec>) => void;
     onTaskGroupChange?: (payload: Partial<TaskGroupSpec>) => void;
   }
@@ -177,6 +178,7 @@
     onSearchSortChange,
     onSearchHistoryCommand,
     onBoxCommand,
+    onViewModeChange,
     onTaskSortChange,
     onTaskGroupChange,
   }: ToolbarProps = $props();
@@ -696,14 +698,51 @@
           aria-haspopup="menu" onclick={(event) => onStreamMenu?.(event.currentTarget)} use:applyTooltip={streamTooltip}>
           <span class="fce-sr-only">{stream.switcherLabel}: </span>
           <span class="fce-toolbar-scope-text">{streamLabel}</span>
-          {#if taskMode}<span class="fce-task-mode-badge">{strings.tasks.view.toggle}</span>{/if}
           <span class="fce-stream-switcher-icon" aria-hidden="true" use:applyIcon={"chevron-down"}></span>
         </button>
       {:else}
         <div class="fce-toolbar-scope {isLinksMode ? 'is-links' : isBoxMode ? 'is-box' : ''}" use:applyTooltip={scopeTooltip}>
           <span class="fce-sr-only">{toolbarStrings.scope.ariaLabel}</span>
           <span class="fce-toolbar-scope-text">{scopeText}</span>
-          {#if taskMode}<span class="fce-task-mode-badge">{strings.tasks.view.toggle}</span>{/if}
+        </div>
+      {/if}
+      {#if taskViewAvailable}
+        <div class="fce-view-mode-switcher" role="radiogroup" aria-label={strings.tasks.view.switcherLabel}>
+          <button
+            type="button"
+            role="radio"
+            class="fce-view-mode-pill"
+            class:is-active={!taskMode}
+            data-mode="cards"
+            aria-label={strings.tasks.view.cards}
+            aria-checked={!taskMode}
+            onclick={() => onViewModeChange?.({ mode: "cards" })}
+            use:applyTooltip={strings.tasks.view.cards}
+          >
+            <span class="fce-view-mode-pill-icon" aria-hidden="true">
+              <svg width="9" height="9" viewBox="0 0 10 10" fill="none">
+                <rect x="1.2" y="1.4" width="7.6" height="3.1" rx="0.9" fill="currentColor"></rect>
+                <rect x="1.2" y="5.6" width="7.6" height="3.1" rx="0.9" fill="currentColor" opacity="0.7"></rect>
+              </svg>
+            </span>
+          </button>
+          <button
+            type="button"
+            role="radio"
+            class="fce-view-mode-pill"
+            class:is-active={taskMode}
+            data-mode="tasks"
+            aria-label={strings.tasks.view.toggle}
+            aria-checked={taskMode}
+            onclick={() => onViewModeChange?.({ mode: "tasks" })}
+            use:applyTooltip={strings.tasks.view.toggle}
+          >
+            <span class="fce-view-mode-pill-icon" aria-hidden="true">
+              <svg width="9" height="9" viewBox="0 0 10 10" fill="none">
+                <path d="M1.8 5.2L4 7.4L8.3 2.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path>
+              </svg>
+            </span>
+          </button>
         </div>
       {/if}
       <div class="fce-toolbar-actions">

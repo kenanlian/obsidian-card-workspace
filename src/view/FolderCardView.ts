@@ -265,7 +265,6 @@ export class FolderCardView extends ItemView implements HoverParent {
       return id && this.transferring.has(id) ? null : runtime;
     };
     const navProps = { ...buildPanelProps(nav),
-      onViewModeChange: (detail: { mode?: unknown }) => { void requireCurrent()?.modules.arrangementActions.onViewModeChange(detail); },
       onIncludeSubfoldersChange: (detail: { value?: unknown }) => { void requireCurrent()?.onIncludeSubfoldersChange(detail); },
       onSelectFolder: (detail: { path?: unknown }) => {
       if (typeof detail.path === "string") void this.selectFolderFromNav(detail.path);

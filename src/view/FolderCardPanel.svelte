@@ -1082,8 +1082,6 @@
     {dragSession} {onDropCards}
     {strings}
     nav={displayedNav}
-    viewMode={projection.viewMode}
-    {onViewModeChange}
     {scope}
     activeFilterTags={projection.activeFilterTags}
     onFolderAction={handleFolderAction}
@@ -1116,6 +1114,7 @@
     onSortChange={handleSortChange}
     onGroupChange={handleGroupChange}
     onGroupCollapseCommand={handleGroupCollapseCommand}
+    {onViewModeChange}
     {onTaskSortChange}
     {onTaskGroupChange}
     onSearchQueryChange={handleSearchQueryChange}
