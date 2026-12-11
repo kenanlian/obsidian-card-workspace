@@ -80,6 +80,36 @@ describe("LeafStreamController", () => {
     expect(decodeDesktopLeafState({...saved, layout:row},DEFAULT_SETTINGS).kind).toBe("unsupported");
   });
 
+  it("adds 300 px alongside resized columns and keeps a stacked sibling at its displayed width", () => {
+    const controller = new LeafStreamController([stream("a")]);
+    controller.setSize(700, 600);
+    controller.add(stream("b"));
+    const widths = () => {
+      const {layout, width, height} = controller.getState();
+      return Object.fromEntries(tileGeometry(layout, new Set(), width, height).regions
+        .flatMap(region => region.stream ? [[region.stream, region.width]] : []));
+    };
+    expect(widths()).toEqual({ a: 700, b: 300 });
+    const row = controller.getState().layout!;
+    controller.add(stream("c"));
+    controller.place("c", { target: tileKey(row), side: "bottom" });
+    controller.resizeSplit(row.id, 0.6);
+    expect(widths()).toEqual({ a: 600, b: 400, c: 1000 });
+    controller.select("a");
+    controller.add(stream("d"));
+    const expected = { a: 600, b: 400, c: 1000, d: 300 };
+    expect(widths()).toEqual(expected);
+    controller.setSize(1300, 600);
+    expect(widths()).toEqual(expected);
+    controller.remove("d");
+    controller.reopen();
+    expect(widths()).toEqual(expected);
+    const saved = decodeDesktopLeafState(controller.toJSON(navigation()), DEFAULT_SETTINGS);
+    expect(saved.kind).toBe("ready");
+    if (saved.kind === "ready") controller.restore(saved.state);
+    expect(widths()).toEqual(expected);
+  });
+
   it("migrates v1 widths on measurement, then keeps the split ratio", () => {
     const controller = new LeafStreamController();
     controller.restore(persisted([{...stream("a"),width:300},stream("b")]));

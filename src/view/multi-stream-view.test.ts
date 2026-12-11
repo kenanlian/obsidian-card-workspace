@@ -531,10 +531,13 @@ describe("desktop leaf stream integration", () => {
     app.workspace.leftSplit = dock; (view.leaf as unknown as { getRoot: () => unknown }).getRoot = () => dock;
     vi.stubGlobal("innerWidth", 1800);
     const second = (await view.createStream({ scope: createFolderScope("", true) }))!;
-    expect(dock.setSize).not.toHaveBeenCalled();
-    view.streams.setSize(300, 800);
+    expect(dock.setSize).toHaveBeenLastCalledWith(900);
+    view.streams.setSize(1500, 800);
     view.handleStreamCommand(second, "duplicate");
-    expect(dock.setSize).toHaveBeenLastCalledWith(600 + 3 * 240 - 300);
+    expect(dock.setSize).toHaveBeenLastCalledWith(1200);
+    view.streams.setSize(1800, 800);
+    view.handleStreamCommand(second, "duplicate");
+    expect(dock.setSize).toHaveBeenLastCalledWith(1400);
     dock.setSize.mockClear(); dock.collapsed = true;
     view.handleStreamCommand(second, "duplicate");
     (view.leaf as unknown as { getRoot: () => unknown }).getRoot = () => ({}); dock.collapsed = false;

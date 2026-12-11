@@ -1,5 +1,5 @@
 /** A split owns geometry. Stream snapshots and runtimes are identified independently. */
-export type Tile = { kind: "stream"; id: string } | Split;
+export type Tile = { kind: "stream"; id: string; preferredWidth?: number } | Split;
 export interface Split { kind: "split"; id: string; axis: "x" | "y"; ratio: number; first: Tile; second: Tile }
 export type Side = "left" | "right" | "top" | "bottom";
 export interface Placement { target: string; side: Side }
@@ -30,8 +30,8 @@ export function rewrite(root: Tile, key: string, fn: (tile: Tile) => Tile | null
   return first === root.first && second === root.second ? root : { ...root, first, second };
 }
 let serial = 0;
-export function insert(root: Tile | null, id: string, place: Placement, ratio = 0.5, groupId?: string): Tile {
-  const leaf: Tile = { kind: "stream", id };
+export function insert(root: Tile | null, id: string, place: Placement, ratio = 0.5, groupId?: string, preferredWidth?: number): Tile {
+  const leaf: Tile = preferredWidth === undefined ? { kind: "stream", id } : { kind: "stream", id, preferredWidth };
   if (!root) return leaf;
   const keys = new Set(tiles(root).map(tileKey));
   while (!groupId || keys.has("split:" + groupId)) groupId = String(++serial);
@@ -40,6 +40,20 @@ export function insert(root: Tile | null, id: string, place: Placement, ratio = 
     kind: "split", id: groupId, axis: place.side === "left" || place.side === "right" ? "x" : "y",
     ratio, first: before ? leaf : target, second: before ? target : leaf,
   }))!;
+}
+/** Rebase horizontal proportions on the displayed columns before inserting another one. */
+export function withColumnWidths(tile: Tile, widths: Map<string, number>): { tile: Tile; width: number } {
+  if (tile.kind === "stream") {
+    const width = widths.get(tile.id)!;
+    return { tile: { ...tile, preferredWidth: width < MIN_WIDTH ? tile.preferredWidth ?? MIN_WIDTH : width }, width };
+  }
+  const first = withColumnWidths(tile.first, widths), second = withColumnWidths(tile.second, widths);
+  const horizontal = tile.axis === "x";
+  const width = horizontal ? first.width + second.width : Math.max(first.width, second.width);
+  return {
+    tile: { ...tile, first: first.tile, second: second.tile, ratio: horizontal ? first.width / width : tile.ratio },
+    width,
+  };
 }
 export function validTiles(value: unknown, ids: Set<string>): value is Tile | null {
   if (value === null) return ids.size === 0;
@@ -60,17 +74,23 @@ export function validTiles(value: unknown, ids: Set<string>): value is Tile | nu
 }
 export function tileGeometry(root: Tile | null, collapsed: Set<string>, width: number, height: number) {
   const regions: Region[] = [], dividers: Divider[] = [];
-  type Measure = { width: number; height: number; fixedX: boolean; fixedY: boolean };
+  type Measure = { width: number; height: number; preferredWidth: number; sized: boolean; fixedX: boolean; fixedY: boolean };
   const sizes = new Map<Tile, Measure>();
   function measure(t: Tile, axis: "x" | "y"): Measure {
     let size: Measure;
     if (t.kind === "stream") {
       const fixedX = collapsed.has(t.id) && axis === "x", fixedY = collapsed.has(t.id) && axis === "y";
-      size = { width: fixedX ? BAR : MIN_WIDTH, height: fixedY ? BAR : MIN_HEIGHT, fixedX, fixedY };
+      size = {
+        width: fixedX ? BAR : MIN_WIDTH, height: fixedY ? BAR : MIN_HEIGHT,
+        preferredWidth: fixedX ? BAR : t.preferredWidth ?? MIN_WIDTH,
+        sized: t.preferredWidth !== undefined, fixedX, fixedY,
+      };
     } else {
       const a = measure(t.first, t.axis), b = measure(t.second, t.axis);
       const horizontal = t.axis === "x";
       size = { width: horizontal ? a.width + b.width : Math.max(a.width, b.width),
+        sized: a.sized && b.sized,
+        preferredWidth: horizontal ? a.preferredWidth + b.preferredWidth : Math.max(a.preferredWidth, b.preferredWidth),
         height: horizontal ? Math.max(a.height, b.height) : a.height + b.height,
         fixedX: a.fixedX && b.fixedX, fixedY: a.fixedY && b.fixedY };
     }
@@ -92,28 +112,36 @@ export function tileGeometry(root: Tile | null, collapsed: Set<string>, width: n
     else if (secondSize[fixedDimension]) position = max;
 
     const boundary = rect[axis] + position;
-    layout(first, { ...rect, [dimension]: position }, axis);
+    // Stacked rows can have different authored widths after a column is added to just one row.
+    const rowWidth = (size: Measure) => axis === "y" && firstSize.sized && secondSize.sized
+      ? Math.max(size.width, rect.width - Math.max(firstSize.preferredWidth, secondSize.preferredWidth) + size.preferredWidth)
+      : rect.width;
+    layout(first, { ...rect, width: rowWidth(firstSize), [dimension]: position }, axis);
     if (!firstSize[fixedDimension] && !secondSize[fixedDimension]) {
       dividers.push({ ...rect, [axis]: boundary - DIVIDER_HIT_SIZE / 2, [dimension]: DIVIDER_HIT_SIZE,
         axis, id: tile.id, span, position, min, max });
     }
     const secondSpan = secondSize[fixedDimension] ? secondSize[dimension] : span - position;
-    layout(second, { ...rect, [axis]: boundary, [dimension]: secondSpan }, axis);
+    layout(second, { ...rect, width: rowWidth(secondSize), [axis]: boundary, [dimension]: secondSpan }, axis);
   }
 
   const min = root && measure(root, "x");
   if (root && min) {
     layout(root, {
       x: 0, y: 0,
-      width: min.fixedX ? min.width : Math.max(width, min.width),
+      width: min.fixedX ? min.width : Math.max(width, min.preferredWidth),
       height: min.fixedY ? min.height : Math.max(height, min.height),
     }, "x");
   }
-  return { regions, dividers, minWidth: min?.width ?? 0 };
+  return { regions, dividers, minWidth: min?.preferredWidth ?? 0 };
 }
 export function cloneLayout(root: Tile | null): Tile | null {
   if (!root) return null;
-  if (root.kind === "stream") return { kind: "stream", id: root.id };
+  if (root.kind === "stream") {
+    const { id, preferredWidth } = root;
+    return typeof preferredWidth === "number" && Number.isFinite(preferredWidth) && preferredWidth >= MIN_WIDTH
+      ? { kind: "stream", id, preferredWidth } : { kind: "stream", id };
+  }
   return { kind: "split", id: root.id, axis: root.axis, ratio: root.ratio, first: cloneLayout(root.first)!, second: cloneLayout(root.second)! };
 }
 

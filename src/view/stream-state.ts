@@ -1,4 +1,4 @@
-import { MIN_WIDTH, cloneLayout, moveTile, insert, rewrite, tileKey, tiles, validTiles, type Placement, type Tile } from "./stream-tiles";
+import { MIN_WIDTH, tileGeometry, withColumnWidths, cloneLayout, moveTile, insert, rewrite, tileKey, tiles, validTiles, type Placement, type Tile } from "./stream-tiles";
 import { normalizeGroupSpec } from "../card-grouping-settings";
 import { normalizeExpandedFolderPaths, normalizeExpandedTagPaths } from "../navigation-expansion-settings";
 import { normalizeExpandedPropertyKeys, normalizePropertyFilterClauses } from "../property-filter-settings";
@@ -70,6 +70,7 @@ export interface LeafStreamState {
 
 // V1 stored column widths with a 6px gutter between them.
 const LEGACY_ROW_GAP = 6;
+const NEW_STREAM_WIDTH = 300;
 
 /** One card column: the card minimum width plus list padding. */
 export const STREAM_DEFAULT_WIDTH = 320;
@@ -129,7 +130,7 @@ export class LeafStreamController {
   private revision = 0;
   private clock = 0;
   private readonly listeners = new Set<(state: LeafStreamState) => void>();
-  private readonly closed: { stream: StreamSnapshot; place?: Placement; ratio?: number; groupId?: string }[] = [];
+  private readonly closed: { stream: StreamSnapshot; place?: Placement; ratio?: number; groupId?: string; preferredWidth?: number }[] = [];
 
   constructor(initialStreams: StreamSnapshot[] = []) {
     if (new Set(initialStreams.map(stream => stream.id)).size !== initialStreams.length) throw new Error("Duplicate stream ID");
@@ -189,12 +190,21 @@ export class LeafStreamController {
     this.streams = tiles(this.layout).flatMap(tile => tile.kind === "stream" ? [byId.get(tile.id)!] : []);
   }
 
-  add(snapshot: StreamSnapshot, placement?: Placement, ratio?: number, groupId?: string): void {
+  add(snapshot: StreamSnapshot, placement?: Placement, ratio?: number, groupId?: string, preferredWidth?: number): void {
     if (this.streams.some(stream => stream.id === snapshot.id)) return;
     const target = placement ?? { target: this.currentStreamId ? "stream:" + this.currentStreamId : this.layout ? tileKey(this.layout) : "", side: "right" };
     if (this.layout && !tiles(this.layout).some(tile => tileKey(tile) === target.target)) return;
     this.awaitingMeasurement = false;
-    this.layout = insert(this.layout, snapshot.id, target, ratio, groupId);
+    let layout = insert(this.layout, snapshot.id, target, ratio, groupId, preferredWidth ?? (this.layout ? undefined : NEW_STREAM_WIDTH));
+    if (this.layout && ratio === undefined && (target.side === "right" || target.side === "left")) {
+      const collapsed = new Set(this.streams.filter(stream => !stream.desiredExpanded).map(stream => stream.id));
+      const { regions } = tileGeometry(this.layout, collapsed, this.width || NEW_STREAM_WIDTH, this.height);
+      const widths = new Map(regions.flatMap(region => region.stream ? [[region.stream, region.width] as const] : []));
+      if (this.maximizedStreamId) widths.set(this.maximizedStreamId, Math.max(this.width, MIN_WIDTH));
+      widths.set(snapshot.id, NEW_STREAM_WIDTH);
+      layout = withColumnWidths(layout, widths).tile;
+    }
+    this.layout = layout;
     this.maximizedStreamId = null;
     const stream = cloneStream(snapshot);
     stream.desiredExpanded = true;
@@ -297,7 +307,9 @@ export class LeafStreamController {
     const visible = this.visibleIds();
     const [stream] = this.streams.splice(index, 1);
     const key = "stream:" + id;
-    const parent = tiles(this.layout).find(t => t.kind === "split" && (tileKey(t.first) === key || tileKey(t.second) === key));
+    const entries = tiles(this.layout);
+    const removed = entries.find(tile => tileKey(tile) === key);
+    const parent = entries.find(t => t.kind === "split" && (tileKey(t.first) === key || tileKey(t.second) === key));
     this.layout = this.layout && rewrite(this.layout, key, () => null);
     this.awaitingMeasurement = false;
     if (remember) {
@@ -306,7 +318,7 @@ export class LeafStreamController {
         target: tileKey(first ? parent.second : parent.first),
         side: (parent.axis === "x" ? first ? "left" : "right" : first ? "top" : "bottom"),
       } } : {};
-      this.closed.push({ stream: cloneStream(stream), ...position });
+      this.closed.push({ stream: cloneStream(stream), preferredWidth: removed?.kind === "stream" ? removed.preferredWidth : undefined, ...position });
       if (this.closed.length > 10) this.closed.shift();
     }
     if (this.currentStreamId === id) this.selectAdjacent(index, visible.filter(value => value !== id), true);
@@ -325,7 +337,7 @@ export class LeafStreamController {
       closed.stream.id = `${original}-${suffix}`;
     }
     const place = tiles(this.layout).some(t => tileKey(t) === closed.place?.target) ? closed.place : undefined;
-    this.add(closed.stream, place, place ? closed.ratio : undefined, closed.groupId);
+    this.add(closed.stream, place, place ? closed.ratio : undefined, closed.groupId, closed.preferredWidth);
     return cloneStream(this.streams.find(stream => stream.id === closed.stream.id)!);
   }
 

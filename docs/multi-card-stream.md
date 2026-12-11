@@ -14,7 +14,7 @@ To open a particular source or duplicate a stream:
 - Choose **Open in a new card stream** from a navigation context menu. Tags and property values open over the entire vault, including subfolders, with only the chosen condition.
 - **Duplicate stream** copies the stream's browsing conditions and reading position.
 
-A new stream takes the right half of the current stream’s area and becomes the current target. Each split initially divides the available space equally. Use **Move stream to…** to choose a stream or group and a side. Groups are labeled with the titles of their members.
+Creating or duplicating a stream adds a 300 px column to the right of the target and selects it. Existing streams keep their displayed widths. The first stream in an empty pane fills the available area. Use **Move stream to…** to choose a stream or group and a side. Groups are labeled with the titles of their members.
 
 New streams start from the source's default arrangement with an empty search and filters. Repeated sources are allowed; default titles add a number to tell copies apart, and **Rename stream** changes only the stream's display name.
 
