@@ -620,7 +620,7 @@ export default class CardWorkspacePlugin extends Plugin {
     if (this.runtimePlatform.quickInputPresentation === "modal") {
       await this.settingsReadyPromise;
       if (this.disposed) return { outcome: "unavailable", reason: "host" };
-      if (this.mobileQuickInput?.isOpen()) { this.mobileQuickInput.focusDraft(); return { outcome: "ok", value: undefined }; }
+      if (this.mobileQuickInput?.isDraftOpen()) { this.mobileQuickInput.focusDraft(); return { outcome: "ok", value: undefined }; }
       if (this.mobileQuickInputOpening) return this.mobileQuickInputOpening;
       this.mobileQuickInputOpening = import("./input/MobileQuickInput").then(({ MobileQuickInput }) => {
         if (this.disposed) return { outcome: "unavailable", reason: "host" } as const;

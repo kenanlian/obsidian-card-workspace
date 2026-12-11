@@ -288,5 +288,5 @@ export class MobileQuickInput extends Modal {
   }
   dispose(): void { this.forceClose = true; this.close(); }
   focusDraft(): void { this.editor?.focus(); }
-  isOpen(): boolean { return this.alive; }
+  isDraftOpen(): boolean { return this.alive; }
 }

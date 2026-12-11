@@ -41,12 +41,13 @@ export class Plugin extends Component {
   async saveData() { this.writes++; }
 }
 export class Modal {
+  isOpen = false;
   contentEl = document.createElement("div"); modalEl = document.createElement("div");
   constructor(readonly app: unknown) { this.modalEl.append(this.contentEl); }
   setTitle(title: string) { this.modalEl.setAttribute("aria-label", title); return this; }
   onOpen() {} onClose() {}
-  open() { document.body.append(this.modalEl); this.onOpen(); }
-  close() { this.onClose(); this.modalEl.remove(); }
+  open() { if (this.isOpen) return; this.isOpen = true; document.body.append(this.modalEl); this.onOpen(); }
+  close() { if (!this.isOpen) return; this.isOpen = false; this.onClose(); this.modalEl.remove(); }
 }
 export class PluginSettingTab { containerEl = document.createElement("div"); constructor(_app: unknown, _plugin: unknown) { document.body.append(this.containerEl); } }
 class Control {

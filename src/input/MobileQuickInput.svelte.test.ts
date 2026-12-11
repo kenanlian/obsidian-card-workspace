@@ -57,14 +57,14 @@ describe("mobile draft Modal", () => {
   it("uses full Markdown source when native editor is missing and closes an empty draft immediately", () => {
     expect(document.querySelector<HTMLButtonElement>(".fce-quick-input-template")!.hidden).toBe(true);
     expect(field()).not.toBeNull(); expect(document.activeElement).toBe(field()); expect(send().disabled).toBe(true);
-    modal.close(); expect(modal.isOpen()).toBe(false);
+    modal.close(); expect(modal.isDraftOpen()).toBe(false);
   });
   it("keeps a modified nonempty draft until compatible confirmation is accepted", () => {
     text("---\ntags: [中文]\n---\n草稿");
     field().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    expect(modal.isOpen()).toBe(true); expect(state.confirmations).toHaveLength(1);
+    expect(modal.isDraftOpen()).toBe(true); expect(state.confirmations).toHaveLength(1);
     state.confirmations[0].cancel(); expect(field().value).toContain("草稿");
-    modal.close(); state.confirmations[1].discard(); expect(modal.isOpen()).toBe(false);
+    modal.close(); state.confirmations[1].discard(); expect(modal.isDraftOpen()).toBe(false);
   });
   it("blocks composition sends and duplicate pending sends, preserving the frozen request for retry", async () => {
     text("一次写入");
@@ -74,9 +74,9 @@ describe("mobile draft Modal", () => {
     let reject!: (error: unknown) => void;
     submit.mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail; }));
     send().click(); send().click(); expect(submit).toHaveBeenCalledOnce(); expect(field().readOnly).toBe(true);
-    const request = submit.mock.calls[0][0]; modal.close(); expect(modal.isOpen()).toBe(true); expect(notify).toHaveBeenCalledWith(getUiStrings("zh").mobile.wait);
-    reject(new Error("write failed")); await tick(); expect(modal.isOpen()).toBe(true); expect(field().readOnly).toBe(true);
-    send().click(); await tick(); expect(submit).toHaveBeenCalledTimes(2); expect(submit.mock.calls[1][0]).toBe(request); expect(modal.isOpen()).toBe(false);
+    const request = submit.mock.calls[0][0]; modal.close(); expect(modal.isDraftOpen()).toBe(true); expect(notify).toHaveBeenCalledWith(getUiStrings("zh").mobile.wait);
+    reject(new Error("write failed")); await tick(); expect(modal.isDraftOpen()).toBe(true); expect(field().readOnly).toBe(true);
+    send().click(); await tick(); expect(submit).toHaveBeenCalledTimes(2); expect(submit.mock.calls[1][0]).toBe(request); expect(modal.isDraftOpen()).toBe(false);
   });
   it("never focuses on ordinary draft edits or pending UI updates and removes viewport listeners", () => {
     const focus = vi.spyOn(HTMLElement.prototype, "focus"), remove = vi.spyOn(window, "removeEventListener");

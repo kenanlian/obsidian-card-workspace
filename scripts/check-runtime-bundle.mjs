@@ -102,6 +102,14 @@ try {
     assert.equal(fixture.created.length, 1, "Repeated Send must write once through the plugin coordinator");
     assert.equal(fixture.created[0].content, "Mobile merge submission");
     assert.equal(win.document.querySelectorAll(".fce-mobile-quick-input").length, 0);
+    for (const previousAction of ["sending", "cancelling"]) {
+      assert.equal((await plugin.openQuickInput()).outcome, "ok");
+      const reopened = win.document.querySelector(".fce-mobile-quick-input");
+      assert(reopened, `Quick input must reopen after ${previousAction}`);
+      assert.equal(reopened.querySelector(".fce-mobile-draft-source").value, "");
+      reopened.querySelector(".fce-quick-input-cancel").click();
+      assert.equal(win.document.querySelectorAll(".fce-mobile-quick-input").length, 0);
+    }
     assert.equal(plugin.runtimePlatform.quickInputDesktop().outcome, "unavailable");
   assert.equal((await plugin.openNoteFromCard("note.md", "new-window")).outcome, "unavailable");
   assert.equal((await plugin.runtimePlatform.openWindow()).outcome, "unavailable");
