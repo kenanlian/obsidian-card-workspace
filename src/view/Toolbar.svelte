@@ -707,7 +707,20 @@
           <span class="fce-toolbar-scope-text">{scopeText}</span>
         </div>
       {/if}
-      {#if taskViewAvailable}
+      {#if taskViewAvailable && runtimeDevice !== "desktop"}
+        <button
+          type="button"
+          role="switch"
+          class="fce-view-mode-toggle"
+          aria-label={strings.tasks.view.toggle}
+          aria-checked={taskMode}
+          onclick={() => onViewModeChange?.({ mode: taskMode ? "cards" : "tasks" })}
+          use:applyTooltip={strings.tasks.view.toggle}
+        >
+          <span class="fce-view-mode-icon" aria-hidden="true" use:applyIcon={"list-checks"}></span>
+          <span class="fce-mode-switch" aria-hidden="true"></span>
+        </button>
+      {:else if taskViewAvailable}
         <div class="fce-view-mode-switcher" role="radiogroup" aria-label={strings.tasks.view.switcherLabel}>
           <button
             type="button"

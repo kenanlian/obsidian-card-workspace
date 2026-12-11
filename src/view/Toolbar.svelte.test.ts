@@ -1452,6 +1452,8 @@ describe("Toolbar.svelte task view", () => {
     resetObsidianMenuInstances();
   });
 
+  afterEach(() => vi.unstubAllGlobals());
+
   function getModeSwitcher(): HTMLElement | null {
     return document.querySelector<HTMLElement>(".fce-view-mode-switcher");
   }
@@ -1505,6 +1507,24 @@ describe("Toolbar.svelte task view", () => {
     tasksOption.click();
     cardsOption.click();
     expect(captured.modes).toEqual(["tasks", "cards"]);
+  });
+
+  it.each([
+    ["phone", "cards"], ["phone", "tasks"], ["tablet", "cards"], ["tablet", "tasks"],
+  ] as const)("renders one task switch on %s in %s mode", async (runtimeDevice, viewMode) => {
+    const captured = taskCallbacks();
+    vi.stubGlobal("ResizeObserver", class {
+      observe() {}
+      disconnect() {}
+    });
+    mountToolbar({ runtimeDevice, viewMode, taskViewAvailable: true }, captured.callbacks);
+    await tick();
+    const toggle = document.querySelector<HTMLButtonElement>('.fce-header button[role="switch"]')!;
+    expect(getModeSwitcher()).toBeNull();
+    expect(toggle.getAttribute("aria-label")).toBe(taskStrings.toggle);
+    expect(toggle.getAttribute("aria-checked")).toBe(String(viewMode === "tasks"));
+    toggle.click();
+    expect(captured.modes).toEqual([viewMode === "tasks" ? "cards" : "tasks"]);
   });
 
   it("shows only task actions and relabels search in task mode", async () => {
@@ -1572,7 +1592,7 @@ describe("Toolbar.svelte task view", () => {
     const actions = createCapturedCallbacks();
     mountToolbar({ runtimeDevice: "phone", taskViewAvailable: true, viewMode: "tasks" }, { ...captured.callbacks, ...actions.callbacks });
     await tick();
-    expect(getModeSwitcher()).not.toBeNull();
+    expect(document.querySelector('.fce-header button[role="switch"]')).not.toBeNull();
     document.querySelector<HTMLButtonElement>(".fce-toolbar-more")?.click();
     await tick();
     const menu = getObsidianMenuInstances().at(-1)!;
