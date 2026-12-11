@@ -684,6 +684,7 @@
         <button
           type="button"
           class="clickable-icon fce-toolbar-button"
+          data-fce-nav-toggle
           aria-label={navVisible ? toolbarStrings.navPane.collapsePane : toolbarStrings.navPane.expandPane}
           aria-pressed={navVisible}
           onclick={() => onToggleNavPane?.()}

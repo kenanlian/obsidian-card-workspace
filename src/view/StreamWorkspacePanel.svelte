@@ -1,6 +1,9 @@
 <script lang="ts">
+  import { trackNavigationPeek } from "./navigation-peek";
+  import type { NavigationIntent } from "./navigation-model";
   import { setIcon } from "obsidian";
   import { untrack } from "svelte";
+  import { cubicOut } from "svelte/easing";
   import { NEW_CARD_STREAM_ICON } from "../icons";
   import FolderCardPanel from "./FolderCardPanel.svelte";
   import NavigationPane from "./NavigationPane.svelte";
@@ -51,6 +54,30 @@
       navState = { nav, strings, scope, activeFilterTags, uiFontSize, uiDensity };
     }));
   });
+  let workspaceEl: HTMLDivElement | undefined = $state();
+  let peekTop = $state<number | null>(null);
+  let peek: ReturnType<typeof trackNavigationPeek> | undefined;
+  $effect(() => {
+    if (!workspaceEl || !navigationModel || showSources) return;
+    peek = trackNavigationPeek(workspaceEl, top => { peekTop = top; }, () => { peekTop = null; });
+    return () => { peek?.destroy(); peek = undefined; };
+  });
+  function slideNavigation(node: HTMLElement) {
+    if (!node.classList.contains("is-peeking") || typeof node.animate !== "function"
+      || node.ownerDocument.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      return { duration: 0 };
+    }
+    return {
+      duration: peekTop === null ? 180 : 110,
+      easing: cubicOut,
+      css: (_progress: number, remaining: number) => `transform: translateX(-${remaining * 100}%);`,
+    };
+  }
+  function navigationIntent(intent: NavigationIntent) {
+    const row = intent.type === "activate" && navState?.nav.projection.rows.find(row => row.id === intent.rowId);
+    (workspace.navProps.onNavigationIntent as ((intent: NavigationIntent) => void) | undefined)?.(intent);
+    if (row && (row.kind === "folder" || row.kind === "box" || row.kind === "favorite")) peek?.close();
+  }
   function measureRoot(node: HTMLDivElement) {
     const report = () => untrack(() => (workspace.navProps.onShellResize as ((width: number) => void) | undefined)?.(node.clientWidth));
     report();
@@ -200,10 +227,10 @@
   <button type="button" class="fce-stream-create-button" onclick={onCreate}><span aria-hidden="true" use:setIcon={NEW_CARD_STREAM_ICON}></span>{label}</button>
 {/snippet}
 
-<div class="fce-stream-workspace" class:is-single={single} class:is-source-visible={showSources} use:measureRoot>
-  {#if showSources && navState}
-    <div class="fce-stream-navigation fce-shell" data-fce-font-size={navState.uiFontSize ?? "default"} data-fce-density={navState.uiDensity ?? "default"}>
-      <NavigationPane {...workspace.navProps} strings={navState.strings} nav={{ ...navState.nav, visible: true }} scope={navState.scope} activeFilterTags={navState.activeFilterTags} />
+<div class="fce-stream-workspace" bind:this={workspaceEl} class:is-single={single} class:is-source-visible={showSources} use:measureRoot>
+  {#if (showSources || peekTop !== null) && navState}
+    <div class="fce-stream-navigation fce-shell" transition:slideNavigation class:is-peeking={!showSources} style:--fce-peek-top={`${peekTop ?? 0}px`} data-fce-font-size={navState.uiFontSize ?? "default"} data-fce-density={navState.uiDensity ?? "default"}>
+      <NavigationPane {...workspace.navProps} onNavigationIntent={navigationIntent} onToggleNavPane={showSources ? workspace.navProps.onToggleNavPane as (() => void) : () => peek?.close()} strings={navState.strings} nav={{ ...navState.nav, visible: true }} scope={navState.scope} activeFilterTags={navState.activeFilterTags} />
     </div>
   {/if}
   <div class="fce-stream-stage" class:is-hidden={!showStage} class:has-multiple={multiple} class:is-reordering={draggingId !== null} bind:this={stageEl} use:measureStage onclickcapture={swallowDragClick}>
@@ -214,7 +241,7 @@
         <p>{labels.empty}</p>
         {@render createButton(labels.create)}
         {#if workspace.recentlyClosedCount > 0}<button type="button" onclick={onReopen}>{labels.reopen}</button>{/if}
-        {#if !showSources}<button type="button" onclick={onToggleNav}>{labels.toggleNavigation}</button>{/if}
+        {#if !showSources}<button type="button" data-fce-nav-toggle onclick={onToggleNav}>{labels.toggleNavigation}</button>{/if}
       </div>
     {/if}
     {#each items as entry, index (entry.id)}

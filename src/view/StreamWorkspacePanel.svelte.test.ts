@@ -128,6 +128,40 @@ beforeEach(() => {
 });
 afterEach(async () => { for (const component of components) await unmount(component); components = []; document.body.innerHTML = ""; vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 describe("StreamWorkspacePanel", () => {
+ it("previews shared navigation below the toggle while keeping the narrow card stage mounted", async () => {
+  vi.useFakeTimers();
+  try {
+   const state = createWorkspace();
+   const model = createStreamPanelModel({ ...state, navigationVisible: false, singlePane: true });
+   const target = await render({ model });
+   const stage = target.querySelector<HTMLElement>(".fce-stream-stage")!;
+   const toggle = stage.querySelector<HTMLElement>("[data-fce-nav-toggle]")!;
+   vi.spyOn(toggle, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 10, 24, 24));
+   function hover(element: HTMLElement, x: number, pointerType: string) {
+    const event = new MouseEvent("pointermove", { bubbles: true, clientX: x });
+    Object.defineProperty(event, "pointerType", { value: pointerType });
+    element.dispatchEvent(event);
+   }
+   hover(stage, 2, "touch");
+   await vi.advanceTimersByTimeAsync(300);
+   expect(target.querySelector(".is-peeking")).toBeNull();
+   hover(toggle, 16, "mouse");
+   await vi.advanceTimersByTimeAsync(150);
+   expect(target.querySelector<HTMLElement>(".is-peeking")?.style.getPropertyValue("--fce-peek-top")).toBe("42px");
+   expect(stage.classList.contains("is-hidden")).toBe(false);
+   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+   await tick();
+   expect(target.querySelector(".is-peeking")).toBeNull();
+   hover(stage, 2, "mouse");
+   await vi.advanceTimersByTimeAsync(250);
+   expect(target.querySelector(".is-peeking")).not.toBeNull();
+   model.setState({ ...model.getState(), navigationVisible: true });
+   await tick();
+   expect(target.querySelectorAll(".fce-stream-navigation")).toHaveLength(1);
+   expect(target.querySelector(".is-peeking")).toBeNull();
+   expect(stage.classList.contains("is-hidden")).toBe(true);
+  } finally { vi.useRealTimers(); }
+ });
  it("shows the new-stream action first in the navigation header group", async () => {
   const state = createWorkspace();
   const onClick = vi.fn();

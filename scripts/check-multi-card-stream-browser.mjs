@@ -240,7 +240,7 @@ try {
  await page.waitForFunction(()=>document.querySelector('.fce-stream-stage').scrollTop>0);
  assert.equal(await page.locator('.fce-stream-workspace').evaluate(node => node.scrollWidth <= node.clientWidth), true);
  await page.evaluate(() => window.updateStreams({ layout:null,entries: [] }));
- await page.getByRole('button', { name: 'New stream…', exact: true }).click();
+ await page.getByRole('button', { name: 'New card stream', exact: true }).click();
  await page.getByRole('button', { name: 'Reopen closed stream', exact: true }).click();
  await page.getByRole('button', { name: 'Toggle source navigation', exact: true }).click();
  assert.deepEqual(await page.evaluate(() => window.events.slice(-2).map(event => event.command)), ['create', 'reopen']);
