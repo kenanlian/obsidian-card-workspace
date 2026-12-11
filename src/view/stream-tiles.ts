@@ -5,9 +5,10 @@ export type Side = "left" | "right" | "top" | "bottom";
 export interface Placement { target: string; side: Side }
 export interface Rect { x: number; y: number; width: number; height: number }
 export interface Region extends Rect { key: string; axis: "x" | "y"; stream?: string }
-export interface Divider extends Rect { id: string; axis: "x" | "y"; position: number; span: number; min: number; max: number }
+export interface Divider extends Rect { id: string; axis: "x" | "y"; streamId?: string; position: number; span: number; min: number; max: number }
 const DIVIDER_HIT_SIZE = 6;
 export const MIN_WIDTH = 240;
+export const MAX_COLUMN_WIDTH = 4000;
 const MIN_HEIGHT = 160;
 const BAR = 28;
 export const tileKey = (t: Tile) => t.kind + ":" + t.id;
@@ -72,7 +73,7 @@ export function validTiles(value: unknown, ids: Set<string>): value is Tile | nu
   }
   return found.size === ids.size;
 }
-export function tileGeometry(root: Tile | null, collapsed: Set<string>, width: number, height: number) {
+export function tileGeometry(root: Tile | null, collapsed: Set<string>, width: number, height: number, legacyProportions = false) {
   const regions: Region[] = [], dividers: Divider[] = [];
   type Measure = { width: number; height: number; preferredWidth: number; sized: boolean; fixedX: boolean; fixedY: boolean };
   const sizes = new Map<Tile, Measure>();
@@ -97,9 +98,16 @@ export function tileGeometry(root: Tile | null, collapsed: Set<string>, width: n
     sizes.set(t, size);
     return size;
   }
-  function layout(tile: Tile, rect: Rect, parentAxis: "x" | "y") {
+  function layout(tile: Tile, rect: Rect, parentAxis: "x" | "y", hasRightNeighbor = false) {
     regions.push({ ...rect, key: tileKey(tile), axis: parentAxis, stream: tile.kind === "stream" ? tile.id : undefined });
-    if (tile.kind === "stream") return;
+    if (tile.kind === "stream") {
+      if (hasRightNeighbor && !collapsed.has(tile.id)) {
+        dividers.push({ ...rect, x: rect.x + rect.width - DIVIDER_HIT_SIZE / 2, width: DIVIDER_HIT_SIZE,
+          id: tileKey(tile), streamId: tile.id, axis: "x", position: rect.width, span: rect.width,
+          min: MIN_WIDTH, max: Math.max(MAX_COLUMN_WIDTH, rect.width) });
+      }
+      return;
+    }
 
     const { axis, first, second } = tile;
     const dimension = axis === "x" ? "width" : "height";
@@ -107,7 +115,9 @@ export function tileGeometry(root: Tile | null, collapsed: Set<string>, width: n
     const firstSize = sizes.get(first)!, secondSize = sizes.get(second)!;
     const span = rect[dimension];
     const min = firstSize[dimension], max = span - secondSize[dimension];
-    let position = Math.max(min, Math.min(max, Math.round(span * tile.ratio)));
+    const firstSpan = axis === "x" && !legacyProportions && firstSize.sized
+      ? firstSize.preferredWidth : Math.round(span * tile.ratio);
+    let position = Math.max(min, Math.min(max, firstSpan));
     if (firstSize[fixedDimension]) position = min;
     else if (secondSize[fixedDimension]) position = max;
 
@@ -116,13 +126,13 @@ export function tileGeometry(root: Tile | null, collapsed: Set<string>, width: n
     const rowWidth = (size: Measure) => axis === "y" && firstSize.sized && secondSize.sized
       ? Math.max(size.width, rect.width - Math.max(firstSize.preferredWidth, secondSize.preferredWidth) + size.preferredWidth)
       : rect.width;
-    layout(first, { ...rect, width: rowWidth(firstSize), [dimension]: position }, axis);
-    if (!firstSize[fixedDimension] && !secondSize[fixedDimension]) {
+    layout(first, { ...rect, width: rowWidth(firstSize), [dimension]: position }, axis, axis === "x" ? !secondSize.fixedX : hasRightNeighbor);
+    if (axis === "y" && !firstSize[fixedDimension] && !secondSize[fixedDimension]) {
       dividers.push({ ...rect, [axis]: boundary - DIVIDER_HIT_SIZE / 2, [dimension]: DIVIDER_HIT_SIZE,
         axis, id: tile.id, span, position, min, max });
     }
     const secondSpan = secondSize[fixedDimension] ? secondSize[dimension] : span - position;
-    layout(second, { ...rect, width: rowWidth(secondSize), [axis]: boundary, [dimension]: secondSpan }, axis);
+    layout(second, { ...rect, width: rowWidth(secondSize), [axis]: boundary, [dimension]: secondSpan }, axis, hasRightNeighbor);
   }
 
   const min = root && measure(root, "x");
@@ -151,7 +161,10 @@ export function moveTile(root: Tile, id: string, placement: Placement): Tile | n
   const after = target && rewrite(target, source, () => null);
   if (!after) return null;
   const remaining = rewrite(root, source, () => null);
-  return insert(remaining, id, { ...placement, target: tileKey(after) });
+  const moved = tiles(root).find(tile => tileKey(tile) === source);
+  const horizontal = placement.side === "left" || placement.side === "right";
+  const width = horizontal && moved?.kind === "stream" ? moved.preferredWidth : undefined;
+  return insert(remaining, id, { ...placement, target: tileKey(after) }, undefined, undefined, width);
 }
 
 function edge(region: Rect, side: Side): number {

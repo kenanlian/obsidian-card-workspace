@@ -61,10 +61,10 @@ describe("LeafStreamController", () => {
       return tileGeometry(state.layout, new Set(state.streams.filter(s => !s.desiredExpanded).map(s => s.id)),state.width,state.height);
     };
     const region = (id: string) => geometry().regions.find(r => r.stream === id);
-    expect(region("a")).toMatchObject({width:500,height:400});
+    expect(region("a")).toMatchObject({width:300,height:400});
     expect(region("c")).toMatchObject({x:0,y:400,width:1000,height:400});
-    controller.resizeSplit(row.id,0.3);
-    expect(region("a")?.width).toBe(300);
+    controller.resizeColumn("a", 350);
+    expect(region("a")?.width).toBe(350);
     controller.setExpanded("c",false);
     expect(region("c")?.height).toBe(28);
     controller.select("c");
@@ -93,13 +93,13 @@ describe("LeafStreamController", () => {
     const row = controller.getState().layout!;
     controller.add(stream("c"));
     controller.place("c", { target: tileKey(row), side: "bottom" });
-    controller.resizeSplit(row.id, 0.6);
-    expect(widths()).toEqual({ a: 600, b: 400, c: 1000 });
+    controller.resizeColumn("a", 600);
+    expect(widths()).toEqual({ a: 600, b: 300, c: 1000 });
     controller.select("a");
     controller.add(stream("d"));
-    const expected = { a: 600, b: 400, c: 1000, d: 300 };
+    const expected = { a: 600, b: 300, c: 1000, d: 300 };
     expect(widths()).toEqual(expected);
-    controller.setSize(1300, 600);
+    controller.setSize(1200, 600);
     expect(widths()).toEqual(expected);
     controller.remove("d");
     controller.reopen();
@@ -110,13 +110,58 @@ describe("LeafStreamController", () => {
     expect(widths()).toEqual(expected);
   });
 
-  it("migrates v1 widths on measurement, then keeps the split ratio", () => {
+  it("gives only surplus space to the last expanded column and scrolls below the saved total", () => {
+    const controller = new LeafStreamController([stream("a")]);
+    controller.setSize(450, 600);
+    controller.add(stream("b"));
+    controller.add(stream("c"));
+    function widths() {
+      const state = controller.getState();
+      const collapsed = new Set(state.streams.filter(s => !s.desiredExpanded).map(s => s.id));
+      return tileGeometry(state.layout, collapsed, state.width, 600).regions.filter(r => r.stream).map(r => r.width);
+    }
+    controller.setSize(1200, 600);
+    expect(widths()).toEqual([450, 300, 450]);
+    const saved = controller.toJSON(navigation());
+    controller.setSize(1050, 600);
+    expect(widths()).toEqual([450, 300, 300]);
+    controller.setSize(900, 600);
+    controller.restore(saved);
+    expect(widths()).toEqual([450, 300, 300]);
+    controller.resizeColumn("a", 510);
+    expect(widths()).toEqual([510, 300, 300]);
+    controller.setSize(1200, 600);
+    expect(widths()).toEqual([510, 300, 390]);
+    controller.setExpanded("c", false);
+    expect(widths()).toEqual([510, 662, 28]);
+  });
+
+  it("recovers previously dragged V2 proportions before assigning viewport surplus", () => {
+    const controller = new LeafStreamController();
+    controller.restore({ ...persisted([stream("a"), stream("b")]), version: 2,
+      layout: { kind: "split", id: "old", axis: "x", ratio: 0.4,
+        first: { kind: "stream", id: "a", preferredWidth: 500 },
+        second: { kind: "stream", id: "b", preferredWidth: 300 } } });
+    controller.setSize(1000, 600);
+    expect(controller.getState().layout).toMatchObject({
+      first: { preferredWidth: 320 }, second: { preferredWidth: 480 },
+    });
+    const saved = controller.toJSON(navigation());
+    const restored = new LeafStreamController();
+    const decoded = decodeDesktopLeafState(saved, DEFAULT_SETTINGS);
+    expect(decoded.kind).toBe("ready");
+    if (decoded.kind === "ready") restored.restore(decoded.state);
+    restored.setSize(700, 600);
+    expect(restored.getState().layout).toEqual(controller.getState().layout);
+  });
+
+  it("migrates v1 proportions at the first measurement and retains the resulting column widths", () => {
     const controller = new LeafStreamController();
     controller.restore(persisted([{...stream("a"),width:300},stream("b")]));
     controller.setSize(1006,600);
-    expect(controller.getState().layout).toMatchObject({axis:"x",ratio:0.3});
+    expect(controller.getState().layout).toMatchObject({axis:"x",first:{preferredWidth:302}});
     controller.setSize(1506,600);
-    expect(controller.getState().layout).toMatchObject({ratio:0.3});
+    expect(controller.getState().layout).toMatchObject({first:{preferredWidth:302}});
   });
 
   it("uses the next effective tile then the previous tile when collapsing or closing current", () => {

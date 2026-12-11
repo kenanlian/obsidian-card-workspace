@@ -98,6 +98,7 @@ function createWorkspace(): StreamPanelState {
 type RenderProps = {
  model: ReturnType<typeof createStreamPanelModel>; onSelect?: (id: string) => void;
  onCommand?: (id: string, command: import("./stream-panel-model").StreamCommand, anchor?: HTMLElement) => void;
+ onColumnResize?: (id: string, width: number) => void;
  onResize?: (width: number, height: number) => void; onSplitResize?: (id: string, width: number) => void;
  onPlace?: (id: string, place: import("./stream-tiles").Placement) => void; onCreate?: () => void; onReopen?: () => void; onToggleNav?: () => void;
 };
@@ -259,14 +260,14 @@ describe("StreamWorkspacePanel", () => {
   expect(onCommand).toHaveBeenLastCalledWith("two", "close");
  });
  it("resizes one stream from its splitter and reports available stage measurements", async () => {
-  const onResize = vi.fn(), onSplitResize = vi.fn(), onShellResize = vi.fn();
+  const onResize = vi.fn(), onColumnResize = vi.fn(), onSplitResize = vi.fn(), onShellResize = vi.fn();
   const state = createWorkspace(); state.navProps = { onShellResize };
-  const target = await render({ model: createStreamPanelModel(state), onResize, onSplitResize });
+  const target = await render({ model: createStreamPanelModel(state), onResize, onColumnResize, onSplitResize });
   expect(onShellResize).toHaveBeenCalledWith(1100); expect(onResize).toHaveBeenCalledWith(1100, 700);
   const splitters = target.querySelectorAll<HTMLElement>('[role="separator"].fce-stream-splitter');
   expect(splitters).toHaveLength(2);
   splitters[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-  expect(onSplitResize).toHaveBeenLastCalledWith("cols", 566/1100);
+  expect(onColumnResize).toHaveBeenLastCalledWith("one", 566);
   splitters[1].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", shiftKey: true, bubbles: true }));
   expect(onSplitResize).toHaveBeenLastCalledWith("rows", 302/700);
  });

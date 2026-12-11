@@ -17,11 +17,12 @@
     onCreate?: () => void;
     onReopen?: () => void;
     onResize?: (width: number, height: number) => void;
+    onColumnResize?: (id: string, width: number) => void;
     onSplitResize?: (id: string, ratio: number) => void;
     onPlace?: (id: string, placement: Placement) => void;
     onToggleNav?: () => void;
   }
-  let { model, onSelect, onCommand, onCreate, onReopen, onResize, onSplitResize, onPlace, onToggleNav }: Props = $props();
+  let { model, onSelect, onCommand, onCreate, onReopen, onResize, onColumnResize, onSplitResize, onPlace, onToggleNav }: Props = $props();
   let workspace = $state.raw<StreamPanelState>(untrack(() => model.getState()));
   type NavigationState = Pick<PanelModelState, "nav" | "strings" | "scope">
     & Pick<PanelModelState["projection"], "activeFilterTags">
@@ -139,7 +140,8 @@
   let resizing: { pointerId: number; start: number; split: Divider } | null = null;
   function resize(split: Divider, delta: number) {
     const position = Math.max(split.min, Math.min(split.max, split.position + delta));
-    onSplitResize?.(split.id, position / split.span);
+    if (split.streamId) onColumnResize?.(split.streamId, position);
+    else onSplitResize?.(split.id, position / split.span);
   }
   function startResize(event: PointerEvent, split: Divider) {
     if (event.button !== 0) return;
@@ -279,7 +281,7 @@
         </section>
       {/if}
     {/each}
-    {#each geometry.dividers as split (split.id)}
+    {#each geometry.dividers as split (split.axis + split.id)}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <div class="fce-stream-splitter" style={bounds(split)} role="separator" tabindex="0" aria-label={labels.resize} aria-describedby={helpId}

@@ -1,4 +1,4 @@
-import { MIN_WIDTH, tileGeometry, withColumnWidths, cloneLayout, moveTile, insert, rewrite, tileKey, tiles, validTiles, type Placement, type Tile } from "./stream-tiles";
+import { MIN_WIDTH, MAX_COLUMN_WIDTH, tileGeometry, withColumnWidths, cloneLayout, moveTile, insert, rewrite, tileKey, tiles, validTiles, type Placement, type Tile } from "./stream-tiles";
 import { normalizeGroupSpec } from "../card-grouping-settings";
 import { normalizeExpandedFolderPaths, normalizeExpandedTagPaths } from "../navigation-expansion-settings";
 import { normalizeExpandedPropertyKeys, normalizePropertyFilterClauses } from "../property-filter-settings";
@@ -54,7 +54,7 @@ export interface DesktopLeafStateV1 {
   navigation: LeafNavigationState;
 }
 
-export interface DesktopLeafStateV2 extends Omit<DesktopLeafStateV1, "version"> { version: 2; layout: Tile | null }
+export interface DesktopLeafStateV2 extends Omit<DesktopLeafStateV1, "version"> { version: 2; layout: Tile | null; independentColumns?: true }
 
 export interface LeafStreamState {
   layout: Tile | null;
@@ -74,7 +74,7 @@ const NEW_STREAM_WIDTH = 300;
 
 /** One card column: the card minimum width plus list padding. */
 export const STREAM_DEFAULT_WIDTH = 320;
-export const STREAM_MAX_WIDTH = 4000;
+export const STREAM_MAX_WIDTH = MAX_COLUMN_WIDTH;
 
 function clampWidth(width: number): number {
   return Math.round(Math.max(MIN_WIDTH, Math.min(STREAM_MAX_WIDTH, width)));
@@ -122,6 +122,7 @@ function equal(left: unknown, right: unknown): boolean {
 export class LeafStreamController {
   private layout: Tile | null = null;
   private awaitingMeasurement = false;
+  private pendingColumnMigration = false;
   private streams: StreamSnapshot[];
   private currentStreamId: string | null;
   private maximizedStreamId: string | null = null;
@@ -135,6 +136,7 @@ export class LeafStreamController {
   constructor(initialStreams: StreamSnapshot[] = []) {
     if (new Set(initialStreams.map(stream => stream.id)).size !== initialStreams.length) throw new Error("Duplicate stream ID");
     this.streams = initialStreams.map(cloneStream);
+    this.pendingColumnMigration = initialStreams.length > 0;
     this.layout = this.legacyLayout();
     this.currentStreamId = this.streams.find(stream => stream.desiredExpanded)?.id ?? null;
     this.clock = this.streams.reduce((clock, stream) => Math.max(clock, stream.lastActive), 0);
@@ -205,6 +207,7 @@ export class LeafStreamController {
       layout = withColumnWidths(layout, widths).tile;
     }
     this.layout = layout;
+    this.pendingColumnMigration = false;
     this.maximizedStreamId = null;
     const stream = cloneStream(snapshot);
     stream.desiredExpanded = true;
@@ -284,11 +287,41 @@ export class LeafStreamController {
     if (!this.layout || !this.streams.some(s => s.id === id)) return;
     const layout = moveTile(this.layout, id, placement);
     if (!layout) return;
+    // A stream moved above or below a group takes the target row width. Save it
+    // before later resizes so changes to another row cannot change this width.
     this.layout = layout;
+    if (placement.side === "top" || placement.side === "bottom") {
+      const collapsed = new Set(this.streams.filter(stream => !stream.desiredExpanded).map(stream => stream.id));
+      const { regions } = tileGeometry(layout, collapsed, this.width, this.height);
+      const region = regions.find(r => r.stream === id);
+      if (region) this.layout = rewrite(layout, region.key, tile => ({ ...tile, preferredWidth: region.width }));
+    }
     this.awaitingMeasurement = false;
     this.maximizedStreamId = null;
     this.sortByLayout();
     this.publish();
+  }
+
+  resizeColumn(id: string, width: number): void {
+    if (!this.layout || !Number.isFinite(width)) return;
+    const preferredWidth = Math.max(MIN_WIDTH, Math.round(width));
+    const next = rewrite(this.layout, "stream:" + id, tile =>
+      tile.kind === "stream" && tile.preferredWidth !== preferredWidth ? { ...tile, preferredWidth } : tile);
+    if (next === this.layout) return;
+    this.layout = next;
+    this.publish();
+  }
+
+  private migrateMeasuredColumns(): void {
+    if (!this.pendingColumnMigration || this.width <= 0 || !this.layout) return;
+    const collapsed = new Set(this.streams.filter(stream => !stream.desiredExpanded).map(stream => stream.id));
+    // Older V2 saves have manual split ratios and may also have a saved width
+    // budget. Apply those ratios at that budget, excluding viewport surplus.
+    const hasBudget = tiles(this.layout).every(tile => tile.kind === "split" || tile.preferredWidth !== undefined);
+    const { regions } = tileGeometry(this.layout, collapsed, hasBudget ? 0 : this.width, this.height, true);
+    const widths = new Map(regions.flatMap(region => region.stream ? [[region.stream, region.width] as const] : []));
+    this.layout = withColumnWidths(this.layout, widths).tile;
+    this.pendingColumnMigration = false;
   }
 
   resizeSplit(id: string, ratio: number): void {
@@ -347,6 +380,7 @@ export class LeafStreamController {
     if (nextWidth === this.width && nextHeight === this.height) return;
     this.width = nextWidth; this.height = nextHeight;
     if (this.awaitingMeasurement && nextWidth > 0) { this.layout = this.legacyLayout(); this.awaitingMeasurement = false; }
+    this.migrateMeasuredColumns();
     this.publish();
   }
 
@@ -371,6 +405,8 @@ export class LeafStreamController {
     this.streams = state.streams.map(cloneStream);
     this.awaitingMeasurement = state.version === 1 && this.width === 0;
     this.layout = state.version === 2 ? cloneLayout(state.layout) : this.legacyLayout();
+    this.pendingColumnMigration = this.layout !== null && (state.version === 1 || !state.independentColumns);
+    this.migrateMeasuredColumns();
     this.sortByLayout();
     this.currentStreamId = state.currentStreamId;
     this.maximizedStreamId = state.maximizedStreamId;
@@ -381,7 +417,7 @@ export class LeafStreamController {
 
   toJSON(navigation: LeafNavigationState): DesktopLeafStateV1 | DesktopLeafStateV2 {
     return {
-      ...(this.awaitingMeasurement ? {version: 1 as const} : {version: 2 as const, layout: cloneLayout(this.layout)}), streams: this.streams.map(cloneStream), currentStreamId: this.currentStreamId,
+      ...(this.awaitingMeasurement ? {version: 1 as const} : {version: 2 as const, ...(!this.pendingColumnMigration && { independentColumns: true as const }), layout: cloneLayout(this.layout)}), streams: this.streams.map(cloneStream), currentStreamId: this.currentStreamId,
       maximizedStreamId: this.maximizedStreamId, navigation: cloneNavigation(navigation),
     };
   }
@@ -537,7 +573,7 @@ export function decodeDesktopLeafState(value: unknown, settings: PluginSettings)
   return {
     kind: "ready",
     state: {
-      ...(raw.version === 2 ? {version: 2 as const, layout: layout as Tile | null} : {version: 1 as const}), streams, currentStreamId: raw.currentStreamId, maximizedStreamId,
+      ...(raw.version === 2 ? {version: 2 as const, ...(raw.independentColumns === true && { independentColumns: true as const }), layout: layout as Tile | null} : {version: 1 as const}), streams, currentStreamId: raw.currentStreamId, maximizedStreamId,
       navigation: {
         width: Math.max(NAV_PANE_WIDTH_MIN, Math.min(NAV_PANE_WIDTH_MAX, finite(navigation.width, settings.navPaneWidth))),
         collapsed: typeof navigation.collapsed === "boolean" ? navigation.collapsed : settings.navPaneCollapsed,

@@ -349,6 +349,7 @@ export class FolderCardView extends ItemView implements HoverParent {
       onCommand: (id: string, command: StreamCommand, anchor?: HTMLElement) => this.handleStreamCommand(id, command, anchor),
       onCreate: () => { void this.createRootStream(); }, onReopen: () => this.reopenStream(),
       onResize: (width: number, height: number) => this.streams.setSize(width, height),
+      onColumnResize: (id: string, width: number) => this.streams.resizeColumn(id, width),
       onSplitResize: (id: string, ratio: number) => this.streams.resizeSplit(id, ratio),
       onPlace: (id: string, place: Placement) => this.placeStream(id, place),
       onToggleNav: () => { void this.navLayout.onToggleNavPane(); },

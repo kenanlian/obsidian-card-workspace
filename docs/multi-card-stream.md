@@ -31,7 +31,7 @@ The stream menu lists every stream (a check marks the current one) and offers:
 
 For example, to put A and B above a full-width C, open C’s title menu, choose **Move stream to…**, select **A + B**, and choose **Below**.
 
-Adjacent streams meet edge to edge. A thin line marks each shared edge between expanded streams. Hover over the line or focus it with the keyboard to highlight it. Drag the line to resize the split. A row divider adjusts both columns above it together. Column dividers inside that row adjust only their own columns. The proportions follow the window size. Expanded tiles need at least 240 px of width and 160 px of height. A sidebar can widen to make room, leaving 400 px for the main workspace. When the tiles exceed the available space the stream area scrolls on the affected axis. Each stream has its own card scrollbar. A narrow desktop pane retains the navigation/content switch.
+Adjacent streams meet edge to edge. A thin line marks each shared edge between expanded streams. Hover over the line or focus it with the keyboard to highlight it. Drag a vertical divider to set the width of the stream on its left. A horizontal divider adjusts the heights of the rows above and below it. When the stream area is wider than the combined column widths, the last expanded column takes the extra space. At or below the combined widths, each column uses its saved width and any overflow scrolls horizontally. Expanded tiles need at least 240 px of width and 160 px of height. A sidebar can widen to make room, leaving 400 px for the main workspace. When the tiles exceed the available space the stream area scrolls on the affected axis. Each stream has its own card scrollbar. A narrow desktop pane retains the navigation/content switch.
 
 All streams may be collapsed or closed. With no current target, choosing a navigation source creates a new stream. Closing or moving the last stream leaves an empty pane offering **New card stream**, **Reopen closed stream**, and the navigation toggle. **Reopen closed stream** restores up to ten recently closed streams in the same session. That history is cleared on restart.
 
@@ -49,7 +49,7 @@ New and duplicated links streams default to a fixed reference. A fixed reference
 
 **Copy to a new pane** preserves the original and starts an independent copy without bulk selection. Menus and drag gestures are not transferred. Each pane has its own navigation. Global open-source commands ask for a target when multiple Card Workspace panes exist in the same window; cancelling changes nothing.
 
-Normal Obsidian workspace restoration preserves each pane's streams, order, names, conditions, collapse and maximize choices, current target and split proportions. Missing sources show a repairable empty state. Missing reading anchors fall back to a nearby position. Temporary bulk selections and the recently closed history are not restored after restart.
+Normal Obsidian workspace restoration preserves each pane's streams, order, names, conditions, collapse and maximize choices, current target, column widths and row proportions. Missing sources show a repairable empty state. Missing reading anchors fall back to a nearby position. Temporary bulk selections and the recently closed history are not restored after restart.
 
 ## Keyboard and boundaries
 
