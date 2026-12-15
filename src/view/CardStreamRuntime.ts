@@ -401,7 +401,7 @@ export class CardStreamRuntime implements HoverParent {
     return root === this.app.workspace.leftSplit ? "right" : "left";
   }
   private buildEmptyStateMessage(): string {
-    if (this.missing) return this.plugin.getUiLanguage() === "zh" ? "来源已不存在，请重新选择来源。" : "This source is unavailable. Choose another source.";
+    if (this.missing) return { en: "This source is unavailable. Choose another source.", zh: "来源已不存在，请重新选择来源。", ru: "Источник недоступен. Выберите другой." }[this.plugin.getUiLanguage()];
     const capabilities = resolveSourceCapabilities(this.cardScope);
     if (this.modules.boxDraw.active && !this.modules.search.getQuery().trim() && this.visibleCards.length === 0) {
       return this.baseCards.length === 0 ? this.strings.box.drawEmpty : this.strings.box.drawHidden;

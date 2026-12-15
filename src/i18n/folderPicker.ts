@@ -11,4 +11,7 @@ export const folderPickerStrings: Record<UiLanguage, FolderPickerStrings> = {
   zh: {
     selectFolderTitle: "选择文件夹",
   },
+  ru: {
+    selectFolderTitle: "Выберите папку",
+  },
 };

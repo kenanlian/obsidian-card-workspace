@@ -46,6 +46,18 @@ const ZH: StreamUiStrings = {
   toggleNavigation: "切换来源导航", resize: "调整分屏大小", resizeHelp: "使用方向键调整大小；按住 Shift 可加大步长。",
   empty: "创建卡片流，开始浏览卡片。", unsupported: "此工作区由较新版本保存。", recovery: "打开恢复卡片流",
 };
+const RU: StreamUiStrings = {
+  moveAt: "Переместить ленту…", sides: {left:"Влево",right:"Вправо",top:"Выше",bottom:"Ниже"},
+  dragStream: "Перетащите, чтобы переместить ленту", switcher: "Ленты карточек", create: "Новая лента карточек", reopen: "Открыть закрытую ленту", current: "Текущая цель",
+  collapsed: "Свёрнута", expand: "Развернуть ленту", pending: "Загрузка…",
+  maximize: "Увеличить ленту", restore: "Восстановить ленты", collapse: "Свернуть ленту", duplicate: "Дублировать ленту",
+  rename: "Переименовать ленту", close: "Закрыть ленту", moveToPane: "Переместить в новую панель", copyToPane: "Копировать в новую панель",
+  moveLeft: "Сдвинуть влево", moveRight: "Сдвинуть вправо",
+  toggleNavigation: "Показать или скрыть навигацию", resize: "Изменить размер ленты", resizeHelp: "Меняйте размер клавишами со стрелками; с Shift шаг больше.",
+  empty: "Создайте ленту, чтобы просматривать карточки.", unsupported: "Это рабочее пространство сохранено более новой версией.", recovery: "Открыть ленту восстановления",
+};
 export function getStreamUiStrings(language: string): StreamUiStrings {
-  return language.toLowerCase().startsWith("zh") ? ZH : EN;
+  const code = language.toLowerCase();
+  if (code.startsWith("zh")) return ZH;
+  return code.startsWith("ru") ? RU : EN;
 }

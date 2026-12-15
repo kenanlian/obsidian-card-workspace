@@ -26,4 +26,12 @@ export const noteOpsStrings: Record<UiLanguage, NoteOpsStrings> = {
     mergeMarkdownOnly: "只能合并 Markdown 笔记",
     mergedNotesDefaultTitle: "合并笔记",
   },
+  ru: {
+    fileNotFoundAfterMove: "Файл не найден после перемещения",
+    copiedToClipboard: (basename: string) => `«${basename}» скопировано в буфер обмена`,
+    failedToCopyToClipboard: "Не удалось скопировать в буфер обмена",
+    noFilesToMerge: "Нет файлов для объединения",
+    mergeMarkdownOnly: "Объединять можно только заметки Markdown",
+    mergedNotesDefaultTitle: "Объединённые заметки",
+  },
 };

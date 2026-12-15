@@ -103,7 +103,7 @@ export function normalizeTemplateFolderPath(value: string): string | null {
 }
 
 export function isInitialTemplateTitle(title: string): boolean {
-  return /^(?:请在此处编辑模板标题，支持通过\{\{date\}\}和\{\{time\}\}来显示当前日期和时间|Edit the template title here, use \{\{date\}\} and \{\{time\}\} for the current date and time)(?: \d+)?$/.test(title);
+  return /^(?:请在此处编辑模板标题，支持通过\{\{date\}\}和\{\{time\}\}来显示当前日期和时间|Edit the template title here, use \{\{date\}\} and \{\{time\}\} for the current date and time|Измените здесь заголовок шаблона, используйте \{\{date\}\} и \{\{time\}\} для текущих даты и времени)(?: \d+)?$/.test(title);
 }
 
 /** Structural normalization deliberately preserves references to missing vault entries. */

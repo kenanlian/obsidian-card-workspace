@@ -13,7 +13,7 @@ import type { SortGroupStrings } from "./sortGroup";
 import type { ToolbarStrings } from "./toolbar";
 import type { ViewStrings } from "./view";
 
-export type UiLanguage = "en" | "zh";
+export type UiLanguage = "en" | "zh" | "ru";
 
 export interface LocalizedOption<TValue extends string = string> {
   value: TValue;

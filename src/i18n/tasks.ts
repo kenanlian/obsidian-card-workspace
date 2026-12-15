@@ -75,7 +75,12 @@ const EN_MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug",
 const EN_WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const ZH_WEEKDAYS = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
 
-export const taskStrings: Record<"en" | "zh", TaskStrings> = {
+const RU_MONTHS = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
+const RU_MONTHS_OF = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+const RU_MONTHS_SHORT = ["янв.", "февр.", "мар.", "апр.", "мая", "июн.", "июл.", "авг.", "сент.", "окт.", "нояб.", "дек."];
+const RU_WEEKDAYS = ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"];
+
+export const taskStrings: Record<"en" | "zh" | "ru", TaskStrings> = {
   en: {
     tools: {
       status: "Task status", date: "Task dates", copy: "Copy results", clear: "Clear task filters", field: "Date field", range: "Date range",
@@ -191,6 +196,65 @@ export const taskStrings: Record<"en" | "zh", TaskStrings> = {
         missingFile: "这条任务所在的笔记已不存在。",
         notATask: "这一行已不再是任务。",
         writeFailed: "无法更新任务。",
+      },
+    },
+  },
+  ru: {
+    tools: {
+      status: "Состояние задач", date: "Даты задач", copy: "Копировать результаты", clear: "Сбросить фильтры задач", field: "Поле даты", range: "Период",
+      groupMore: "Другие действия с группой",
+      start: "Дата начала", end: "Дата окончания", cutoff: "Крайний день недельного отчёта", inclusive: "Даты начала и окончания включаются", cancel: "Отмена", apply: "Применить",
+      invalid: "Введите корректные даты: начало не позже окончания.", selectText: "Выделите и скопируйте текст",
+      original: "Сохранять исходную информацию задач", originalDesc: "Оставлять строчную разметку Markdown и даты задач во всех форматах копирования. ID блоков всегда удаляются.",
+      states: { all: "Все", incomplete: "Невыполненные", completed: "Выполненные" },
+      ranges: { none: "Любая дата", week: "Эта неделя", "previous-week": "Прошлая неделя", report: "Текущий отчётный период", "previous-report": "Прошлый отчётный период", custom: "Свой период" },
+      formats: { text: "Копировать обычным текстом", unordered: "Копировать маркированным списком", tasks: "Копировать списком задач" },
+      copied: count => `Скопировано задач: ${count}`,
+    },
+    datePicker: {
+      kinds: { created: "Дата создания", done: "Дата выполнения", due: "Срок" },
+      notSet: "Не задано",
+      today: "Сегодня", tomorrow: "Завтра", nextMonday: "В следующий понедельник", presets: "Быстрый выбор",
+      clear: "Очистить", close: "Закрыть",
+      previousMonth: "Предыдущий месяц", nextMonth: "Следующий месяц",
+      saveError: "Не удалось сохранить дату. Повторите попытку.",
+      weekdaysShort: ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"],
+      weekdaysLong: RU_WEEKDAYS,
+      monthTitle: (year, month) => `${RU_MONTHS[month]} ${year}`,
+      dayLabel: (year, month, day, weekday) => `${RU_WEEKDAYS[weekday]}, ${day} ${RU_MONTHS_OF[month]} ${year} г.`,
+    },
+    editor: {
+      insertTaskCommand: "Вставить задачу или превратить строки в задачи",
+      dateButtons: "Даты задачи",
+      dateButtonLabel: (kindLabel, value) => `${kindLabel}: ${value}`,
+    },
+    view: {
+      switcherLabel: "Режим просмотра",
+      cards: "Карточки",
+      toggle: "Задачи",
+      searchPlaceholder: "Фильтр задач",
+      sortFields: { due: "Сроку", created: "Дате создания", done: "Дате выполнения", file: "Файлу", text: "Тексту задачи" },
+      building: "Чтение задач...",
+      emptyScope: "Здесь пока нет задач.",
+      emptyFiltered: "Нет задач, подходящих под поиск или фильтры.",
+      checkboxLabel: (text) => `Выполнить «${text}»`,
+      chipLabel: (kindLabel, value, status) => `${kindLabel}: ${value}${status ? ` (${status})` : ""}`,
+      dueOverdue: "просрочено",
+      dueToday: "срок сегодня",
+      chipDate: (year, month, day, withYear) => `${day} ${RU_MONTHS_SHORT[month]}${withYear ? ` ${year}` : ""}`,
+      fullDate: (year, month, day) => `${day} ${RU_MONTHS_OF[month]} ${year} г.`,
+      openTask: "Открыть задачу в заметке",
+      openFile: (title) => `Открыть «${title}»`,
+      subtaskProgress: (completed, total) => `Выполнено подзадач: ${completed} из ${total}`,
+      saving: "Сохранение...",
+      menu: { open: "Открыть задачу", openInNewTab: "Открыть задачу в новой вкладке", copyText: "Копировать текст задачи" },
+      copied: "Текст задачи скопирован.",
+      copyFailed: "Не удалось скопировать текст задачи.",
+      errors: {
+        lineNotFound: "Задача в заметке изменилась. Список обновляется.",
+        missingFile: "Заметки с этой задачей больше нет.",
+        notATask: "Эта строка больше не является задачей.",
+        writeFailed: "Не удалось обновить задачу.",
       },
     },
   },

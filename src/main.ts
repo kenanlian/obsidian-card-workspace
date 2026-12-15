@@ -1129,7 +1129,7 @@ export default class CardWorkspacePlugin extends Plugin {
     return new Promise(resolve => {
       const targets = candidates.map((leaf, index) => ({ leaf, label: `${index + 1}. ${leaf.view instanceof FolderCardView
         ? leaf.view.getSourceSummary() : this.getUiStrings().view.displayName}` }));
-      const title = this.uiLanguage === "zh" ? "选择卡片工作区" : "Choose Card Workspace";
+      const title = { en: "Choose Card Workspace", zh: "选择卡片工作区", ru: "Выберите рабочее пространство карточек" }[this.uiLanguage];
       const picker = new CardWorkspaceTargetPicker(this.app, targets, title, leaf => {
         this.targetPickers.delete(picker);
         resolve(leaf);
@@ -1282,7 +1282,6 @@ export default class CardWorkspacePlugin extends Plugin {
   private registerStreamCommands(): void {
     if (this.runtimePlatform.device !== "desktop") return;
     const labels = getStreamUiStrings(this.getUiLanguage());
-    const zh = this.getUiLanguage() === "zh";
     const entries: Array<{ id: string; label: string; command?: StreamCommand; action?: "create" | "reopen" | "next" | "previous" }> = [
       { id: "new-card-stream", label: labels.create, action: "create" },
       { id: "duplicate-card-stream", label: labels.duplicate, command: "duplicate" },
@@ -1292,8 +1291,8 @@ export default class CardWorkspacePlugin extends Plugin {
       { id: "reopen-card-stream", label: labels.reopen, action: "reopen" },
       { id: "move-card-stream-to-pane", label: labels.moveToPane, command: "move-to-pane" },
       { id: "copy-card-stream-to-pane", label: labels.copyToPane, command: "copy-to-pane" },
-      { id: "next-card-stream", label: zh ? "选择下一个卡片流" : "Select next stream", action: "next" },
-      { id: "previous-card-stream", label: zh ? "选择上一个卡片流" : "Select previous stream", action: "previous" },
+      { id: "next-card-stream", label: { en: "Select next stream", zh: "选择下一个卡片流", ru: "Выбрать следующую ленту" }[this.getUiLanguage()], action: "next" },
+      { id: "previous-card-stream", label: { en: "Select previous stream", zh: "选择上一个卡片流", ru: "Выбрать предыдущую ленту" }[this.getUiLanguage()], action: "previous" },
     ];
     for (const entry of entries) this.addCommand({ id: entry.id, name: entry.label, icon: entry.action === "create" ? NEW_CARD_STREAM_ICON : undefined, checkCallback: checking => {
       const view = this.app.workspace.getActiveViewOfType(FolderCardView);

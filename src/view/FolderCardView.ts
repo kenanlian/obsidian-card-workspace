@@ -260,7 +260,7 @@ export class FolderCardView extends ItemView implements HoverParent {
     const labels = getStreamUiStrings(this.plugin.getUiLanguage());
     const requireCurrent = (): CardStreamRuntime | null => {
       const runtime = this.currentRuntime;
-      if (!runtime) new Notice(this.plugin.getUiLanguage() === "zh" ? "请先选择或新建卡片流。" : "Select or create a card stream first.");
+      if (!runtime) new Notice({ en: "Select or create a card stream first.", zh: "请先选择或新建卡片流。", ru: "Сначала выберите или создайте ленту карточек." }[this.plugin.getUiLanguage()]);
       const id = state.currentStreamId;
       return id && this.transferring.has(id) ? null : runtime;
     };
@@ -657,12 +657,12 @@ export class FolderCardView extends ItemView implements HoverParent {
     } catch (error) {
       if (leaf && (createdTarget ? leaf.view === createdTarget && createdTarget.stagedTransfer === targetToken
         : [FOLDER_CARD_VIEW, "empty"].includes(leaf.view.getViewType?.()))) leaf.detach();
-      new Notice(this.plugin.getUiLanguage() === "zh" ? "移动卡片流失败，原卡片流已保留。" : "Unable to transfer the stream. The original stream is preserved.");
+      new Notice({ en: "Unable to transfer the stream. The original stream is preserved.", zh: "移动卡片流失败，原卡片流已保留。", ru: "Не удалось переместить ленту. Исходная лента сохранена." }[this.plugin.getUiLanguage()]);
       console.warn("[Card Workspace] Stream transfer failed", error); return false;
     } finally { this.transferring.delete(id); this.syncStreams(); }
   }
   private appendNewStreamMenu(menu: Menu, payload: NavContextMenuPayload): boolean {
-    const label = this.plugin.getUiLanguage() === "zh" ? "在新卡片流中打开" : "Open in a new card stream";
+    const label = { en: "Open in a new card stream", zh: "在新卡片流中打开", ru: "Открыть в новой ленте карточек" }[this.plugin.getUiLanguage()];
     if (payload.scope !== "item" || !["folders", "tags", "properties", "boxes", "links", "favorites"].includes(payload.section)) return false;
     menu.addItem(item => item.setTitle(label).setIcon(NEW_CARD_STREAM_ICON).onClick(() => { this.openNavigationSource(payload as import("./navigation-model").NavigationMenuTarget); })); return true;
   }

@@ -1,5 +1,6 @@
 import type { UiLanguage } from "./types";
 import { viewStringsEn } from "./view.en";
+import { viewStringsRu } from "./view.ru";
 import { viewStringsZh } from "./view.zh";
 
 import type { BulkMetadataStrings } from "./bulkMetadata";
@@ -228,4 +229,5 @@ export interface ViewStrings {
 export const viewStrings: Record<UiLanguage, ViewStrings> = {
   en: viewStringsEn,
   zh: viewStringsZh,
+  ru: viewStringsRu,
 };

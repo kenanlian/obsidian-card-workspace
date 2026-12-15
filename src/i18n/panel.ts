@@ -17,4 +17,9 @@ export const panelStrings: Record<UiLanguage, PanelStrings> = {
     searchBlockedTitle: "搜索当前不可用",
     searchBlockedStatusPrefix: "索引状态：",
   },
+  ru: {
+    loadingCards: "Загрузка карточек папки...",
+    searchBlockedTitle: "Поиск сейчас недоступен",
+    searchBlockedStatusPrefix: "Состояние индекса:",
+  },
 };
