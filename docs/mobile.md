@@ -76,6 +76,21 @@ cannot cross caches. Local storage failure disables persistent caches for the se
 uses an isolated runtime identity. Desktop retains path namespaces. IndexedDB failure
 retains the indexed-only nonempty-search blocking behavior.
 
+### Search index recovery
+
+After two unfinished builds, automatic rebuilding pauses. Choose **Rebuild index** in
+the card toolbar to start immediately. The success message disappears when you collapse
+navigation or close the sidebar. The status command shows the last local checkpoint,
+including the phase, processed file count, start time, last successful build and any
+recorded error. An interrupted checkpoint indicates that the build never reported its
+outcome. It cannot identify why the process stopped.
+
+On all devices, startup can patch a valid restored index for changes affecting at most
+10% of its paths and up to 32 paths. A multi-document update must also fit one ingest
+slice. This reads only added and edited files, removes deleted paths and saves one index
+snapshot. Occurrence counts for unchanged search hits load on demand. An inconsistent
+catalog, a larger update or a concurrent change during staging triggers a full scan.
+
 Policy is chosen once by device class and deeply frozen. Phone/tablet preview concurrency
 is 2/3, prewarm 3/4, preview entries 128/256 and diagram capacity 4/8 MiB; search-preview
 entries 24/32 and capacity 4/8 MiB. Search readers are 2/4, batches 100/150 and ingest term

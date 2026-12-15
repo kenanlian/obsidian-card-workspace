@@ -7,6 +7,7 @@ import {
   type IndexStoreSerializedPayload,
   type IndexStoreStorageAdapter,
 } from "./IndexStore";
+import { IndexBuildGuard } from "./IndexBuildGuard";
 import { isValidRecord } from "./index-record";
 
 class MemoryIndexStoreAdapter implements IndexStoreStorageAdapter {
@@ -402,6 +403,24 @@ describe("IndexStore", () => {
       reason: "unavailable",
       detail: "IndexedDB unavailable.",
     });
+  });
+
+  it("distinguishes an interrupted checkpoint, cancellation and a completed build across launches", async () => {
+    const adapter = new MemoryIndexStoreAdapter();
+    const store = new IndexStore({ adapter, vaultNamespace: "vault-a" });
+    const first = new IndexBuildGuard(store);
+    await first.markBuildStarted();
+    await first.checkpoint("indexing", 150);
+    const second = new IndexBuildGuard(store);
+    await second.loadDiagnostics();
+    expect(second.getDiagnostics()).toMatchObject({ outcome: "interrupted", attempts: 1, processed: 150 });
+    const previous = await second.markBuildStarted();
+    await second.markBuildCancelled(previous);
+    expect(await store.readBuildDiagnostics()).toMatchObject({ outcome: "cancelled", attempts: 1 });
+    await second.markBuildStarted();
+    await second.markBuildCompleted();
+    expect(await store.readBuildDiagnostics()).toMatchObject({ outcome: "success", attempts: 0, lastSuccessAt: expect.any(Number) });
+    expect(await new IndexStore({ adapter, vaultNamespace: "vault-b" }).readBuildDiagnostics()).toBeNull();
   });
 
   it("round-trips the build attempt counter used to suspend automatic rebuilds", async () => {

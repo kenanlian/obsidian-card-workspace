@@ -273,7 +273,7 @@
           {#if entry.error}<div class="fce-stream-error" role="alert">{entry.error}</div>{/if}
           <div class="fce-stream-panel-content" inert={entry.pending} aria-busy={entry.pending}>
             {#if entry.panelModel}
-              <FolderCardPanel {...entry.props} panelModel={entry.panelModel} showNavigation={false} onShellResize={undefined}
+              <FolderCardPanel {...entry.props} panelModel={entry.panelModel} showNavigation={false} workspaceNavVisible={workspace.navigationVisible} onShellResize={undefined}
                 stream={{ title: entry.customTitle, ordinal: entry.ordinal, closable: workspace.entries.length > 1, showNavToggle: single || entry.id === firstStreamId, switcherLabel: labels.switcher, closeLabel: labels.close }}
                 onStreamMenu={(anchor: HTMLElement) => onCommand?.(entry.id, "menu", anchor)} onStreamClose={() => onCommand?.(entry.id, "close")} />
             {:else if entry.pending}<div class="fce-stream-empty" role="status">{labels.pending}</div>{/if}

@@ -12,6 +12,27 @@ export class SearchDocumentCatalog {
     return this.entries.size;
   }
 
+  get(path: string): number | undefined {
+    return this.entries.get(path);
+  }
+
+  /** Reject mismatched index metadata and stop collecting as soon as the delta is too large. */
+  changedPaths(snapshot: IndexStoreDocumentCatalog, hasIndexedPath: (path: string) => boolean): string[] | null {
+    const limit = Math.min(32, Math.floor(this.size / 10));
+    if (!limit) return null;
+    const changed: string[] = [];
+    for (const [path, time] of this.entries) {
+      if (!hasIndexedPath(path)) return null;
+      if (snapshot[path] !== time) changed.push(path);
+      if (changed.length > limit) return null;
+    }
+    for (const path of Object.keys(snapshot)) {
+      if (!this.entries.has(path)) changed.push(path);
+      if (changed.length > limit) return null;
+    }
+    return changed;
+  }
+
   set(path: string, mtime: number): void {
     this.entries.set(path, mtime);
   }

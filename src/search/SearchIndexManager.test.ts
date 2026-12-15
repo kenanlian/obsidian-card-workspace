@@ -2292,6 +2292,58 @@ describe("SearchIndexManager", () => {
     expect(fastResult.matchCountsByPath).toEqual({ "notes/a.md": 3, "notes/b.md": 1 });
   });
 
+  it("patches small restored deltas in place and hydrates unchanged hit counts on demand", async () => {
+    const docs = Array.from({ length: 40 }, (_, i) => createSearchableDocument(`notes/${i}.md`, "Note", "oldterm oldterm"));
+    const store = createStoreMock({
+      outcome: "restored", metadata: createMetadata({ documentCount: docs.length }),
+      payload: { serializedIndex: await createSerializedIndex(docs), documentCount: docs.length, lastIndexedAt: 1,
+        documentCatalog: Object.fromEntries(docs.map(doc => [doc.path, doc.mtime])) },
+    });
+    const source = createDocumentSource(docs);
+    source.byPath.delete(docs[0].path);
+    source.byPath.set(docs[1].path, { ...createSearchableDocument(docs[1].path, "Note", "updatedterm"), mtime: 22 });
+    source.byPath.set("new.md", createSearchableDocument("new.md", "Note", "newterm"));
+    const manager = new SearchIndexManager({ store, documentSource: source.source });
+    await manager.restore(createMetadata());
+    const original = indexOf(manager);
+    const generation = manager.getSnapshot().indexGeneration;
+    await manager.syncDocumentStateFromSource();
+    expect(indexOf(manager)).toBe(original);
+    expect(manager.getSnapshot().indexGeneration).toBe(generation);
+    expect(source.readAllDocuments).not.toHaveBeenCalled();
+    expect(source.readDocument.mock.calls.flat()).toEqual([docs[1].path, "new.md"]);
+    expect(persistedCatalog(store)).toEqual(source.readCatalogSnapshot());
+    expect((await manager.search("oldterm", [docs[0].path, docs[1].path])).orderedPaths).toEqual([]);
+    expect((await manager.search("updatedterm", [docs[1].path])).orderedPaths).toEqual([docs[1].path]);
+    expect((await manager.search("newterm", ["new.md"])).orderedPaths).toEqual(["new.md"]);
+    await manager.search("oldterm", [docs[2].path]);
+    await vi.waitFor(() => expect(manager.getSnapshot().matchCountRevision).toBe(1));
+    expect((await manager.search("oldterm", [docs[2].path])).matchCountsByPath).toEqual({ [docs[2].path]: 2 });
+    manager.dispose();
+  });
+
+  it("abandons an incremental plan if the vault changes during its read", async () => {
+    const docs = Array.from({ length: 12 }, (_, i) => createDocument(`${i}.md`, "Before"));
+    const store = createStoreMock({
+      outcome: "restored", metadata: createMetadata({ documentCount: docs.length }),
+      payload: { serializedIndex: await createSerializedIndex(docs), documentCount: docs.length, lastIndexedAt: 1,
+        documentCatalog: Object.fromEntries(docs.map(doc => [doc.path, doc.mtime])) },
+    });
+    const source = createDocumentSource(docs);
+    const staged = { ...docs[0], mtime: 21 };
+    source.byPath.set(staged.path, staged);
+    source.readDocument.mockImplementationOnce(async () => {
+      source.byPath.set(staged.path, { ...createDocument(staged.path, "Newest"), mtime: 22 });
+      return staged;
+    });
+    const manager = new SearchIndexManager({ store, documentSource: source.source });
+    await manager.restore(createMetadata());
+    await manager.syncDocumentStateFromSource();
+    expect(source.readAllDocuments).toHaveBeenCalledOnce();
+    expect(persistedCatalog(store)?.[staged.path]).toBe(22);
+    manager.dispose();
+  });
+
   it("takes the full path when a catalog entry carries a stale mtime", async () => {
     const docs = [createDocument("notes/a.md", "Roadmap")];
     const store = createStoreMock({

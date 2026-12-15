@@ -113,6 +113,7 @@
     if (status === "rebuild-required") {
       if (rebuildReason === "version-drift") return strings.rebuildVersionDrift;
       if (rebuildReason === "corrupt") return strings.rebuildCorrupt;
+      if (rebuildReason === "auto-build-suspended") return strings.suspended;
       if (rebuildReason === "folder-rebuild-required") return strings.rebuildFolderChanged;
       return strings.rebuildRequired;
     }
@@ -411,6 +412,29 @@
 
   const hasSearchQuery = $derived(searchQuery.trim().length > 0);
   // The task stream filters locally, so indexed-search health does not apply to it.
+  // Acknowledgement belongs only to this mounted toolbar. Never replay an old
+  // completion when a stream is remounted or navigation is reopened.
+  let seenRebuild = untrack(() => search.manualRebuildRevision ?? 0);
+  let sawBuild = false;
+  let previousNavVisible = untrack(() => navVisible);
+  let showRebuilt = $state(false);
+  $effect(() => {
+    const revision = search.manualRebuildRevision ?? 0;
+    if (sawBuild && revision > seenRebuild) showRebuilt = true;
+    sawBuild = searchStatus === "building";
+    if ((previousNavVisible && !navVisible) || taskMode || searchStatus !== "ready") showRebuilt = false;
+    seenRebuild = revision;
+    previousNavVisible = navVisible;
+  });
+  function observeRebuildMessage(node: HTMLElement) {
+    const Observer = node.ownerDocument.defaultView?.IntersectionObserver;
+    const observer = Observer && new Observer(entries => {
+      if (entries.some(entry => !entry.isIntersecting)) showRebuilt = false;
+    });
+    observer?.observe(node);
+    return { destroy: () => observer?.disconnect() };
+  }
+  const canRebuild = $derived(searchStatus === "rebuild-required" || searchStatus === "error");
   const showSearchStatus = $derived(!taskMode && (
     searchStatus === "building"
     || searchStatus === "rebuild-required"
@@ -426,7 +450,7 @@
   const showFiltersPaused = $derived(scope.browseFiltersPaused ?? false);
   const activeFilters = $derived(scope.browseFilterState?.items ?? []);
   const hasBrowseFilters = $derived(activeFilters.length > 0);
-  const hasSummary = $derived(showSearchStatus || showFiltersPaused || hasBrowseFilters);
+  const hasSummary = $derived(showRebuilt || showSearchStatus || showFiltersPaused || hasBrowseFilters);
 
   function applyIcon(node: HTMLElement, iconName: string): { update: (nextIconName: string) => void } {
     setIcon(node, iconName);
@@ -1021,6 +1045,11 @@
       <div class="fce-toolbar-content">
         {#if showSearchStatus}
           <span class="fce-toolbar-summary-segment fce-search-status" data-search-status={searchStatus}>{searchStatusLabel}</span>
+          {#if canRebuild}
+            <button type="button" class="fce-rebuild-index" onclick={() => onToolbarAction?.({ action: "rebuild-search-index" })}>{toolbarStrings.searchStatus.rebuildAction}</button>
+          {/if}
+        {:else if showRebuilt}
+          <span class="fce-toolbar-summary-segment fce-search-status" role="status" use:observeRebuildMessage>{toolbarStrings.searchStatus.rebuilt}</span>
         {/if}
         {#if hasBrowseFilters}
           <div class="fce-active-filters">

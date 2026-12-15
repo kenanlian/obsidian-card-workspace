@@ -965,6 +965,20 @@
   line-height: 1.4;
 }
 
+.folder-card-view button.fce-rebuild-index {
+  color: var(--text-accent);
+  font-size: var(--font-ui-small);
+  background: transparent;
+  box-shadow: none;
+  padding: 2px 4px;
+  height: auto;
+  flex-shrink: 0;
+}
+
+.folder-card-view button.fce-rebuild-index:hover {
+  background: var(--background-modifier-hover);
+}
+
 .folder-card-view .fce-toolbar-summary-segment {
   min-width: 0;
   white-space: nowrap;
