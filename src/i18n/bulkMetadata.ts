@@ -7,7 +7,7 @@ export interface BulkMetadataStrings {
   result: (changed: number, noop: number, failed: number) => string;
   retry: string; types: Record<"text" | "list" | "number" | "checkbox" | "date" | "datetime", string>;
 }
-export const bulkMetadataStrings: Record<"en" | "zh", BulkMetadataStrings> = {
+export const bulkMetadataStrings: Record<"en" | "zh" | "ru", BulkMetadataStrings> = {
   en: {
     tagsTitle: "Bulk tag operations", propertiesTitle: "Bulk property operations", addTags: "Add tags", removeTags: "Remove tags",
     setProperties: "Set properties", removeProperties: "Remove properties", addRow: "Add property", removeRow: "Delete this row", name: "Property name", type: "Type", value: "Value",
@@ -29,5 +29,16 @@ export const bulkMetadataStrings: Record<"en" | "zh", BulkMetadataStrings> = {
     result: (changed, noop, failed) => `已修改 ${changed} 篇；无需修改 ${noop} 篇；失败 ${failed} 篇。`,
     retry: "失败笔记可能已部分修改。再次应用只会重试失败笔记。",
     types: { text: "文本", list: "列表", number: "数字", checkbox: "复选框", date: "日期", datetime: "日期时间" },
+  },
+  ru: {
+    tagsTitle: "Массовые операции с тегами", propertiesTitle: "Массовые операции со свойствами", addTags: "Добавить теги", removeTags: "Убрать теги",
+    setProperties: "Задать свойства", removeProperties: "Убрать свойства", addRow: "Добавить свойство", removeRow: "Удалить строку", name: "Имя свойства", type: "Тип", value: "Значение",
+    itemType: "Тип элемента списка", listItem: "Добавить элемент списка",
+    remove: "Убрать", add: "Добавить", apply: "Применить", applying: "Применение…", cancel: "Отмена",
+    targetCount: (count) => `Будет применено к заметкам Markdown: ${count}`, incomplete: "Метаданные готовы не для всех заметок. Подсказки могут быть неполными; новые имена и значения можно ввести вручную.",
+    descendants: "При удалении родительского тега удаляются и вложенные. Сначала выполняется удаление, затем добавление.", invalid: "Перед применением заполните значения и устраните повторяющиеся или конфликтующие имена.",
+    result: (changed, noop, failed) => `Изменено: ${changed}; без изменений: ${noop}; с ошибкой: ${failed}.`,
+    retry: "Заметки с ошибками могли измениться частично. Нажмите «Применить» ещё раз, чтобы повторить только для них.",
+    types: { text: "Текст", list: "Список", number: "Число", checkbox: "Флажок", date: "Дата", datetime: "Дата и время" },
   },
 };

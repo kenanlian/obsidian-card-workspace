@@ -42,4 +42,16 @@ export const fileKindStrings: Record<UiLanguage, FileKindStrings> = {
     canvas: "这是一个 Canvas 文件。",
     excalidraw: "这是一个 Excalidraw 文件。",
   },
+  ru: {
+    image: "Изображение", pdf: "Документ PDF", audio: "Аудиофайл", video: "Видеофайл", file: "Файл",
+    diagramEmpty: "Холст пуст.",
+    diagramMissing: "Предпросмотр SVG не найден. Включите автоэкспорт SVG в Excalidraw, затем измените и сохраните рисунок, либо экспортируйте SVG вручную.",
+    diagramInvalid: "Предпросмотр недоступен: ошибка в диаграмме или SVG.",
+    diagramOversized: "Предпросмотр недоступен: файл больше 512 КиБ.",
+    diagramTruncated: "Предпросмотр сокращён из-за ограничения на размер диаграммы.",
+    markdown: "Markdown",
+    base: "Это файл базы.",
+    canvas: "Это файл холста.",
+    excalidraw: "Это файл Excalidraw.",
+  },
 };

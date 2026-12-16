@@ -1,3 +1,4 @@
+import { pluralRu } from "./plural-ru";
 import type { UiLanguage } from "./types";
 
 export interface LinksStrings {
@@ -55,5 +56,23 @@ export const linksStrings: Record<UiLanguage, LinksStrings> = {
     emptyLinks: "无双链笔记",
     noActiveFileNotice: "请先打开一篇笔记以查看其链接。",
     emptySnapshotNotice: "没有可保存的双链笔记。",
+  },
+  ru: {
+    referenceCount: (count) => `${count} ${pluralRu(count, "упоминание", "упоминания", "упоминаний")}`,
+    paragraphCount: (count) => `Упоминаний в этом абзаце: ${count}`,
+    remainingReferences: (count) => `Показать остальные фрагменты (${count})`,
+    showReferences: "Показать контекст упоминаний",
+    collapseReferences: "Свернуть упоминания",
+    openTarget: "Открыть место назначения",
+    referencesUnavailable: "Контекст упоминания недоступен",
+    sectionLabel: "Ссылки",
+    directionBacklinks: "Обратные ссылки",
+    directionOutgoing: "Исходящие ссылки",
+    pinToNote: "Закрепить на этой заметке",
+    resumeFollow: "Снова следовать за активной заметкой",
+    saveSnapshot: "Сохранить как колоду…",
+    emptyLinks: "Нет связанных заметок",
+    noActiveFileNotice: "Сначала откройте заметку, чтобы увидеть её ссылки.",
+    emptySnapshotNotice: "Нет связанных заметок для сохранения.",
   },
 };

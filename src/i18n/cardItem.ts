@@ -1,3 +1,4 @@
+import { pluralRu } from "./plural-ru";
 import type { UiLanguage } from "./types";
 
 export interface CardItemStrings {
@@ -59,5 +60,23 @@ export const cardItemStrings: Record<UiLanguage, CardItemStrings> = {
     searchSnippetsCollapse: "收起命中",
     taskProgressAria: (completed: number, total: number) =>
       `${total} 个任务中已完成 ${completed} 个`,
+  },
+  ru: {
+    searchCount: (count: number) => `${count} ${pluralRu(count, "совпадение", "совпадения", "совпадений")}`,
+    searchCountAria: (count: number) => `Совпадений в этой заметке: ${count}`,
+    bulkCheckboxAdd: "Добавить заметку в выделение",
+    bulkCheckboxRemove: "Убрать заметку из выделения",
+    pin: "Закрепить заметку",
+    unpin: "Открепить заметку",
+    moreActions: "Другие действия",
+    dragInsert: "Вставить сюда",
+    placeholderLoading: "Загрузка предпросмотра...",
+    placeholderEmpty: "В начале заметки нет текста для предпросмотра.",
+    imageLoading: "Загрузка изображения", imageFailed: "Изображение недоступно",
+    searchBodyUnavailable: "Предпросмотр текста недоступен",
+    searchSnippetsExpand: (count: number) => `Ещё фрагментов с совпадениями: ${count}`,
+    searchSnippetsMore: "Показать ещё 20 совпадений",
+    searchSnippetsCollapse: "Свернуть совпадения",
+    taskProgressAria: (completed: number, total: number) => `Выполнено задач: ${completed} из ${total}`,
   },
 };

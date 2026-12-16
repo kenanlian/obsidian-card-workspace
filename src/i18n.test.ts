@@ -92,3 +92,17 @@ describe("i18n", () => {
     expect(zh.sectionEmpty).toBe("尚未选择属性——请选择要显示的属性");
   });
 });
+
+describe("i18n (ru)", () => {
+  it("resolves Russian locales and uses the agreed terms", () => {
+    expect(resolveUiLanguage("ru")).toBe("ru");
+    expect(resolveUiLanguage("ru-RU")).toBe("ru");
+    const ru = getUiStrings("ru");
+    expect(ru.toolbar.folderMenu.rootFolder).toBe("Все заметки");
+    expect(ru.box.toolbarTitle).toBe("Колода");
+    expect(ru.box.drawPoolShort(1)).toBe("1 карта");
+    expect(ru.box.drawPoolShort(3)).toBe("3 карты");
+    expect(ru.box.drawPoolShort(11)).toBe("11 карт");
+    expect(getDragInsertActionOptions("ru")[0]?.label).toBe("Спрашивать каждый раз");
+  });
+});

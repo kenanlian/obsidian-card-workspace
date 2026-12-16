@@ -48,7 +48,9 @@ function safeGetLanguage(): string {
 }
 
 export function resolveUiLanguage(language: string = safeGetLanguage()): UiLanguage {
-  return language.toLowerCase().startsWith("zh") ? "zh" : "en";
+  const code = language.toLowerCase();
+  if (code.startsWith("zh")) return "zh";
+  return code === "ru" || code.startsWith("ru-") ? "ru" : "en";
 }
 
 export function isChineseLanguage(language: string = safeGetLanguage()): boolean {
@@ -101,12 +103,31 @@ const ZH: UiStrings = {
   app: appStrings.zh,
 };
 
-function selectStrings<T>(language: string, english: T, chinese: T): T {
-  return resolveUiLanguage(language) === "zh" ? chinese : english;
-}
+const RU: UiStrings = {
+  icons: iconStrings.ru,
+  mobile: mobileStrings.ru,
+  cardBackground: cardBackgroundStrings("ru"),
+  navigationVisibility: navigationVisibilityStrings.ru,
+  settingTab: settingTabStrings.ru,
+  toolbar: toolbarStrings.ru,
+  sortGroup: sortGroupStrings.ru,
+  cardItem: cardItemStrings.ru,
+  folderPicker: folderPickerStrings.ru,
+  panel: panelStrings.ru,
+  property: propertyStrings.ru,
+  fileKind: fileKindStrings.ru,
+  noteInput: noteInputStrings.ru,
+  noteOps: noteOpsStrings.ru,
+  desktopShell: desktopShellStrings.ru,
+  box: boxStrings.ru,
+  links: linksStrings.ru,
+  tasks: taskStrings.ru,
+  view: viewStrings.ru,
+  app: appStrings.ru,
+};
 
 export function getUiStrings(language: string = safeGetLanguage()): UiStrings {
-  return selectStrings(language, EN, ZH);
+  return { en: EN, zh: ZH, ru: RU }[resolveUiLanguage(language)];
 }
 
 export function getSettingTabStrings(language: string = safeGetLanguage()): SettingTabStrings {
@@ -125,84 +146,81 @@ export function getAppStrings(language: string = safeGetLanguage()): AppStrings 
   return getUiStrings(language).app;
 }
 
+function pick(language: string, en: string, zh: string, ru: string): string {
+  return { en, zh, ru }[resolveUiLanguage(language)];
+}
+
 export function getDefaultCardOpenBehaviorOptions(
   language: string = safeGetLanguage(),
 ): LocalizedOption[] {
-  const zh = resolveUiLanguage(language) === "zh";
   return [
-    { value: "smart", label: zh ? "当前窗格 / 当前标签页" : "Current pane / current tab" },
-    { value: "new-tab", label: zh ? "在新标签页中打开" : "Open in new tab" },
-    { value: "split-right", label: zh ? "在右侧分栏打开" : "Open to the right" },
-    { value: "new-window", label: zh ? "在新窗口中打开" : "Open in new window" },
+    { value: "smart", label: pick(language, "Current pane / current tab", "当前窗格 / 当前标签页", "Текущая панель / вкладка") },
+    { value: "new-tab", label: pick(language, "Open in new tab", "在新标签页中打开", "В новой вкладке") },
+    { value: "split-right", label: pick(language, "Open to the right", "在右侧分栏打开", "Справа") },
+    { value: "new-window", label: pick(language, "Open in new window", "在新窗口中打开", "В новом окне") },
   ];
 }
 
 export function getDragInsertActionOptions(
   language: string = safeGetLanguage(),
 ): LocalizedOption[] {
-  const zh = resolveUiLanguage(language) === "zh";
   return [
-    { value: "ask", label: zh ? "每次弹框确认" : "Ask every time" },
-    { value: "wiki", label: zh ? "插入 wiki link" : "Insert wiki link" },
-    { value: "embed", label: zh ? "插入嵌入 link" : "Insert embed link" },
-    { value: "content", label: zh ? "插入卡片内容" : "Insert card content" },
-    { value: "title-content", label: zh ? "插入卡片标题&内容" : "Insert card title & content" },
+    { value: "ask", label: pick(language, "Ask every time", "每次弹框确认", "Спрашивать каждый раз") },
+    { value: "wiki", label: pick(language, "Insert wiki link", "插入 wiki link", "Вставить вики-ссылку") },
+    { value: "embed", label: pick(language, "Insert embed link", "插入嵌入 link", "Встроить содержимое") },
+    { value: "content", label: pick(language, "Insert card content", "插入卡片内容", "Вставить содержимое карточки") },
+    { value: "title-content", label: pick(language, "Insert card title & content", "插入卡片标题&内容", "Вставить название и содержимое") },
   ];
 }
 
 export function getNewNoteTemplateOptions(
   language: string = safeGetLanguage(),
 ): LocalizedOption[] {
-  const zh = resolveUiLanguage(language) === "zh";
   return [
-    { value: "tags-frontmatter", label: zh ? "带 tags 属性" : "Start with a tags property" },
-    { value: "blank", label: zh ? "完全空白" : "Start blank" },
+    { value: "tags-frontmatter", label: pick(language, "Start with a tags property", "带 tags 属性", "Со свойством tags") },
+    { value: "blank", label: pick(language, "Start blank", "完全空白", "Пустая") },
   ];
 }
 
 export function getCardCornerRadiusOptions(
   language: string = safeGetLanguage(),
 ): LocalizedOption[] {
-  const zh = resolveUiLanguage(language) === "zh";
   return [
-    { value: "compact", label: zh ? "紧凑" : "Compact" },
-    { value: "medium", label: zh ? "柔和" : "Softer" },
-    { value: "rounded", label: zh ? "圆角" : "Rounded" },
+    { value: "compact", label: pick(language, "Compact", "紧凑", "Слабое") },
+    { value: "medium", label: pick(language, "Softer", "柔和", "Мягкое") },
+    { value: "rounded", label: pick(language, "Rounded", "圆角", "Круглое") },
   ];
 }
 
 export function getUiFontSizeOptions(
   language: string = safeGetLanguage(),
 ): LocalizedOption[] {
-  const zh = resolveUiLanguage(language) === "zh";
   return [
-    { value: "small", label: zh ? "小" : "Small" },
-    { value: "default", label: zh ? "默认" : "Default" },
-    { value: "large", label: zh ? "大" : "Large" },
-    { value: "x-large", label: zh ? "特大" : "Extra large" },
+    { value: "small", label: pick(language, "Small", "小", "Мелкий") },
+    { value: "default", label: pick(language, "Default", "默认", "Обычный") },
+    { value: "large", label: pick(language, "Large", "大", "Крупный") },
+    { value: "x-large", label: pick(language, "Extra large", "特大", "Очень крупный") },
   ];
 }
 
 export function getUiDensityOptions(
   language: string = safeGetLanguage(),
 ): LocalizedOption[] {
-  const zh = resolveUiLanguage(language) === "zh";
   return [
-    { value: "compact", label: zh ? "紧凑" : "Compact" },
-    { value: "default", label: zh ? "默认" : "Default" },
-    { value: "comfortable", label: zh ? "宽松" : "Comfortable" },
+    { value: "compact", label: pick(language, "Compact", "紧凑", "Компактно") },
+    { value: "default", label: pick(language, "Default", "默认", "Обычная") },
+    { value: "comfortable", label: pick(language, "Comfortable", "宽松", "Просторно") },
   ];
 }
 
 export function getCardStyleOptions(
   language: string = safeGetLanguage(),
 ): LocalizedOption[] {
-  const zh = resolveUiLanguage(language) === "zh";
   return [
-    { value: "default", label: zh ? "默认卡片" : "Default cards" },
-    { value: "outline", label: zh ? "极简边框" : "Minimal outline" },
-    { value: "list", label: zh ? "列表" : "List" },
-    { value: "flat", label: zh ? "扁平" : "Flat" },
-    { value: "accent-bar", label: zh ? "左侧强调条" : "Accent bar" },
+    { value: "default", label: pick(language, "Default cards", "默认卡片", "Обычные карточки") },
+    { value: "outline", label: pick(language, "Minimal outline", "极简边框", "Тонкий контур") },
+    { value: "list", label: pick(language, "List", "列表", "Список") },
+    { value: "flat", label: pick(language, "Flat", "扁平", "Плоские") },
+    { value: "accent-bar", label: pick(language, "Accent bar", "左侧强调条", "Полоса слева") },
   ];
 }
