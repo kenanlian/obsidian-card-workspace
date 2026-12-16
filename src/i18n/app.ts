@@ -162,7 +162,7 @@ export const appStrings: Record<UiLanguage, AppStrings> = {
     openInNewWindowDesktopOnly: "Открытие в новом окне доступно только на компьютере.",
     searchIndexRequiresRecovery: "Поисковый индекс Card Workspace требует восстановления.",
     searchIndexAutoBuildSuspended:
-      "Автоматическое перестроение поискового индекса приостановлено. Чтобы повторить попытку, нажмите «Перестроить индекс» на панели карточек.",
+      "Card Workspace прекратил автоматически перестраивать поисковый индекс, потому что прошлые попытки не завершились. Карточки и навигация работают; чтобы повторить, выполните команду «Перестроить локальный поисковый индекс Card Workspace по заметкам».",
     searchIndexReady: "Поисковый индекс Card Workspace готов.",
     searchIndexUnavailable: "Локальный поисковый индекс Card Workspace недоступен.",
     searchIndexResetFailed: "Не удалось сбросить локальный поисковый индекс Card Workspace.",

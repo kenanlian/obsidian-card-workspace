@@ -23,6 +23,6 @@ export const mobileStrings: Record<"en" | "zh" | "ru", MobileStrings> = {
     cacheUnavailable: "Не удалось определить локальный идентификатор хранилища. Постоянный кэш в этом сеансе отключён.",
     discardTitle: "Удалить этот черновик?", discard: "Удалить", keepEditing: "Продолжить редактирование", wait: "Идёт отправка. Подождите.",
     insertInto: path => `Вставить в ${path}`, noTarget: "Нет подходящего редактора Markdown для вставки", copy: "Копировать", staleTarget: "Редактор изменился. Вернитесь к заметке и снова откройте карточки.", selectText: "Выделите и скопируйте этот текст",
-    bulkSelect: "Выбрать карточки", moveEarlier: "Переместить вверх", moveLater: "Переместить вниз",
+    bulkSelect: "Выбрать карточки", moveEarlier: "Переместить раньше", moveLater: "Переместить позже",
   },
 };

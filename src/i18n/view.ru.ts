@@ -216,7 +216,7 @@ export const viewStringsRu: ViewStrings = {
     },
     dragInsertMenu: {
       insertWikiLink: "Вставить вики-ссылку",
-      insertEmbedLink: "Встроить содержимое",
+      insertEmbedLink: "Вставить встроенную ссылку",
       insertContent: "Вставить содержимое карточки",
       insertTitleAndContent: "Вставить название и содержимое карточки",
       unsupportedForFileType: "Этот тип карточки не поддерживает такую вставку.",

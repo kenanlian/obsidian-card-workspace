@@ -241,7 +241,7 @@ export const boxStrings: Record<UiLanguage, BoxStrings> = {
     drawCountSummary: count => `${count} ${pluralRu(count, "карта", "карты", "карт")} в наборе`,
     drawRoundShort: round => `Круг ${round}`,
     drawPoolShort: total => `${total} ${pluralRu(total, "карта", "карты", "карт")}`,
-    drawStatusShort: { saveFailed: "Не сохранено", empty: "Пусто", paused: "Пауза", last: "Последний набор", tomorrow: "Новый набор завтра" },
+    drawStatusShort: { saveFailed: "Не сохранено", empty: "Пусто", paused: "Пауза", last: "Последний набор", tomorrow: "Новые завтра" },
     showAllItems: count => `Показать все (${count})`,
     createBox: "Новая колода…",
     saveScopeAsBox: "Сохранить текущий вид как колоду…",
