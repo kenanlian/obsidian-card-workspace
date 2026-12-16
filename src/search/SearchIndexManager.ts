@@ -71,7 +71,8 @@ export interface ReconcileBuildAttempt {
   finish(outcome: SearchBuildResult["outcome"]): Promise<void>;
 }
 interface SearchIndexManagerOptions {
-  /** Called lazily only when reconcile actually constructs a replacement. */
+  checkpoint?: (phase: import("./IndexBuildGuard").BuildPhase, processed: number) => Promise<void> | undefined;
+  /** Only changed or unverified catalogs need a guarded write. */
   beginReconcileBuild?: () => Promise<ReconcileBuildAttempt | null>;
   workGate?: RuntimeWorkGate;
   resourceBudget?: RuntimeResourceBudget["search"];
@@ -158,6 +159,9 @@ export class SearchIndexManager {
   private contentRevision = 0;
   private indexGeneration = 0;
   private matchCountRevision = 0;
+  private hydrateMatchesOnDemand = false;
+  private readonly pendingCounts = new Set<string>();
+  private countWorker: AbortController | null = null;
   private readonly listeners = new Set<(snapshot: SearchServiceSnapshot) => void>();
   private readonly documentsByPath = new Map<string, SearchableDocument>();
   private documentCatalog = new SearchDocumentCatalog();
@@ -222,6 +226,7 @@ export class SearchIndexManager {
     if (this.disposed) return;
     this.disposed = true;
     this.generation += 1;
+    this.stopCountWorker();
     this.sourceRunner.dispose();
     this.cancelPendingPersist();
     this.mutationJournal = null;
@@ -274,6 +279,8 @@ export class SearchIndexManager {
 
   async restore(expectedMetadata: IndexStoreNamespaceMetadata): Promise<SearchIndexManagerRestoreResult> {
     if (this.disposed) return { status: "building", outcome: "rebuild-required", detail: null };
+    this.stopCountWorker();
+    this.hydrateMatchesOnDemand = false;
     const generation = this.generation;
     this.expectedMetadata = expectedMetadata;
     this.setBuilding("Restoring persisted search index...", "restoring");
@@ -496,6 +503,7 @@ export class SearchIndexManager {
         .filter((field): field is "title" | "content" => field === "title" || field === "content");
     }
 
+    if (this.hydrateMatchesOnDemand && fieldScope !== "title") this.requestMatchCounts(ordered);
     return {
       orderedPaths: ordered,
       matchCountsByPath: buildMatchCountsByPath(trimmed, ordered, (path) => {
@@ -578,6 +586,8 @@ export class SearchIndexManager {
       return this.sourceWorkPromise;
     }
     if (this.disposed) return { outcome: "cancelled" };
+    this.stopCountWorker();
+    this.hydrateMatchesOnDemand = false;
     const finishTiming = this.timings.start("replacement");
     const attempt: { current?: ReconcileBuildAttempt } = {};
     this.settlingSourceWork = false;
@@ -608,16 +618,26 @@ export class SearchIndexManager {
       const isCurrent = () => runnerIsCurrent() && !this.options.workGate?.isClosed;
       if (this.options.workGate && !(await this.options.workGate.wait(signal))) return;
       if (!isCurrent()) return;
-      if (nextKind === "reconcile" && (await this.tryHydrateUnchangedVault(signal, isCurrent))) { completed = isCurrent(); return; }
+      const catalog = nextKind === "reconcile" ? this.documentSource.readCatalogSnapshot() : null;
+      if (catalog && await this.tryHydrateUnchangedVault(catalog, signal, isCurrent)) {
+        completed = isCurrent();
+        return;
+      }
+      if (!isCurrent()) return;
       if (kind === "reconcile" && !attempt.current && this.options.beginReconcileBuild) {
         const admitted = await this.options.beginReconcileBuild();
         if (!admitted) {
-          if (isCurrent()) this.markFolderRebuildRequired("Automatic source replacement suspended after unfinished builds.");
+          if (isCurrent()) this.markAutoBuildSuspended();
           return;
         }
         attempt.current = admitted;
         if (!isCurrent()) return;
       }
+      if (catalog && await this.tryIncrementalReconcile(catalog, signal, isCurrent)) {
+        completed = isCurrent() && this.snapshot.status === "ready";
+        return;
+      }
+      if (!isCurrent()) return;
       if (nextKind === "rebuild") this.setBuilding(nextDetail, "building");
       this.cancelPendingPersist();
       this.mutationJournal = [];
@@ -629,12 +649,15 @@ export class SearchIndexManager {
       let carryOverTerms = 0;
       for await (const batch of this.documentSource.streamDocuments(signal)) {
         if (!isCurrent()) return;
+        if (replacement.documentCount === 0) await this.options.checkpoint?.("indexing", 0);
+        if (!isCurrent()) return;
         const finishIngest = this.timings.start("ingest");
         try { carryOverTerms = await addDocumentsWithYield(replacement, batch, carryOverTerms, isCurrent, signal, this.options.resourceBudget?.ingestTerms ?? DESKTOP_RESOURCE_BUDGET.search.ingestTerms, this.options.workGate); } finally { finishIngest(); }
         for (const document of batch) {
           replacementDocuments.set(document.path, document);
           replacementCatalog.set(document.path, document.mtime);
         }
+        await this.options.checkpoint?.("indexing", replacement.documentCount);
       }
       if (!isCurrent()) return;
       const replacementSet: IndexWorkingSet = {
@@ -644,6 +667,8 @@ export class SearchIndexManager {
       };
 
       if (this.options.workGate && !(await this.options.workGate.wait(signal))) return;
+      if (!isCurrent()) return;
+      await this.options.checkpoint?.("persisting", replacement.documentCount);
       if (!isCurrent()) return;
       const release = await this.mutationGate.acquire();
       let persisted = false;
@@ -658,6 +683,7 @@ export class SearchIndexManager {
         const now = Date.now();
         persisted = await this.persistIndex(replacement, replacementCatalog, replacement.documentCount, now);
         if (persisted && isCurrent()) {
+          this.hydrateMatchesOnDemand = false;
           this.index = replacement;
           this.documentsByPath.clear();
           for (const [path, document] of replacementDocuments) this.documentsByPath.set(path, document);
@@ -690,16 +716,108 @@ export class SearchIndexManager {
     }
   }
 
+  /** Stage the delta outside the lock. A racing event or a changed snapshot
+   * invalidates the plan before any live document is discarded. */
+  private async tryIncrementalReconcile(snapshot: IndexStoreDocumentCatalog, signal: AbortSignal, isCurrent: () => boolean): Promise<boolean> {
+    if (!this.catalogAvailable || this.snapshot.status !== "ready" || this.documentCatalog.size !== this.index.documentCount) return false;
+    const revision = this.contentRevision;
+    const paths = this.documentCatalog.changedPaths(snapshot, path => this.index.has(path));
+    if (!paths?.length) return false;
+    const updates = new Map<string, SearchableDocument>();
+    let terms = 0;
+    for (const path of paths) {
+      if (!Object.prototype.hasOwnProperty.call(snapshot, path)) continue;
+      if (this.options.workGate && !(await this.options.workGate.wait(signal))) return true;
+      if (!isCurrent()) return true;
+      const doc = await this.documentSource.readDocument(path);
+      if (!doc || doc.path !== path || doc.mtime !== snapshot[path]) return false;
+      updates.set(path, doc);
+      terms += 2 * (doc.title.length + doc.content.length);
+      // The synchronous cutover must fit one normal ingest slice.
+      if (updates.size > 1 && terms > (this.options.resourceBudget ?? DESKTOP_RESOURCE_BUDGET.search).ingestTerms) return false;
+    }
+    if (this.options.workGate && !(await this.options.workGate.wait(signal))) return true;
+    if (!isCurrent()) return true;
+    await this.options.checkpoint?.("indexing", 0);
+    const release = await this.mutationGate.acquire();
+    try {
+      if (!isCurrent()) return true;
+      if (this.contentRevision !== revision || this.queuedRebuildDetail || this.snapshot.status !== "ready") return false;
+      const latest = this.documentSource.readCatalogSnapshot();
+      const keys = Object.keys(snapshot);
+      if (keys.length !== Object.keys(latest).length || keys.some(path => latest[path] !== snapshot[path])) return false;
+      this.cancelPendingPersist();
+      const set = this.liveSet;
+      for (const path of paths) {
+        this.discardIndexedPath(path, set);
+        const doc = updates.get(path);
+        if (!doc) continue;
+        set.index.add(doc);
+        set.documents.set(path, doc);
+        set.catalog.set(path, doc.mtime);
+      }
+      this.hydrateMatchesOnDemand = true;
+      this.bumpContentRevision();
+      await this.options.checkpoint?.("persisting", paths.length);
+      if (isCurrent()) await this.persistMutationState();
+      return true;
+    } finally {
+      release();
+    }
+  }
+
+  private stopCountWorker(): void {
+    this.countWorker?.abort();
+    this.countWorker = null;
+    this.pendingCounts.clear();
+  }
+
+  // Restoring an index does not restore the text used for occurrence badges.
+  // Read just the hits, with one reader, without delaying the ranked results.
+  private requestMatchCounts(paths: string[]): void {
+    if (this.disposed) return;
+    for (const path of paths) {
+      if (!this.documentsByPath.has(path)) this.pendingCounts.add(path);
+    }
+    if (this.countWorker || !this.pendingCounts.size) return;
+    const worker = new AbortController();
+    this.countWorker = worker;
+    void this.hydrateMatchCounts(worker.signal).catch(error => {
+      if (!worker.signal.aborted) console.warn("[Card Workspace] Search match counts unavailable.", error);
+    }).finally(() => {
+      if (this.countWorker === worker) this.countWorker = null;
+    });
+  }
+
+  private async hydrateMatchCounts(signal: AbortSignal): Promise<void> {
+    let changed = false;
+    for (const path of this.pendingCounts) {
+      if (this.options.workGate && !(await this.options.workGate.wait(signal))) return;
+      if (signal.aborted) return;
+      const time = this.documentCatalog.get(path);
+      const doc = await this.documentSource.readDocument(path);
+      if (signal.aborted) return;
+      this.pendingCounts.delete(path);
+      if (!doc || doc.mtime !== time || this.documentCatalog.get(path) !== time || this.documentsByPath.has(path)) continue;
+      this.documentsByPath.set(path, doc);
+      changed = true;
+    }
+    if (changed) {
+      this.countWorker = null;
+      this.matchCountRevision++;
+      this.emit();
+    }
+  }
+
   /**
    * A reconcile over a vault whose `{path: mtime}` catalog still matches the
    * persisted index has nothing to re-index, so it skips the replacement
    * MiniSearch, the serialization, and the write. It still reads every document
    * because match-count badges are computed from `documentsByPath`, which a
    * restore never populates. Returns false when the catalog cannot prove the
-   * vault is unchanged, leaving the caller on the full replacement path.
+   * vault is unchanged. A small delta may still be applied incrementally.
    */
-  private async tryHydrateUnchangedVault(signal: AbortSignal, isCurrent: () => boolean): Promise<boolean> {
-    const currentCatalog = this.documentSource.readCatalogSnapshot();
+  private async tryHydrateUnchangedVault(currentCatalog: IndexStoreDocumentCatalog, signal: AbortSignal, isCurrent: () => boolean): Promise<boolean> {
     if (!this.catalogAvailable || !this.documentCatalog.matches(currentCatalog)) return false;
 
     // Journalled before the read so a mutation landing mid-pass is visible
@@ -1039,6 +1157,8 @@ export class SearchIndexManager {
       health: {
         ...this.snapshot.health,
         readiness,
+        outcome: "none",
+        rebuildReason: null,
         healthy: false,
         rebuilding: true,
         rebuildRequired: false,
@@ -1049,7 +1169,16 @@ export class SearchIndexManager {
     this.emit();
   }
 
+  markAutoBuildSuspended(): void {
+    if (this.disposed) return;
+    this.markRebuildRequired("auto-build-suspended", "Automatic source replacement suspended after unfinished builds.");
+  }
+
   private markFolderRebuildRequired(detail: string): void {
+    this.markRebuildRequired("folder-rebuild-required", detail);
+  }
+
+  private markRebuildRequired(reason: "auto-build-suspended" | "folder-rebuild-required", detail: string): void {
     this.snapshot = {
       ...this.snapshot,
       status: "building",
@@ -1058,9 +1187,9 @@ export class SearchIndexManager {
         outcome: "rebuild-required",
         readiness: "rebuild-required",
         healthy: false,
-        rebuilding: true,
+        rebuilding: reason !== "auto-build-suspended",
         rebuildRequired: true,
-        rebuildReason: "folder-rebuild-required",
+        rebuildReason: reason,
         lastError: null,
         detail,
       },

@@ -1721,6 +1721,39 @@ describe("FolderCardPanel.svelte", () => {
     await unmount(component);
   });
 
+  it("rebuilds directly and forgets the success message on navigation collapse or remount", async () => {
+    const target = document.createElement("div");
+    document.body.appendChild(target);
+    const panelModel = createPanelModel(createInitialPanelState());
+    const onToolbarAction = vi.fn();
+    const component = mount(FolderCardPanel, { target, props: { panelModel, onToolbarAction } });
+    panelModel.mutate(state => {
+      state.nav = { ...state.nav, visible: true };
+      state.search = { ...state.search, status: "rebuild-required", rebuildReason: "auto-build-suspended" };
+    });
+    await tick();
+    expect(target.textContent).toContain("Automatic index rebuild paused");
+    expect(target.textContent).not.toContain("folder changed");
+    target.querySelector<HTMLButtonElement>(".fce-rebuild-index")!.click();
+    expect(onToolbarAction).toHaveBeenCalledWith({ action: "rebuild-search-index" });
+    panelModel.mutate(state => { state.search = { ...state.search, status: "building", rebuildReason: null }; });
+    await tick();
+    expect(target.querySelector(".fce-rebuild-index")).toBeNull();
+    panelModel.mutate(state => { state.search = { ...state.search, status: "ready", manualRebuildRevision: 1 }; });
+    await tick();
+    expect(target.textContent).toContain("Search index rebuilt");
+    for (const visible of [false, true]) {
+      panelModel.mutate(state => { state.nav = { ...state.nav, visible }; });
+      await tick();
+      expect(target.textContent).not.toContain("Search index rebuilt");
+    }
+    await unmount(component);
+    const next = mount(FolderCardPanel, { target, props: { panelModel } });
+    await tick();
+    expect(target.textContent).not.toContain("Search index rebuilt");
+    await unmount(next);
+  });
+
   it("renders search hit match badge", async () => {
     const target = document.createElement("div");
     document.body.appendChild(target);

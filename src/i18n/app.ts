@@ -28,6 +28,15 @@ export interface AppStrings {
   searchIndexLastBuildLabel: string;
   searchIndexRebuildReasonLabel: string;
   searchIndexLastErrorLabel: string;
+  searchBuildHistory: {
+    phase: Record<"reading" | "indexing" | "persisting", string>;
+    outcome: Record<"running" | "interrupted" | "cancelled" | "failed" | "success", string>;
+    processed: string;
+    attempts: string;
+    started: string;
+    lastSuccess: string;
+    error: string;
+  };
   searchIndexAvailable: string;
   searchIndexBlocked: string;
   searchIndexUnknown: string;
@@ -42,6 +51,12 @@ export interface AppStrings {
 
 export const appStrings: Record<UiLanguage, AppStrings> = {
   en: {
+    searchBuildHistory: {
+      processed: "Processed", attempts: "Unfinished builds", started: "Started",
+      lastSuccess: "Last successful build", error: "Build error",
+      phase: { reading: "Reading", indexing: "Indexing", persisting: "Saving" },
+      outcome: { running: "Running", interrupted: "Possibly interrupted", cancelled: "Cancelled", failed: "Failed", success: "Completed" },
+    },
     untitledNoteBaseName: "Untitled",
     hoverSourceDisplay: "Card Workspace",
     openCardWorkspaceViewCommand: "Open Card Workspace view",
@@ -53,7 +68,7 @@ export const appStrings: Record<UiLanguage, AppStrings> = {
     openInNewWindowDesktopOnly: "Open in new window is available on desktop only.",
     searchIndexRequiresRecovery: "Card Workspace search index requires recovery.",
     searchIndexAutoBuildSuspended:
-      "Card Workspace stopped rebuilding the search index automatically because the previous attempts did not finish. Cards and navigation still work; run \"Rebuild Card Workspace local search index from notes\" to try again.",
+      "Automatic search index rebuilds paused. Select Rebuild index in the card toolbar to retry.",
     searchIndexReady: "Card Workspace search index is ready.",
     searchIndexUnavailable: "Card Workspace local search index is unavailable.",
     searchIndexResetFailed: "Card Workspace local search index reset failed.",
@@ -83,6 +98,12 @@ export const appStrings: Record<UiLanguage, AppStrings> = {
     failedToMoveFile: (reason: string) => `Failed to move file: ${reason}`,
   },
   zh: {
+    searchBuildHistory: {
+      processed: "已处理文件", attempts: "未完成次数", started: "开始时间",
+      lastSuccess: "上次成功构建", error: "构建错误",
+      phase: { reading: "读取", indexing: "索引", persisting: "持久化" },
+      outcome: { running: "进行中", interrupted: "可能被中断", cancelled: "已取消", failed: "失败", success: "成功" },
+    },
     untitledNoteBaseName: "未命名",
     hoverSourceDisplay: "Card Workspace",
     openCardWorkspaceViewCommand: "打开 Card Workspace 视图",
@@ -94,7 +115,7 @@ export const appStrings: Record<UiLanguage, AppStrings> = {
     openInNewWindowDesktopOnly: "仅桌面版支持在新窗口打开。",
     searchIndexRequiresRecovery: "Card Workspace 搜索索引需要恢复。",
     searchIndexAutoBuildSuspended:
-      "此前的搜索索引构建未能完成，Card Workspace 已停止自动重建。卡片与导航仍可正常使用；如需重试，请执行「从笔记重建 Card Workspace 本地搜索索引」命令。",
+      "搜索索引自动重建已暂停。可在卡片工具栏点击「重建索引」重试。",
     searchIndexReady: "Card Workspace 搜索索引已就绪。",
     searchIndexUnavailable: "Card Workspace 本地搜索索引不可用。",
     searchIndexResetFailed: "Card Workspace 本地搜索索引重置失败。",

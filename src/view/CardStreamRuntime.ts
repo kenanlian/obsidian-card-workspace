@@ -529,6 +529,10 @@ export class CardStreamRuntime implements HoverParent {
 
   handleToolbarAction(detail: { anchor?: HTMLElement; groupKey?: string; action?: unknown; position?: { x: number; y: number }; filter?: BrowseFilterTarget }): void {
     const action = detail.action;
+    if (action === "rebuild-search-index") {
+      this.plugin.rebuildSearchIndex();
+      return;
+    }
     if (action === "task-close-panels") { this.modules.taskFilters.close(); return; }
     if (action === "task-status" && detail.anchor) { this.modules.taskFilters.openStatus(detail.anchor); return; }
     if (action === "task-date-filter" && detail.anchor) { this.modules.taskFilters.openDates(detail.anchor); return; }
@@ -938,6 +942,7 @@ export class CardStreamRuntime implements HoverParent {
       status: this.modules.search.getStatus(),
       readiness: this.modules.search.getSnapshot()?.health?.readiness,
       persistence: this.modules.search.getSnapshot()?.health?.persistence,
+      manualRebuildRevision: this.modules.search.getSnapshot()?.manualRebuildRevision,
       rebuildReason: this.modules.search.getSnapshot()?.health?.rebuildReason ?? null,
       focusToken: this.modules.search.getFocusToken(),
     };

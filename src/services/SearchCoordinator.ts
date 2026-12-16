@@ -71,6 +71,7 @@ export class SearchCoordinator {
   private layoutReady = false;
   private shouldRunStartupSearchRebuild = false;
   private pendingStartupSearchRebuildDetail: string | null = null;
+  private pendingManualRebuild = false;
   private shouldSyncRestoredSearchState = false;
   private pendingRestoredSearchStateSync: Promise<void> | null = null;
   private pendingSearchRebuild: Promise<void> | null = null;
@@ -83,6 +84,9 @@ export class SearchCoordinator {
   private readonly lifetime = new AbortController();
   private pausedRetryRequested = false;
   private successfulRebuildRevision = 0;
+  private manualRebuildRevision = 0;
+  private manualBuildActive = false;
+  private suspensionNotified = false;
   private pausedRetryRevision = 0;
   private pendingPausedRetry: Promise<void> | null = null;
   private disposed = false;
@@ -118,6 +122,8 @@ export class SearchCoordinator {
     this.bindSearchService(indexed.service);
 
     try {
+      await this.buildGuard.loadDiagnostics?.();
+      if (this.disposed || this.searchManager !== indexed.manager) return;
       await indexed.service.initialize();
       if (this.disposed || this.searchManager !== indexed.manager) return;
       const restoreResult = await indexed.manager.restore(this.createSearchMetadata(indexed.store.vaultNamespace));
@@ -238,7 +244,7 @@ export class SearchCoordinator {
       return;
     }
 
-    new Notice(this.formatSearchIndexStatus(snapshot));
+    new Notice(this.formatSearchIndexStatus(snapshot), 15000);
   }
 
   async rebuild(detail: string, options: { resetGuard?: boolean } = {}): Promise<void> {
@@ -247,6 +253,7 @@ export class SearchCoordinator {
       return this.pendingSearchRebuild;
     }
 
+    if (options.resetGuard && !this.layoutReady) this.pendingManualRebuild = true;
     if (!this.searchManager) {
       this.queueStartupSearchRebuild(detail);
       await this.recover(detail);
@@ -258,6 +265,13 @@ export class SearchCoordinator {
       return;
     }
 
+    if (options.resetGuard) {
+      // A toolbar click can precede the scheduled idle callback.
+      this.pendingManualRebuild = false;
+      this.shouldRunStartupSearchRebuild = false;
+      this.pendingStartupSearchRebuildDetail = null;
+      this.shouldSyncRestoredSearchState = false;
+    }
     const manager = this.searchManager;
     this.pendingSearchRebuild = this.runGuardedRebuild(manager, detail, options).finally(() => {
       if (this.searchManager === manager) {
@@ -285,7 +299,13 @@ export class SearchCoordinator {
     const guard = this.buildGuard;
     if (options.resetGuard) await guard?.reset();
     const previousAttempts = await guard?.markBuildStarted() ?? 0;
-    const result = await manager.rebuildFromSource(detail);
+    this.manualBuildActive = options.resetGuard === true;
+    let result;
+    try {
+      result = await manager.rebuildFromSource(detail);
+    } finally {
+      this.manualBuildActive = false;
+    }
     if (result?.outcome === "cancelled") {
       await guard?.markBuildCancelled(previousAttempts);
       if (!this.disposed && this.searchManager === manager) this.schedulePausedRetry();
@@ -295,6 +315,8 @@ export class SearchCoordinator {
     if (result?.outcome !== "failed" && this.searchSnapshot?.status === "ready") {
       await guard?.markBuildCompleted();
       this.successfulRebuildRevision++;
+    } else {
+      await guard?.markBuildFailed?.(this.searchSnapshot?.health?.lastError ?? null);
     }
   }
 
@@ -352,7 +374,8 @@ export class SearchCoordinator {
     if (this.shouldRunStartupSearchRebuild) {
       const detail = this.consumeStartupSearchRebuildDetail("Startup restore required full search rebuild.");
       try {
-        await this.runStartupRebuildIfPermitted(detail);
+        if (this.pendingManualRebuild) await this.rebuildManually(detail);
+        else await this.runStartupRebuildIfPermitted(detail);
       } catch (error) {
         if (!this.disposed) console.warn("[Card Workspace] Startup search rebuild failed.", error);
       }
@@ -370,7 +393,7 @@ export class SearchCoordinator {
     const guard = this.buildGuard;
     if (guard && !(await guard.canAutoBuild())) {
       if (this.disposed) return;
-      new Notice(this.getUiStrings().app.searchIndexAutoBuildSuspended);
+      this.searchManager?.markAutoBuildSuspended();
       return;
     }
     if (this.disposed) return;
@@ -412,9 +435,11 @@ export class SearchCoordinator {
     const manager = new SearchIndexManager({
       store,
       documentSource,
+      checkpoint: (phase, processed) => this.buildGuard?.checkpoint(phase, processed),
       beginReconcileBuild: () => this.beginReconcileBuild(),
       resourceBudget: this.deps.resourceBudget?.search,
-      workGate: this.deps.workGate,    });
+      workGate: this.deps.workGate,
+    });
 
     const service = new IndexedSearchService(manager, {
       maxCandidatePaths: SEARCH_MAX_CANDIDATE_PATHS,
@@ -431,7 +456,6 @@ export class SearchCoordinator {
     const guard = this.buildGuard;
     if (!guard || this.disposed) return null;
     if (!(await guard.canAutoBuild())) {
-      if (!this.disposed) new Notice(this.getUiStrings().app.searchIndexAutoBuildSuspended);
       return null;
     }
     if (this.disposed) return null;
@@ -440,6 +464,7 @@ export class SearchCoordinator {
     return { finish: async (outcome) => {
       if (outcome === "success") { await guard.markBuildCompleted(); this.successfulRebuildRevision++; }
       else if (outcome === "cancelled") await guard.markBuildCancelled(previous);
+      else await guard.markBuildFailed(this.searchSnapshot?.health.lastError ?? null);
     } };
   }
 
@@ -470,6 +495,9 @@ export class SearchCoordinator {
   private handleSearchSnapshot(snapshot: SearchServiceSnapshot): void {
     if (this.disposed) return;
     const nextSnapshot = this.cloneSearchSnapshot(snapshot);
+    if (this.manualBuildActive && nextSnapshot.status === "ready" && nextSnapshot.health.outcome === "rebuilt"
+      && this.searchSnapshot?.status !== "ready") this.manualRebuildRevision++;
+    if (this.manualRebuildRevision) nextSnapshot.manualRebuildRevision = this.manualRebuildRevision;
     this.searchSnapshot = nextSnapshot;
     for (const listener of this.searchSnapshotListeners) {
       listener(this.cloneSearchSnapshot(nextSnapshot));
@@ -481,6 +509,20 @@ export class SearchCoordinator {
   }
 
   private emitRecoveryBoundaryNotice(snapshot: SearchServiceSnapshot): void {
+    if (snapshot.health.rebuildReason === "auto-build-suspended") {
+      if (!this.suspensionNotified && !this.buildGuard?.getDiagnostics?.()?.notified) {
+        this.suspensionNotified = true;
+        new Notice(this.getUiStrings().app.searchIndexAutoBuildSuspended);
+        void this.buildGuard?.noteSuspension?.();
+      }
+      return;
+    }
+    // A classified rebuild already has an inline status. Let the guard decide
+    // whether it warrants a suspension notice, even on a missing index.
+    if (this.manualBuildActive || (snapshot.health.outcome === "rebuild-required" && snapshot.health.rebuildReason != null)) {
+      this.searchRecoveryBoundaryState = "healthy";
+      return;
+    }
     const isDegraded =
       snapshot.status === "error" ||
       snapshot.health.outcome === "rebuild-required" ||
@@ -529,8 +571,17 @@ export class SearchCoordinator {
   private formatSearchIndexStatus(snapshot: SearchIndexObservabilitySnapshot): string {
     const strings = this.getUiStrings().app;
     const { health } = snapshot;
+    const build = this.buildGuard?.getDiagnostics?.();
+    const labels = strings.searchBuildHistory;
     return [
       strings.searchIndexLifecycleTitle,
+      ...(build ? [
+        `${labels.outcome[build.outcome]} · ${labels.phase[build.phase]} · ${labels.processed}: ${build.processed}`,
+        `${labels.attempts}: ${build.attempts}`,
+        `${labels.started}: ${build.startedAt ? new Date(build.startedAt).toLocaleString() : "—"}`,
+        `${labels.lastSuccess}: ${build.lastSuccessAt ? new Date(build.lastSuccessAt).toLocaleString() : "—"}`,
+        ...(build.error ? [`${labels.error}: ${build.error}`] : []),
+      ] : []),
       `${strings.searchIndexStatusLabel}: ${snapshot.status}`,
       `${strings.searchIndexQueryAvailabilityLabel}: ${snapshot.queriesAllowed ? strings.searchIndexAvailable : strings.searchIndexBlocked}`,
       `${strings.searchIndexReadinessLabel}: ${health.readiness}`,

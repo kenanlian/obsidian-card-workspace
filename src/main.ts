@@ -978,6 +978,10 @@ export default class CardWorkspacePlugin extends Plugin {
     return this.taskWriteService;
   }
 
+  rebuildSearchIndex(): void {
+    this.runDetached(this.searchCoordinator.rebuildManually("Manual rebuild requested from the card toolbar."), "Search rebuild failed.");
+  }
+
   getSearchSnapshot(): SearchServiceSnapshot | null {
     return this.searchCoordinator.getSnapshot();
   }

@@ -27,6 +27,7 @@ export type SearchIndexRebuildReason =
   | "read-failed"
   | "load-failed"
   | "storage-unavailable"
+  | "auto-build-suspended"
   | "folder-rebuild-required";
 
 export type SearchIndexSuccessOutcome = Extract<SearchRestoreOutcome, "restored" | "rebuilt">;
@@ -182,6 +183,8 @@ export interface SearchQueryResult {
  * Views own per-view runtime query state and consume this snapshot read-only.
  */
 export interface SearchServiceSnapshot {
+  /** In-memory acknowledgement sequence. Never serialized into index or workspace state. */
+  manualRebuildRevision?: number;
   initialized: boolean;
   disposed: boolean;
   mode: SearchExecutionMode;

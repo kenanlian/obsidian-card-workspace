@@ -16,6 +16,9 @@ export interface ToolbarStrings {
     rebuildVersionDrift: string;
     rebuildCorrupt: string;
     rebuildFolderChanged: string;
+    suspended: string;
+    rebuildAction: string;
+    rebuilt: string;
     rebuildRequired: string;
     storageUnavailable: string;
     error: string;
@@ -142,6 +145,9 @@ export const toolbarStrings: Record<UiLanguage, ToolbarStrings> = {
       rebuildVersionDrift: "Rebuild required (version drift)",
       rebuildCorrupt: "Rebuild required (corrupted)",
       rebuildFolderChanged: "Rebuild required (folder changed)",
+      suspended: "Automatic index rebuild paused",
+      rebuildAction: "Rebuild index",
+      rebuilt: "Search index rebuilt",
       rebuildRequired: "Rebuild required",
       storageUnavailable: "Search storage unavailable",
       error: "Search error",
@@ -268,6 +274,9 @@ export const toolbarStrings: Record<UiLanguage, ToolbarStrings> = {
       rebuildVersionDrift: "需要重建（版本不一致）",
       rebuildCorrupt: "需要重建（已损坏）",
       rebuildFolderChanged: "需要重建（文件夹已变化）",
+      suspended: "搜索索引自动重建已暂停",
+      rebuildAction: "重建索引",
+      rebuilt: "搜索索引重建成功",
       rebuildRequired: "需要重建",
       storageUnavailable: "搜索存储不可用",
       error: "搜索出错",

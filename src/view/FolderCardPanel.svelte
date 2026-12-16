@@ -123,6 +123,7 @@
     runtimeDevice?: import("../runtime/platform").RuntimeDevice;
     panelModel: PanelModel;
     showNavigation?: boolean;
+    workspaceNavVisible?: boolean;
     stream?: import("./stream-panel-model").StreamToolbarState;
     onStreamMenu?: (anchor: HTMLElement) => void;
     onStreamClose?: () => void;
@@ -247,7 +248,7 @@
 
   let {
     panelModel,
-    showNavigation = true, stream, onStreamMenu, onStreamClose, initialSearchOpen = false, onSearchOpenChange,
+    showNavigation = true, workspaceNavVisible, stream, onStreamMenu, onStreamClose, initialSearchOpen = false, onSearchOpenChange,
     attachSearchHistorySuggest,
     onOpenNote,
     onSearchSnippetsCommand,
@@ -355,6 +356,7 @@
     if (status === "rebuild-required") {
       if (rebuildReason === "version-drift") return searchStrings.rebuildVersionDrift;
       if (rebuildReason === "corrupt") return searchStrings.rebuildCorrupt;
+      if (rebuildReason === "auto-build-suspended") return searchStrings.suspended;
       if (rebuildReason === "folder-rebuild-required") return searchStrings.rebuildFolderChanged;
       return searchStrings.rebuildRequired;
     }
@@ -1107,7 +1109,7 @@
     visibleGroupProperties={nav.visibleGroupProperties ?? []}
     {bulk}
     boxSummaries={nav.boxSummaries}
-    navVisible={nav.visible}
+    navVisible={workspaceNavVisible ?? nav.visible}
     onToggleNavPane={handleToggleNavPane}
     tooltipSide={nav.tooltipSide}
     onToolbarAction={handleToolbarAction}

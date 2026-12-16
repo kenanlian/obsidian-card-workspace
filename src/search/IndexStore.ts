@@ -1,3 +1,4 @@
+import type { BuildDiagnostics } from "./IndexBuildGuard";
 import {
   createIndexRecord,
   isRecord,
@@ -290,12 +291,31 @@ export class IndexStore {
     }
   }
 
-  async writeBuildAttempts(attempts: number): Promise<void> {
+  async readBuildDiagnostics(): Promise<BuildDiagnostics | null> {
+    if (!this.available) return null;
+    try {
+      const record = await this.adapter.getRecord(this.buildAttemptKey());
+      if (!isRecord(record) || !isRecord(record.diagnostics)) return null;
+      const d = record.diagnostics;
+      if (!Number.isSafeInteger(record.attempts) || d.attempts !== record.attempts
+        || !Number.isSafeInteger(d.processed) || typeof d.notified !== "boolean"
+        || !(d.startedAt === null || Number.isFinite(d.startedAt))
+        || !(d.lastSuccessAt === null || Number.isFinite(d.lastSuccessAt))
+        || !(d.error === null || typeof d.error === "string")
+        || !["reading", "indexing", "persisting"].includes(String(d.phase))
+        || !["running", "interrupted", "cancelled", "failed", "success"].includes(String(d.outcome))) return null;
+      return d as unknown as BuildDiagnostics;
+    } catch {
+      return null;
+    }
+  }
+
+  async writeBuildAttempts(attempts: number, diagnostics?: BuildDiagnostics): Promise<void> {
     if (!this.available) {
       return;
     }
     try {
-      await this.adapter.setRecord(this.buildAttemptKey(), { attempts, updatedAt: Date.now() });
+      await this.adapter.setRecord(this.buildAttemptKey(), { attempts, diagnostics, updatedAt: Date.now() });
     } catch {
       // Best effort: a guard that cannot persist must not block the build itself.
     }

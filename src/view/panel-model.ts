@@ -196,6 +196,7 @@ export interface PanelSearchState {
   readiness?: SearchIndexReadinessState;
   persistence?: SearchIndexPersistenceHealth;
   rebuildReason?: SearchIndexRebuildReason | null;
+  manualRebuildRevision?: number;
   /** Monotonic nonce; each increment asks the toolbar to open and focus its search input. */
   focusToken: number;
 }
