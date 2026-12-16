@@ -318,7 +318,7 @@ export class LeafStreamController {
     // Older V2 saves have manual split ratios and may also have a saved width
     // budget. Apply those ratios at that budget, excluding viewport surplus.
     const hasBudget = tiles(this.layout).every(tile => tile.kind === "split" || tile.preferredWidth !== undefined);
-    const { regions } = tileGeometry(this.layout, collapsed, hasBudget ? 0 : this.width, this.height, true);
+    const { regions } = tileGeometry(this.layout, collapsed, hasBudget ? 0 : this.width, this.height, "legacy");
     const widths = new Map(regions.flatMap(region => region.stream ? [[region.stream, region.width] as const] : []));
     this.layout = withColumnWidths(this.layout, widths).tile;
     this.pendingColumnMigration = false;
@@ -378,6 +378,16 @@ export class LeafStreamController {
     const nextWidth = Number.isFinite(width) ? Math.max(0, width) : 0;
     const nextHeight = Number.isFinite(height) ? Math.max(0, height) : 0;
     if (nextWidth === this.width && nextHeight === this.height) return;
+    // Keep insertion and restoration at their saved widths until the pane is resized.
+    // Save the narrower right edge so subsequent renders use the same widths.
+    if (this.layout?.kind === "split" && !this.maximizedStreamId && this.width > 0 && nextWidth > 0 && nextWidth !== this.width) {
+      const collapsed = new Set(this.streams.filter(stream => !stream.desiredExpanded).map(stream => stream.id));
+      const { regions, minWidth } = tileGeometry(this.layout, collapsed, nextWidth, nextHeight, "resize");
+      if (nextWidth < minWidth) {
+        const widths = new Map(regions.flatMap(region => region.stream ? [[region.stream, region.width] as const] : []));
+        this.layout = withColumnWidths(this.layout, widths).tile;
+      }
+    }
     this.width = nextWidth; this.height = nextHeight;
     if (this.awaitingMeasurement && nextWidth > 0) { this.layout = this.legacyLayout(); this.awaitingMeasurement = false; }
     this.migrateMeasuredColumns();

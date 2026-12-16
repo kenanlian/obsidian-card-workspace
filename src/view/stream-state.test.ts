@@ -97,9 +97,9 @@ describe("LeafStreamController", () => {
     expect(widths()).toEqual({ a: 600, b: 300, c: 1000 });
     controller.select("a");
     controller.add(stream("d"));
-    const expected = { a: 600, b: 300, c: 1000, d: 300 };
-    expect(widths()).toEqual(expected);
-    controller.setSize(1200, 600);
+    expect(widths()).toEqual({ a: 600, b: 300, c: 1000, d: 300 });
+    controller.setSize(1100, 600);
+    const expected = { a: 600, b: 240, c: 940, d: 300 };
     expect(widths()).toEqual(expected);
     controller.remove("d");
     controller.reopen();
@@ -110,7 +110,20 @@ describe("LeafStreamController", () => {
     expect(widths()).toEqual(expected);
   });
 
-  it("gives only surplus space to the last expanded column and scrolls below the saved total", () => {
+  it.each(["a", "b"])("fits the remaining stream after closing %s", id => {
+    const controller = new LeafStreamController([stream("a")]);
+    controller.setSize(500, 600);
+    controller.add(stream("b"));
+    controller.setSize(800, 600);
+    controller.remove(id);
+    for (const width of [270, 200, 650]) {
+      controller.setSize(width, 600);
+      expect(tileGeometry(controller.getState().layout, new Set(), width, 600).regions[0].width)
+        .toBe(Math.max(240, width));
+    }
+  });
+
+  it("resizes only the rightmost expanded column and scrolls at its minimum", () => {
     const controller = new LeafStreamController([stream("a")]);
     controller.setSize(450, 600);
     controller.add(stream("b"));
@@ -125,7 +138,13 @@ describe("LeafStreamController", () => {
     const saved = controller.toJSON(navigation());
     controller.setSize(1050, 600);
     expect(widths()).toEqual([450, 300, 300]);
-    controller.setSize(900, 600);
+    controller.setSize(1010, 600);
+    expect(widths()).toEqual([450, 300, 260]);
+    controller.setSize(700, 600);
+    expect(widths()).toEqual([450, 300, 240]);
+    controller.setSize(1030, 600);
+    expect(widths()).toEqual([450, 300, 280]);
+    controller.setSize(800, 600);
     controller.restore(saved);
     expect(widths()).toEqual([450, 300, 300]);
     controller.resizeColumn("a", 510);
@@ -134,6 +153,10 @@ describe("LeafStreamController", () => {
     expect(widths()).toEqual([510, 300, 390]);
     controller.setExpanded("c", false);
     expect(widths()).toEqual([510, 662, 28]);
+    controller.setSize(700, 600);
+    expect(widths()).toEqual([510, 240, 28]);
+    controller.setSize(828, 600);
+    expect(widths()).toEqual([510, 290, 28]);
   });
 
   it("recovers previously dragged V2 proportions before assigning viewport surplus", () => {

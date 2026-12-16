@@ -73,7 +73,7 @@ export function validTiles(value: unknown, ids: Set<string>): value is Tile | nu
   }
   return found.size === ids.size;
 }
-export function tileGeometry(root: Tile | null, collapsed: Set<string>, width: number, height: number, legacyProportions = false) {
+export function tileGeometry(root: Tile | null, collapsed: Set<string>, width: number, height: number, mode: "saved" | "legacy" | "resize" = "saved") {
   const regions: Region[] = [], dividers: Divider[] = [];
   type Measure = { width: number; height: number; preferredWidth: number; sized: boolean; fixedX: boolean; fixedY: boolean };
   const sizes = new Map<Tile, Measure>();
@@ -83,13 +83,16 @@ export function tileGeometry(root: Tile | null, collapsed: Set<string>, width: n
       const fixedX = collapsed.has(t.id) && axis === "x", fixedY = collapsed.has(t.id) && axis === "y";
       size = {
         width: fixedX ? BAR : MIN_WIDTH, height: fixedY ? BAR : MIN_HEIGHT,
-        preferredWidth: fixedX ? BAR : t.preferredWidth ?? MIN_WIDTH,
+        preferredWidth: fixedX ? BAR : t === root ? MIN_WIDTH : t.preferredWidth ?? MIN_WIDTH,
         sized: t.preferredWidth !== undefined, fixedX, fixedY,
       };
     } else {
       const a = measure(t.first, t.axis), b = measure(t.second, t.axis);
       const horizontal = t.axis === "x";
-      size = { width: horizontal ? a.width + b.width : Math.max(a.width, b.width),
+      // Only the rightmost expanded column can shrink with the pane. A trailing
+      // collapsed strip leaves the flexible edge in the preceding subtree.
+      const leftMin = mode === "resize" && !b.fixedX ? a.preferredWidth : a.width;
+      size = { width: horizontal ? leftMin + b.width : Math.max(a.width, b.width),
         sized: a.sized && b.sized,
         preferredWidth: horizontal ? a.preferredWidth + b.preferredWidth : Math.max(a.preferredWidth, b.preferredWidth),
         height: horizontal ? Math.max(a.height, b.height) : a.height + b.height,
@@ -115,7 +118,7 @@ export function tileGeometry(root: Tile | null, collapsed: Set<string>, width: n
     const firstSize = sizes.get(first)!, secondSize = sizes.get(second)!;
     const span = rect[dimension];
     const min = firstSize[dimension], max = span - secondSize[dimension];
-    const firstSpan = axis === "x" && !legacyProportions && firstSize.sized
+    const firstSpan = axis === "x" && mode !== "legacy" && firstSize.sized
       ? firstSize.preferredWidth : Math.round(span * tile.ratio);
     let position = Math.max(min, Math.min(max, firstSpan));
     if (firstSize[fixedDimension]) position = min;
@@ -139,7 +142,7 @@ export function tileGeometry(root: Tile | null, collapsed: Set<string>, width: n
   if (root && min) {
     layout(root, {
       x: 0, y: 0,
-      width: min.fixedX ? min.width : Math.max(width, min.preferredWidth),
+      width: min.fixedX ? min.width : Math.max(width, mode === "resize" ? min.width : min.preferredWidth),
       height: min.fixedY ? min.height : Math.max(height, min.height),
     }, "x");
   }
