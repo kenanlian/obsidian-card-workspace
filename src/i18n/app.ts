@@ -145,6 +145,12 @@ export const appStrings: Record<UiLanguage, AppStrings> = {
     failedToMoveFile: (reason: string) => `移动文件失败：${reason}`,
   },
   ru: {
+    searchBuildHistory: {
+      processed: "Обработано", attempts: "Незавершённые построения", started: "Время начала",
+      lastSuccess: "Последнее успешное построение", error: "Ошибка построения",
+      phase: { reading: "Чтение", indexing: "Индексирование", persisting: "Сохранение" },
+      outcome: { running: "В процессе", interrupted: "Возможно, прервано", cancelled: "Отменено", failed: "Ошибка", success: "Завершено" },
+    },
     untitledNoteBaseName: "Без названия",
     hoverSourceDisplay: "Card Workspace",
     openCardWorkspaceViewCommand: "Открыть панель Card Workspace",
@@ -156,7 +162,7 @@ export const appStrings: Record<UiLanguage, AppStrings> = {
     openInNewWindowDesktopOnly: "Открытие в новом окне доступно только на компьютере.",
     searchIndexRequiresRecovery: "Поисковый индекс Card Workspace требует восстановления.",
     searchIndexAutoBuildSuspended:
-      "Card Workspace прекратил автоматически перестраивать поисковый индекс, потому что прошлые попытки не завершились. Карточки и навигация работают; чтобы повторить, выполните команду «Перестроить локальный поисковый индекс Card Workspace по заметкам».",
+      "Автоматическое перестроение поискового индекса приостановлено. Чтобы повторить попытку, нажмите «Перестроить индекс» на панели карточек.",
     searchIndexReady: "Поисковый индекс Card Workspace готов.",
     searchIndexUnavailable: "Локальный поисковый индекс Card Workspace недоступен.",
     searchIndexResetFailed: "Не удалось сбросить локальный поисковый индекс Card Workspace.",

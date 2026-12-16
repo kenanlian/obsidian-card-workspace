@@ -167,7 +167,7 @@ export function getDragInsertActionOptions(
   return [
     { value: "ask", label: pick(language, "Ask every time", "每次弹框确认", "Спрашивать каждый раз") },
     { value: "wiki", label: pick(language, "Insert wiki link", "插入 wiki link", "Вставить вики-ссылку") },
-    { value: "embed", label: pick(language, "Insert embed link", "插入嵌入 link", "Вставить встроенную ссылку") },
+    { value: "embed", label: pick(language, "Insert embed link", "插入嵌入 link", "Встроить содержимое") },
     { value: "content", label: pick(language, "Insert card content", "插入卡片内容", "Вставить содержимое карточки") },
     { value: "title-content", label: pick(language, "Insert card title & content", "插入卡片标题&内容", "Вставить название и содержимое") },
   ];
