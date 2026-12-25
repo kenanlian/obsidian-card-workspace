@@ -2856,6 +2856,33 @@ describe("FolderCardView graded update intents", () => {
     publishAll(view);
   }
 
+  it("ignores clip-only tag rows but keeps shared counts, active filters and matching clips", async () => {
+    const { view, plugin } = createHarness();
+    const cards = ["notes/a.md", "clips/b.md", "clips/sub/c.md", "clips2/d.md"].map(path => createCard(path, path));
+    const folder = createFolder("docs");
+    folder.children = cards.map(card => new testState.TestTFile(card.path));
+    vi.mocked(view.app.vault.getAbstractFileByPath).mockReturnValue(folder as never);
+    view.app.metadataCache.getFileCache = vi.fn((file: { path: string }) => ({
+      tags: (file.path.startsWith("clips/") ? ["#shared", "#noise", "#active"]
+        : file.path.startsWith("clips2/") ? ["#other"] : ["#shared"]).map(tag => ({ tag })),
+    })) as never;
+    const visibleTags = () => getPanelState(view).nav.projection.rows.flatMap(row => row.kind === "tag" ? [row.tagPath] : []);
+    await view.handleScopeSelection({ requestId: 8, scope: createFolderScope("docs", true), source: "programmatic", requestedAtMs: Date.now(), forceRefresh: true });
+    expect(visibleTags()).toContain("noise");
+    vi.mocked(view.app.metadataCache.getFileCache).mockClear();
+    await savePartialSettings(plugin, { ignoredTagSourceFolders: ["clips"] });
+    expect(visibleTags().sort()).toEqual(["other", "shared"]);
+    expect(view.app.metadataCache.getFileCache).not.toHaveBeenCalled();
+    expect(getPanelState(view).projection.tagCounts).toMatchObject({ shared: 3, noise: 2 });
+    await savePartialSettings(plugin, { filter: { tags: ["shared"], properties: [] } });
+    expect((view as any).modules.projection.deriveVisibleCardsFrom(cards)).toHaveLength(3);
+    await savePartialSettings(plugin, { filter: { tags: ["active"], properties: [] } });
+    expect(visibleTags()).toContain("active");
+    expect(visibleTags()).not.toContain("noise");
+    await savePartialSettings(plugin, { ignoredTagSourceFolders: [] });
+    expect(visibleTags()).toContain("noise");
+  });
+
   it("hides the current navigation entry without changing cards, search, filters or favorites", async () => {
     const { view, plugin } = createHarness();
     const notes = createFolder("notes", [createFolder("notes/child")]);

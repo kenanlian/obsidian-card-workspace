@@ -703,6 +703,7 @@ describe("SettingsStore — layer manifest classification (C4)", () => {
     ["cardImageMode", { cardImageMode: "inline" }],
     ["cardImageFit", { cardImageFit: "cover" }],
     ["showNavItemCounts", { showNavItemCounts: true }],
+    ["ignoredTagSourceFolders", { ignoredTagSourceFolders: ["work"] }],
     ["hiddenFolderPaths", { hiddenFolderPaths: ["work"] }],
     ["hiddenTagPaths", { hiddenTagPaths: ["work"] }],
     ["hiddenNavSections", { hiddenNavSections: ["folders"] }],

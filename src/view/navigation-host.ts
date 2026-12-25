@@ -42,6 +42,7 @@ export function buildNavigationPanelState(input: {
   /** Immutable facet snapshot (WP-05 obtains it from PropertyController). */
   propertyFacets?: readonly PropertyFacet[];
   metadataCatalog?: NavigationMetadataSnapshot;
+  navigationTags?: readonly string[];
   templates?: readonly NavigationTemplateSource[];
 }): PanelModelState["nav"] {
   const { settings, strings, scope, navLayout } = input;
@@ -56,7 +57,7 @@ export function buildNavigationPanelState(input: {
     selectedPath: input.selectedPath,
     favorites: input.favorites,
     folders: input.folderTree,
-    tags: buildTagTree([...input.metadataCatalog?.tags ?? [], ...input.cardProjection.availableTags, ...filter.tags]),
+    tags: buildTagTree([...input.metadataCatalog?.tags ?? [], ...(input.navigationTags ?? input.cardProjection.availableTags), ...filter.tags]),
     boxes: input.boxSummaries,
     templates: input.templates ?? [],
     tagCounts: input.cardProjection.tagCounts,

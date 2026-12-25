@@ -1195,7 +1195,7 @@ describe("card grouping settings normalization", () => {
         sectionCollapsed: { ...persisted.workspace.sectionCollapsed, properties: false, templates: false, links: false },
       },
       userData: {
-        hiddenFolderPaths: [], hiddenTagPaths: [],
+        ignoredTagSourceFolders: [], hiddenFolderPaths: [], hiddenTagPaths: [],
         folderSiblingOrders: {},
         folderDescendingNameSorts: [],
         navigationSorting: DEFAULT_SETTINGS.navigationSorting,
@@ -1848,7 +1848,7 @@ describe("settings layer manifest (C4)", () => {
     cardImageFit: "preferences",
     showNavItemCounts: "preferences",
     navSectionOrder: "preferences",
-    hiddenNavSections: "preferences", hiddenFolderPaths: "userData", hiddenTagPaths: "userData",
+    hiddenNavSections: "preferences", ignoredTagSourceFolders: "userData", hiddenFolderPaths: "userData", hiddenTagPaths: "userData",
     visiblePropertyKeys: "preferences",
     lastFolderPath: "workspace",
     expandedFolderPaths: "workspace",
@@ -2005,7 +2005,7 @@ describe("non-default v2 round trip per layer (C4)", () => {
     navPaneCollapsed: true,
     sectionCollapsed: { favorites: true, folders: true, tags: true, properties: true, boxes: true, templates: false, links: true },
     showNavItemCounts: true,
-    hiddenFolderPaths: ["Projects/Hidden"], hiddenTagPaths: ["work/hidden"], hiddenNavSections: ["folders", "tags"],
+    ignoredTagSourceFolders: ["Projects/Hidden"], hiddenFolderPaths: ["Projects/Hidden"], hiddenTagPaths: ["work/hidden"], hiddenNavSections: ["folders", "tags"],
     navSectionOrder: ["boxes", "tags", "folders", "favorites"],
   });
 
@@ -2071,6 +2071,7 @@ describe("non-default v2 round trip per layer (C4)", () => {
     ["hoverPreviewWidth", (d) => d.preferences.hoverPreviewWidth, 800],
     ["hoverPreviewHeight", (d) => d.preferences.hoverPreviewHeight, 600],
     ["showNavItemCounts", (d) => d.preferences.showNavItemCounts, true],
+    ["ignoredTagSourceFolders", (d) => d.userData.ignoredTagSourceFolders, ["Projects/Hidden"]],
     ["hiddenFolderPaths", (d) => d.userData.hiddenFolderPaths, ["Projects/Hidden"]],
     ["hiddenTagPaths", (d) => d.userData.hiddenTagPaths, ["work/hidden"]],
     ["hiddenNavSections", (d) => d.preferences.hiddenNavSections, ["folders", "tags"]],

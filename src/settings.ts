@@ -271,6 +271,7 @@ export interface PluginSettings {
   sectionCollapsed: Record<NavSectionId, boolean>;
   showNavItemCounts: boolean;
   navSectionOrder: NavSectionId[];
+  ignoredTagSourceFolders: string[];
   hiddenFolderPaths: string[];
   hiddenTagPaths: string[];
   hiddenNavSections: NavSectionId[];
@@ -357,7 +358,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
   sectionCollapsed: { favorites: false, folders: false, tags: false, properties: false, boxes: false, templates: false, links: false },
   showNavItemCounts: false,
   navSectionOrder: defaultNavSectionOrder(),
-  hiddenFolderPaths: [], hiddenTagPaths: [], hiddenNavSections: [],
+  ignoredTagSourceFolders: [], hiddenFolderPaths: [], hiddenTagPaths: [], hiddenNavSections: [],
 };
 
 export { SETTINGS_SCHEMA_VERSION } from "./settings-schema";
@@ -680,7 +681,7 @@ function flattenV2(raw: Record<string, unknown>): Record<string, unknown> {
     cardBackgroundOverrides: userData.cardBackgroundOverrides,
     iconOverrides: userData.iconOverrides,
     recentIcons: userData.recentIcons,
-    hiddenFolderPaths: userData.hiddenFolderPaths, hiddenTagPaths: userData.hiddenTagPaths,
+    ignoredTagSourceFolders: userData.ignoredTagSourceFolders, hiddenFolderPaths: userData.hiddenFolderPaths, hiddenTagPaths: userData.hiddenTagPaths,
   };
 }
 
@@ -800,7 +801,7 @@ function normalizeFlatSettings(raw: unknown): PluginSettings {
     sectionCollapsed: normalizeSectionCollapsed(data),
     showNavItemCounts: normalizeBooleanSetting(data.showNavItemCounts, DEFAULT_SETTINGS.showNavItemCounts),
     navSectionOrder: normalizeNavSectionOrder(data.navSectionOrder),
-    hiddenFolderPaths: normalizeHiddenFolderPaths(data.hiddenFolderPaths),
+    ignoredTagSourceFolders: normalizeHiddenFolderPaths(data.ignoredTagSourceFolders), hiddenFolderPaths: normalizeHiddenFolderPaths(data.hiddenFolderPaths),
     hiddenTagPaths: normalizeHiddenTagPaths(data.hiddenTagPaths),
     hiddenNavSections: normalizeHiddenNavSections(data.hiddenNavSections),
   };

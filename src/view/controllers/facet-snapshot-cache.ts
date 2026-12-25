@@ -43,6 +43,7 @@ export function facetSourceKey(
 
 export interface ScopeTagData {
   availableTags: string[];
+  tagsByFolder?: Map<string, Set<string>>;
   tagCounts: Record<string, number>;
 }
 
@@ -51,6 +52,14 @@ export function scopeTagDataEqual(left: ScopeTagData, right: ScopeTagData): bool
   if (left.availableTags.length !== right.availableTags.length
     || left.availableTags.some((tag, index) => tag !== right.availableTags[index])) {
     return false;
+  }
+  if (left.tagsByFolder && right.tagsByFolder) {
+    if (left.tagsByFolder.size !== right.tagsByFolder.size) return false;
+    for (const [folder, tags] of left.tagsByFolder) {
+      const other = right.tagsByFolder.get(folder);
+      if (!other || tags.size !== other.size) return false;
+      for (const tag of tags) if (!other.has(tag)) return false;
+    }
   }
   const leftKeys = Object.keys(left.tagCounts);
   const rightKeys = Object.keys(right.tagCounts);

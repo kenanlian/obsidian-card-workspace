@@ -141,6 +141,7 @@ export class CardStreamRuntime implements HoverParent {
       notify: (message) => { new Notice(message); }, getViewWindow: () => this.getViewWindow(),
     };
     this.modules = createViewModules(this.context, {
+      needsTagSources: () => !this.plugin.navigationMetadataCatalog?.isReady,
       onScopeCommitted: (scope, recordHistory) => {
         if (!this.navigation) return;
         if (!recordHistory) { this.recordedScope = scope; return; }
@@ -981,12 +982,19 @@ export class CardStreamRuntime implements HoverParent {
       const navigation = this.panelModel?.getState().nav ?? this.options.getNavigationSnapshot?.();
       if (navigation) return { ...navigation, visibleGroupProperties: propertyFacets.map(({ key, label }) => ({ key, label })) };
     }
-    this.plugin.navigationMetadataCatalog?.seedScope(projectionGroup.availableTags, propertyFacets);
+    const settings = this.plugin.getSettings();
+    const catalog = this.plugin.navigationMetadataCatalog;
+    const ignored = settings.ignoredTagSourceFolders ?? [];
+    catalog?.setIgnoredTagSourceFolders(ignored);
+    const navigationTags = ignored.length === 0 ? projectionGroup.availableTags
+      : catalog?.isReady ? [] : this.modules.projection.deriveNavigationTags(ignored);
+    catalog?.seedScope(navigationTags, propertyFacets);
     return buildNavigationPanelState({
-      metadataCatalog: this.plugin.navigationMetadataCatalog?.getSnapshot(),
+      metadataCatalog: catalog?.getSnapshot(),
+      navigationTags,
       drawActive: this.modules.boxDraw.active,
       browseFilter: getBrowseFilter(this.context), includeSubfolders: getBrowseIncludeSubfolders(this.context),
-      settings: this.plugin.getSettings(), strings: this.strings, scope: this.cardScope, selectedPath: this.selectedPath,
+      settings, strings: this.strings, scope: this.cardScope, selectedPath: this.selectedPath,
       folderTree, favorites, boxSummaries, cardProjection: projectionGroup, navLayout: this.modules.navLayout, tooltipSide: this.modules.navLayout.getTooltipSide(),
       propertyFacets,
       templates: (this.plugin.getSettings().noteTemplates ?? []).map((template) => {

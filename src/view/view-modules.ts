@@ -51,6 +51,7 @@ import type { ViewContext } from "./view-context";
  */
 export interface ViewModuleHost {
   getIconAnchor?: () => HTMLElement;
+  needsTagSources?: () => boolean;
   onScopeCommitted?: (scope: import("./scope").CardScope, recordHistory: boolean) => void;
   appendMobileInsertMenu?: (menu: import("obsidian").Menu, path: string) => void;
   flushSettings?: () => Promise<void>;
@@ -177,6 +178,7 @@ export function createViewModules(context: ViewContext, host: ViewModuleHost, de
     getLoadKey: gate.guard("scopeController.getLoadKey", () => scopeController.getLoadKey()),
   });
   const projection: ProjectionController = new ProjectionController({
+    needsTagSources: host.needsTagSources,
     onTaskSnapshotChange: () => taskFilters.invalidateMenu(),
     context,
     getSearchInput: gate.guard("search.buildPipelineSearchInput", () => search.buildPipelineSearchInput()),

@@ -1,6 +1,6 @@
 import { getBrowseFilter, getBrowseIncludeSubfolders } from "../stream-browse-state";
 import { resolveNavigationSort } from "../../navigation-sorting";
-import { hideNavigationEntry } from "../actions/navigation-visibility-actions";
+import { hideNavigationEntry, setTagSourceIgnored } from "../actions/navigation-visibility-actions";
 import type { NavMenuDeps } from "../nav-context-menu";
 import { resolveFolderSortMode } from "../../folder-sibling-orders";
 import { propertyScalarRefsEqual } from "../../property-filter-settings";
@@ -66,6 +66,7 @@ export function buildNavMenuDeps(deps: NavMenuDepsHost): NavMenuDeps {
     boxExcludedCount: (boxId) => deps.modules.boxActions.getBoxExcludedCount(boxId),
     sectionCollapsed: deps.modules.navLayout.getLocalNavigation?.()?.sectionCollapsed ?? settings.sectionCollapsed,
     sectionOrder: settings.navSectionOrder,
+    ignoredTagSourceFolders: settings.ignoredTagSourceFolders,
     hiddenSections: deps.modules.navLayout.getHiddenSectionsForMove(),
     folderSortMode: (parent) => resolveFolderSortMode(settings.folderSiblingOrders, parent, settings.folderDescendingNameSorts),
     navigationSortMode: (target) => resolveNavigationSort(settings.navigationSorting, target).mode,
@@ -83,6 +84,7 @@ export function buildNavMenuDeps(deps: NavMenuDepsHost): NavMenuDeps {
       appendTemplateMenu: (menu, id) => deps.modules.templateActions.appendMenu(menu, id),
       appendTemplateHeaderMenu: (menu) => deps.modules.templateActions.appendHeaderMenu(menu),
       revealActiveFileFolder: () => deps.modules.navLayout.revealActiveFileFolder(),
+      setTagSourceIgnored: (path, ignored) => { void setTagSourceIgnored(deps.context, path, ignored); },
       hideFolder: (path) => { void hideNavigationEntry(deps.context, "hiddenFolderPaths", path); },
       hideTag: (path) => { void hideNavigationEntry(deps.context, "hiddenTagPaths", path); },
       hideSection: (section) => { void hideNavigationEntry(deps.context, "hiddenNavSections", section); },

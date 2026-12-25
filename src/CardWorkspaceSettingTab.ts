@@ -788,15 +788,15 @@ export class CardWorkspaceSettingTab extends PluginSettingTab {
             desc: navigationStrings.description,
             control: { type: "toggle", key: `navSection:${section}` },
           })),
-          ...(["folders", "tags"] as const).map((kind): WorkspaceSettingDefinition => ({
-            id: kind === "folders" ? "hiddenFolderPaths" : "hiddenTagPaths",
-            name: kind === "folders" ? navigationStrings.manageFolders : navigationStrings.manageTags,
-            desc: navigationStrings.description,
+          ...(["folders", "tags", "tagSources"] as const).map((kind): WorkspaceSettingDefinition => ({
+            id: kind === "tagSources" ? "ignoredTagSourceFolders" : kind === "folders" ? "hiddenFolderPaths" : "hiddenTagPaths",
+            name: kind === "tagSources" ? navigationStrings.manageSources : kind === "folders" ? navigationStrings.manageFolders : navigationStrings.manageTags,
+            desc: kind === "tagSources" ? navigationStrings.sourceDescription : navigationStrings.description,
             render: (setting) => {
               setting.addButton((button) => button.setButtonText(navigationStrings.manage).onClick(() => {
                 new NavigationVisibilityModal(this.app, {
                   kind, strings: getUiStrings(language),
-                  collectPaths: () => collectNavigationVisibilityPaths(this.app, kind),
+                  collectPaths: () => collectNavigationVisibilityPaths(this.app, kind === "tags" ? "tags" : "folders"),
                   getSettings: () => this.plugin.getSettings(),
                   saveSettings: (patch) => this.plugin.saveSettings(patch),
                   flushSettings: () => this.plugin.flushSettings(),
@@ -891,7 +891,7 @@ export class CardWorkspaceSettingTab extends PluginSettingTab {
       page("appearance", [group(headings.text, ["uiFontSize", "uiDensity"]), group(headings.style, ["cardStyle", "cardCornerRadius", "cardBackgroundColor"])]),
       page("cards-preview", [group(headings.content, ["fileVisibility", "previewLines", "skipLeadingTags"]), group(headings.references, ["backlinkSnippetCount", "searchPreviewSnippetCount"]),
         group(headings.images, ["cardImageMode", "cardImageFit"]), group(headings.hover, ["hoverPreviewWidth", "hoverPreviewHeight"])]),
-      page("navigation", [group(headings.sections, NAVIGATION_SECTION_ORDER.map(section => `navSection:${section}`)), group(headings.entries, ["showNavItemCounts", "hiddenFolderPaths", "hiddenTagPaths"])]),
+      page("navigation", [group(headings.sections, NAVIGATION_SECTION_ORDER.map(section => `navSection:${section}`)), group(headings.entries, ["showNavItemCounts", "hiddenFolderPaths", "hiddenTagPaths", "ignoredTagSourceFolders"])]),
       page("opening-dragging", [group(headings.opening, ["defaultCardOpenBehavior", "locateLinkCardOnOpen"]), group(headings.dragging, ["dragInsertAction", "enableHeadingDragInsert"])]),
       page("notes-templates", [group(headings.newNotes, ["newNoteTemplate", "boxNewNoteFolderPath"]), group(headings.templateFiles, ["templateStorageFolder"])]),
       page("tasks", [group(headings.taskDisplay, ["taskCompletedStyle", "taskCardShowFile", "taskCopyPreserveOriginal"]),

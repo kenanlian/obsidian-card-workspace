@@ -1,3 +1,4 @@
+import { hasPathAncestor } from "../navigation-visibility";
 import { TFile, type App } from "obsidian";
 import { serializePropertyScalarRef, type PropertyScalarRef } from "../property-filter-settings";
 import type { RuntimeWorkGate } from "../runtime/work-gate";
@@ -31,6 +32,7 @@ export interface NavigationMetadataCatalogDeps {
 /** Shared cache of metadata identities. Counts remain owned by the current scope. */
 export class NavigationMetadataCatalog {
   private readonly contributions = new Map<string, Contribution>();
+  private ignoredFolders = new Set<string>();
   private readonly tags = new Map<string, number>();
   private readonly properties = new Map<string, PropertyAggregate>();
   private readonly missingCaches = new Set<string>();
@@ -52,6 +54,27 @@ export class NavigationMetadataCatalog {
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
+  }
+
+  get isReady(): boolean { return this.ready; }
+
+  setIgnoredTagSourceFolders(paths: readonly string[]): void {
+    if (paths.length === this.ignoredFolders.size && paths.every(path => this.ignoredFolders.has(path))) return;
+    this.ignoredFolders = new Set(paths);
+    this.scopeTags.clear();
+    this.lastScopeTags = null;
+    this.tags.clear();
+    for (const [path, entry] of this.contributions) this.adjustTags(path, entry.tags, 1);
+    this.changed();
+  }
+
+  private adjustTags(path: string, tags: string[], delta: 1 | -1): void {
+    if (hasPathAncestor(path, this.ignoredFolders)) return;
+    for (const tag of tags) {
+      const count = (this.tags.get(tag) ?? 0) + delta;
+      if (count > 0) this.tags.set(tag, count);
+      else this.tags.delete(tag);
+    }
   }
 
   getSnapshot(): NavigationMetadataSnapshot {
@@ -176,7 +199,15 @@ export class NavigationMetadataCatalog {
             this.remove(nextPath);
             this.contributions.delete(path);
             this.missingCaches.delete(path);
-            if (previous) this.contributions.set(nextPath, previous);
+            if (previous) {
+              this.contributions.set(nextPath, previous);
+              // A move can change visibility even with identical or temporarily missing metadata.
+              if (hasPathAncestor(path, this.ignoredFolders) !== hasPathAncestor(nextPath, this.ignoredFolders)) {
+                this.adjustTags(path, previous.tags, -1);
+                this.adjustTags(nextPath, previous.tags, 1);
+                this.changed();
+              }
+            }
           }
           this.refreshPath(nextPath);
         } else this.remove(path);
@@ -206,7 +237,7 @@ export class NavigationMetadataCatalog {
     this.remove(file.path);
     if (!cache) this.missingCaches.add(file.path);
     this.contributions.set(file.path, next);
-    for (const tag of next.tags) this.tags.set(tag, (this.tags.get(tag) ?? 0) + 1);
+    this.adjustTags(file.path, next.tags, 1);
     for (const entry of next.properties) {
       const aggregate = this.properties.get(entry.key) ?? { labels: new Map<string, number>(), values: new Map<string, { ref: PropertyScalarRef; count: number }>() };
       this.properties.set(entry.key, aggregate);
@@ -225,10 +256,7 @@ export class NavigationMetadataCatalog {
     const previous = this.contributions.get(path);
     if (!previous) return;
     this.contributions.delete(path);
-    for (const tag of previous.tags) {
-      const remaining = (this.tags.get(tag) ?? 1) - 1;
-      if (remaining > 0) this.tags.set(tag, remaining); else this.tags.delete(tag);
-    }
+    this.adjustTags(path, previous.tags, -1);
     for (const entry of previous.properties) {
       const aggregate = this.properties.get(entry.key);
       if (!aggregate) continue;

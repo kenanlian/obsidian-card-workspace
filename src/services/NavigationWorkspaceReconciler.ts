@@ -145,6 +145,8 @@ export class NavigationWorkspaceReconciler {
         event.path,
       );
       const patch: PartialPluginSettings = {};
+      const ignored = rewritePathListAfterRename(settings.ignoredTagSourceFolders, oldPath, event.path, "at-or-below");
+      if (ignored !== settings.ignoredTagSourceFolders) patch.ignoredTagSourceFolders = ignored;
       const hiddenFolderPaths = rewritePathListAfterRename(settings.hiddenFolderPaths, oldPath, event.path, "at-or-below");
       if (hiddenFolderPaths !== settings.hiddenFolderPaths) patch.hiddenFolderPaths = hiddenFolderPaths;
       if (lastFolderPath !== settings.lastFolderPath) patch.lastFolderPath = lastFolderPath;

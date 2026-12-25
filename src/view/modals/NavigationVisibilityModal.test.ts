@@ -43,6 +43,16 @@ function open(options: Partial<NavigationVisibilityModalOptions> = {}) {
 }
 
 describe("NavigationVisibilityModal", () => {
+  it("manages tag sources separately and disables inherited rows", async () => {
+    const h = open({ kind: "tagSources" });
+    toggle(h.modal, "A", true);
+    expect(rows(h.modal).find(row => row.name === "A/child")?.toggles[0]?.disabled).toBe(true);
+    search(h.modal, "B");
+    bulk(h.modal, strings.navigationVisibility.ignoreMatches);
+    await h.modal.submitDraft();
+    expect(h.saveSettings).toHaveBeenCalledWith({ ignoredTagSourceFolders: ["A", "B"] });
+  });
+
   it("searches the one-time full inventory, edits a draft, and discards Cancel", () => {
     const { modal, collectPaths, saveSettings } = open();
     const searchRow = settingsIn(content(modal))[0];

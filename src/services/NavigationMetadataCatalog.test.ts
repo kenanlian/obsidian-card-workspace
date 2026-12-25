@@ -21,6 +21,31 @@ function harness(count = 1) {
 afterEach(() => vi.useRealTimers());
 
 describe("NavigationMetadataCatalog", () => {
+  it("changes tag sources from cached contributions and tracks moves across the boundary", () => {
+    const h = harness(2);
+    const catalog = new NavigationMetadataCatalog({ getApp: () => h.app, scheduleTimer: h.scheduleTimer });
+    const file = h.files[0]!;
+    h.caches.set(file.path, { tags: [{ tag: "#shared" }, { tag: "#noise" }], frontmatter: { Status: "draft" } } as unknown as CachedMetadata);
+    h.files[1]!.path = "folder2/note.md";
+    h.caches.set(h.files[1]!.path, { tags: [{ tag: "#shared" }] } as unknown as CachedMetadata);
+    catalog.seedScope(["noise"], []);
+    catalog.seedFiles(h.files);
+    catalog.setIgnoredTagSourceFolders(["folder"]);
+    expect(catalog.getSnapshot()).toMatchObject({ tags: ["shared"], properties: [{ key: "status" }] });
+    catalog.setIgnoredTagSourceFolders([]);
+    expect(catalog.getSnapshot().tags).toEqual(["noise", "shared"]);
+    catalog.setIgnoredTagSourceFolders(["folder"]);
+    expect(h.getFileCache).toHaveBeenCalledTimes(2);
+    expect(h.getMarkdownFiles).not.toHaveBeenCalled();
+    for (const path of ["outside.md", "folder/sub/note.md"]) {
+      const oldPath = file.path;
+      h.live.delete(oldPath); file.path = path; h.live.set(path, file);
+      catalog.handleVaultMutation({ eventType: "rename", path, oldPath, isFolder: false, fileKind: "markdown" });
+      expect(catalog.getSnapshot().tags).toEqual(path === "outside.md" ? ["noise", "shared"] : ["shared"]);
+    }
+    catalog.dispose();
+  });
+
   it("seeds scope identities without cache reads or file enumeration and skips unchanged snapshots", () => {
     const h = harness();
     const catalog = new NavigationMetadataCatalog({ getApp: () => h.app, scheduleTimer: h.scheduleTimer });

@@ -165,6 +165,7 @@ export function collectTagCounts(app: App, files: TFile[]): Record<string, numbe
 export function collectScopeTagIndex(
   app: App,
   files: TFile[],
+  tagsByFolder?: Map<string, Set<string>>,
 ): { availableTags: string[]; tagCounts: Record<string, number> } {
   const displayTagsByNormalizedTag = new Map<string, string>();
   const counts: Record<string, number> = {};
@@ -176,6 +177,16 @@ export function collectScopeTagIndex(
       continue;
     }
 
+    // Before the shared catalog is ready, retain provenance for navigation-only rule changes.
+    let folderTags: Set<string> | undefined;
+    if (tagsByFolder) {
+      const folder = file.path.slice(0, file.path.lastIndexOf("/") + 1);
+      folderTags = tagsByFolder.get(folder);
+      if (!folderTags) {
+        folderTags = new Set();
+        tagsByFolder.set(folder, folderTags);
+      }
+    }
     const pathsForFile = new Set<string>();
     for (const rawTag of rawTags) {
       const normalizedTag = normalizeTagPath(rawTag);
@@ -185,6 +196,7 @@ export function collectScopeTagIndex(
 
       const displayTag = getDisplayTag(rawTag);
       if (displayTag.length > 0) {
+        folderTags?.add(displayTag);
         const currentDisplayTag = displayTagsByNormalizedTag.get(normalizedTag);
         if (!currentDisplayTag || shouldReplaceDisplayTag(currentDisplayTag, displayTag)) {
           displayTagsByNormalizedTag.set(normalizedTag, displayTag);

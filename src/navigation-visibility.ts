@@ -28,19 +28,22 @@ export function hiddenPathAncestor(path: string, hidden: readonly string[]): str
   return hidden.find((parent) => parent !== path && parent.length > 0 && isPathAtOrBelow(path, parent)) ?? null;
 }
 
+/** Match folder boundaries without scanning every configured rule for each note. */
+export function hasPathAncestor(path: string, folders: ReadonlySet<string>): boolean {
+  if (!folders.size) return false;
+  for (let i = path.indexOf("/"); i >= 0; i = path.indexOf("/", i + 1)) {
+    if (folders.has(path.slice(0, i))) return true;
+  }
+  return false;
+}
+
 /** Prune before query and expansion; all other node data, including counts, stays intact. */
 export function pruneHiddenNavigationTree<T extends { children: T[] }>(
   nodes: readonly T[], hidden: readonly string[], identity: (node: T) => string,
 ): T[] {
   if (hidden.length === 0) return [...nodes];
   const hiddenPaths = new Set(hidden.filter((path) => path.length > 0));
-  const isHidden = (path: string): boolean => {
-    if (hiddenPaths.has(path)) return true;
-    for (let boundary = path.indexOf("/"); boundary >= 0; boundary = path.indexOf("/", boundary + 1)) {
-      if (hiddenPaths.has(path.slice(0, boundary))) return true;
-    }
-    return false;
-  };
+  const isHidden = (path: string): boolean => hiddenPaths.has(path) || hasPathAncestor(path, hiddenPaths);
   const walk = (items: readonly T[]): T[] => items.filter((node) => !isHidden(identity(node)))
     .map((node) => ({ ...node, children: walk(Array.isArray(node.children) ? node.children : []) }));
   return walk(nodes);

@@ -60,7 +60,7 @@ function createPlugin(
   return {
     quickInputShortcut: { apply: vi.fn(async () => {}), subscribe: (listener) => { listener({ active: [], pending: false, error: null }); return () => {}; } },
     getSettings: vi.fn(() => ({
-      hiddenNavSections: [], hiddenFolderPaths: [], hiddenTagPaths: [], fileVisibility: "supported",
+      hiddenNavSections: [], ignoredTagSourceFolders: [], hiddenFolderPaths: [], hiddenTagPaths: [], fileVisibility: "supported",
       cardCornerRadius: "medium",
       uiFontSize: "default", uiDensity: "default", cardStyle: "default", cardBackgroundColor: "theme",
       defaultCardOpenBehavior: "split-right",
@@ -116,15 +116,15 @@ function renderedRow(tab: CardWorkspaceSettingTab, name: string): Setting {
 describe("settings pages", () => {
   beforeEach(() => { vi.clearAllMocks(); mockState.requireApiVersion.mockReturnValue(true); });
 
-  it.each(["en", "zh"])("keeps all 76 settings in eight searchable declarative pages (%s)", language => {
+  it.each(["en", "zh"])("keeps all 77 settings in eight searchable declarative pages (%s)", language => {
     const plugin = createPlugin({}, language);
     const tab = createTab(plugin);
     const strings = getSettingTabStrings(language as "en" | "zh");
     const pages = pagesOf(tab);
     expect(pages.map(page => page.name)).toEqual(Object.values(strings.pages).map(page => page.name));
-    expect(pages.map(page => rowsOfPage(tab, page.name).length)).toEqual([5, 9, 10, 4, 3, 13, 15, 17]);
+    expect(pages.map(page => rowsOfPage(tab, page.name).length)).toEqual([5, 9, 11, 4, 3, 13, 15, 17]);
     const rows = pages.flatMap(page => rowsOfPage(tab, page.name));
-    expect(new Set(rows.map(row => row.control?.key ?? row.name)).size).toBe(76);
+    expect(new Set(rows.map(row => row.control?.key ?? row.name)).size).toBe(77);
     expect(pages.every(page => page.type === "page" && page.desc && page.items && !page.page)).toBe(true);
     expect(rows.every(row => row.name && row.searchable !== false)).toBe(true);
     expect(attachFolderInputSuggest).not.toHaveBeenCalled();
@@ -146,7 +146,7 @@ describe("settings pages", () => {
     const tab = createTab(plugin);
     expect(pagesOf(tab)).toHaveLength(8);
     const rows = pagesOf(tab).flatMap(page => rowsOfPage(tab, page.name));
-    expect(rows).toHaveLength(71);
+    expect(rows).toHaveLength(72);
     for (const key of ["quickInputWidth", "quickInputHeight", "quickInputColor", "dragInsertAction"]) expect(rowFor(tab, key)).toBeUndefined();
     expect(rowFor(tab, "quickInputCornerRadius")).toBeDefined();
     expect(rowFor(tab, "defaultCardOpenBehavior").control).not.toHaveProperty("options.new-window");
@@ -273,12 +273,13 @@ describe("settings pages", () => {
     tab.hide();
   });
 
-  it("opens both navigation management dialogs only on request", () => {
+  it("opens navigation management dialogs only on request", () => {
     const opened = vi.spyOn(NavigationVisibilityModal.prototype, "open").mockImplementation(() => {});
     const tab = new CardWorkspaceSettingTab({ vault: { getRoot: () => ({ children: [] }), getMarkdownFiles: () => [] }, metadataCache: { getFileCache: vi.fn() } } as never, createPlugin() as never); legacyOpen(tab, "Navigation");
     expect(opened).not.toHaveBeenCalled();
     renderedRow(tab, "Hidden folders").buttons[0]!.click(); renderedRow(tab, "Hidden tags").buttons[0]!.click();
-    expect(opened).toHaveBeenCalledTimes(2); opened.mockRestore(); tab.hide();
+    renderedRow(tab, "Ignore tags from selected folders").buttons[0]!.click();
+    expect(opened).toHaveBeenCalledTimes(3); opened.mockRestore(); tab.hide();
   });
   it("releases an open icon picker when returning from its page", () => {
     const close = vi.spyOn(IconPicker.prototype, "close");
@@ -374,13 +375,14 @@ describe("settings pages", () => {
   });
 
   it("merges navigation and quick input changes against the latest settings", async () => {
-    const plugin = createPlugin({ hiddenFolderPaths: ["Keep"], quickInputVisibility: { title: false, folder: true, boxes: false, tags: true, properties: true } });
+    const plugin = createPlugin({ ignoredTagSourceFolders: ["Keep"], hiddenFolderPaths: ["Keep"], quickInputVisibility: { title: false, folder: true, boxes: false, tags: true, properties: true } });
     const settings = plugin.getSettings(); plugin.getSettings.mockReturnValue(settings);
     plugin.saveSettings.mockImplementation(async patch => Object.assign(settings, patch));
     const tab = createTab(plugin);
     for (const section of ["favorites", "folders", "tags", "properties", "boxes", "links", "templates"]) await tab.setControlValue(`navSection:${section}`, false);
     await tab.setControlValue("navSection:folders", true);
     expect(settings.hiddenNavSections).toEqual(["favorites", "tags", "properties", "boxes", "links", "templates"]);
+    expect(settings.ignoredTagSourceFolders).toEqual(["Keep"]);
     expect(settings.hiddenFolderPaths).toEqual(["Keep"]);
     await tab.setControlValue("quickInputVisibility.folder", false);
     expect(settings.quickInputVisibility).toEqual({ title: false, folder: false, boxes: false, tags: true, properties: true, template: false });

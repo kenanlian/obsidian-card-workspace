@@ -8,7 +8,7 @@ import { FormModal } from "./FormModal";
 import { addEmptyGroupRow, createModalGroup } from "./modal-layout";
 
 export interface NavigationVisibilityModalOptions {
-  kind: "folders" | "tags";
+  kind: "folders" | "tags" | "tagSources";
   strings: UiStrings;
   collectPaths: () => string[];
   getSettings: () => PluginSettings;
@@ -18,7 +18,7 @@ export interface NavigationVisibilityModalOptions {
 
 /** One inventory snapshot per opening; draft changes merge into the latest shared settings. */
 export class NavigationVisibilityModal extends FormModal {
-  private readonly key: "hiddenFolderPaths" | "hiddenTagPaths";
+  private readonly key: "hiddenFolderPaths" | "hiddenTagPaths" | "ignoredTagSourceFolders";
   private readonly initial: string[];
   private readonly available: Set<string>;
   private readonly paths: string[];
@@ -31,10 +31,10 @@ export class NavigationVisibilityModal extends FormModal {
     super(app, { cancel: options.strings.box.cancel, submit: options.strings.box.done, submitting: options.strings.box.done });
     this.addClass("fce-navigation-visibility");
     this.useScrollableLayout();
-    this.key = options.kind === "folders" ? "hiddenFolderPaths" : "hiddenTagPaths";
+    this.key = options.kind === "tagSources" ? "ignoredTagSourceFolders" : options.kind === "folders" ? "hiddenFolderPaths" : "hiddenTagPaths";
     this.initial = [...options.getSettings()[this.key]];
     this.draft = new Set(this.initial);
-    const normalize = options.kind === "folders" ? normalizeHiddenFolderPaths : normalizeHiddenTagPaths;
+    const normalize = options.kind === "tags" ? normalizeHiddenTagPaths : normalizeHiddenFolderPaths;
     this.available = new Set(normalize(options.collectPaths()));
     this.paths = [...new Set([...this.available, ...this.initial])].sort((a, b) => a.localeCompare(b));
   }
@@ -46,7 +46,8 @@ export class NavigationVisibilityModal extends FormModal {
 
   protected renderBody(): void {
     const strings = this.options.strings.navigationVisibility;
-    this.setTitle(this.options.kind === "folders" ? strings.manageFolders : strings.manageTags);
+    const sources = this.options.kind === "tagSources";
+    this.setTitle(sources ? strings.manageSources : this.options.kind === "folders" ? strings.manageFolders : strings.manageTags);
     const searchBar = this.contentEl.createDiv({ cls: "fce-navigation-visibility__search" });
     new Setting(searchBar).addSearch((search) => {
       search.inputEl.setAttribute("aria-label", strings.search);
@@ -55,9 +56,9 @@ export class NavigationVisibilityModal extends FormModal {
         this.renderList();
       });
     });
-    this.contentEl.createDiv({ text: strings.description });
+    this.contentEl.createDiv({ text: sources ? strings.sourceDescription : strings.description });
     new Setting(this.contentEl).setClass("fce-navigation-visibility__actions")
-      .addButton((button) => button.setButtonText(strings.hideMatches).onClick(() => this.editMatches(true)))
+      .addButton((button) => button.setButtonText(sources ? strings.ignoreMatches : strings.hideMatches).onClick(() => this.editMatches(true)))
       .addButton((button) => button.setButtonText(strings.restoreMatches).onClick(() => this.editMatches(false)))
       .addButton((button) => button.setButtonText(strings.restoreAll).onClick(() => {
         if (this.isSubmitting()) return;
@@ -92,10 +93,7 @@ export class NavigationVisibilityModal extends FormModal {
       const parent = hiddenPathAncestor(path, [...this.draft]);
       group.addSetting((setting) => {
         setting.setName(this.options.kind === "tags" ? `#${path}` : path);
-        const descriptions = [strings.hidden];
-        if (!this.available.has(path)) descriptions.push(strings.missing);
-        if (parent) descriptions.push(strings.inherited(parent));
-        setting.setDesc(descriptions.join(" · "));
+        setting.setDesc(this.describePath(path, parent));
         setting.addToggle((toggle) => {
           toggle.setValue(Boolean(parent) || this.draft.has(path)).setDisabled(Boolean(parent) || this.isSubmitting()).onChange((hidden) => {
             if (this.isSubmitting() || hiddenPathAncestor(path, [...this.draft])) return;
@@ -115,15 +113,20 @@ export class NavigationVisibilityModal extends FormModal {
     setting: Setting;
   }>();
 
-  private refreshRows(submitting = this.isSubmitting()): void {
+  private describePath(path: string, parent: string | null): string {
     const strings = this.options.strings.navigationVisibility;
+    const sources = this.options.kind === "tagSources";
+    const descriptions = [sources ? strings.ignoreTags : strings.hidden];
+    if (!this.available.has(path)) descriptions.push(strings.missing);
+    if (parent) descriptions.push(sources ? strings.inheritedIgnore(parent) : strings.inherited(parent));
+    return descriptions.join(" · ");
+  }
+
+  private refreshRows(submitting = this.isSubmitting()): void {
     for (const [path, { toggle, setting }] of this.rowControls) {
       const parent = hiddenPathAncestor(path, [...this.draft]);
       toggle.setValue(Boolean(parent) || this.draft.has(path)).setDisabled(Boolean(parent) || submitting);
-      const descriptions = [strings.hidden];
-      if (!this.available.has(path)) descriptions.push(strings.missing);
-      if (parent) descriptions.push(strings.inherited(parent));
-      setting.setDesc(descriptions.join(" · "));
+      setting.setDesc(this.describePath(path, parent));
     }
   }
 

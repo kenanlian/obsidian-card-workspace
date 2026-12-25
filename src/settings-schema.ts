@@ -78,6 +78,7 @@ export const SETTINGS_LAYER_BY_KEY = {
   showNavItemCounts: "preferences",
   navSectionOrder: "preferences",
   hiddenNavSections: "preferences",
+  ignoredTagSourceFolders: "userData",
   hiddenFolderPaths: "userData",
   hiddenTagPaths: "userData",
   visiblePropertyKeys: "preferences",

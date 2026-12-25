@@ -4,6 +4,12 @@ export interface NavigationVisibilityStrings {
   heading: string;
   description: string;
   sections: { favorites: string; folders: string; tags: string; properties: string; boxes: string; templates: string; links: string };
+  manageSources: string;
+  sourceDescription: string;
+  ignoreMatches: string;
+  ignoreTags: string;
+  restoreTags: string;
+  inheritedIgnore: (parent: string) => string;
   hideFolder: string;
   hideTag: string;
   hideSection: string;
@@ -25,6 +31,10 @@ export interface NavigationVisibilityStrings {
 
 export const navigationVisibilityStrings: Record<UiLanguage, NavigationVisibilityStrings> = {
   en: {
+    manageSources: "Ignore tags from selected folders", ignoreMatches: "Ignore matching folders",
+    sourceDescription: "Tags found only in these folders and their subfolders stay out of the tag list. Counts and filters still include their notes.",
+    ignoreTags: "Ignore tags from this folder", restoreTags: "Stop ignoring tags from this folder",
+    inheritedIgnore: parent => `Tags ignored via ${parent}`,
     heading: "Navigation", description: "Hide navigation entries only. Cards, search, filters, and existing favorites stay available.",
     sections: { favorites: "Show Favorites", folders: "Show Folders", tags: "Show Tags", properties: "Show Properties", boxes: "Show Card boxes", templates: "Show Templates", links: "Show Links" },
     hideFolder: "Hide this folder", hideTag: "Hide this tag", hideSection: "Hide this section",
@@ -36,6 +46,10 @@ export const navigationVisibilityStrings: Record<UiLanguage, NavigationVisibilit
     saveFailed: "Could not save navigation settings. Your draft is kept; try Done again.",
   },
   zh: {
+    manageSources: "忽略指定文件夹的标签", ignoreMatches: "忽略匹配项",
+    sourceDescription: "仅在这些文件夹及其子文件夹中出现的标签不会显示在标签列表中。标签计数和筛选结果仍包含其中的笔记。",
+    ignoreTags: "忽略此文件夹的标签", restoreTags: "取消忽略此文件夹的标签",
+    inheritedIgnore: parent => `已忽略标签（继承自「${parent}」）`,
     heading: "导航", description: "仅隐藏导航条目；卡片、搜索、筛选和已有收藏仍可使用。",
     sections: { favorites: "显示收藏", folders: "显示文件夹", tags: "显示标签", properties: "显示属性", boxes: "显示卡片盒", templates: "显示模板", links: "显示链接" },
     hideFolder: "隐藏此文件夹", hideTag: "隐藏此标签", hideSection: "隐藏此分区",
@@ -47,6 +61,10 @@ export const navigationVisibilityStrings: Record<UiLanguage, NavigationVisibilit
     saveFailed: "无法保存导航设置。草稿已保留，请再次点击“完成”重试。",
   },
   ru: {
+    manageSources: "Игнорировать теги из выбранных папок", ignoreMatches: "Игнорировать найденные папки",
+    sourceDescription: "Теги, встречающиеся только в этих папках и их подпапках, не отображаются в списке. Подсчёт и фильтрация по тегам по-прежнему учитывают эти заметки.",
+    ignoreTags: "Игнорировать теги из этой папки", restoreTags: "Учитывать теги из этой папки",
+    inheritedIgnore: parent => `Теги игнорируются по правилу папки «${parent}»`,
     heading: "Навигация", description: "Скрываются только пункты навигации. Карточки, поиск, фильтры и уже добавленное избранное остаются доступны.",
     sections: { favorites: "Показывать «Избранное»", folders: "Показывать «Папки»", tags: "Показывать «Теги»", properties: "Показывать «Свойства»", boxes: "Показывать «Колоды»", templates: "Показывать «Шаблоны»", links: "Показывать «Ссылки»" },
     hideFolder: "Скрыть эту папку", hideTag: "Скрыть этот тег", hideSection: "Скрыть этот раздел",

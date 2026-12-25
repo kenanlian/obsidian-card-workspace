@@ -1174,7 +1174,7 @@ export function createViewWithFile(
       visiblePropertyKeys: [],
       expandedPropertyKeys: [],
       sectionCollapsed: { favorites: false, folders: false, tags: false, properties: false, boxes: false, links: false },
-      hiddenFolderPaths: [], hiddenTagPaths: [], hiddenNavSections: [],
+      ignoredTagSourceFolders: [], hiddenFolderPaths: [], hiddenTagPaths: [], hiddenNavSections: [],
       navSectionOrder: ["favorites", "folders", "tags", "properties", "boxes"],
       defaultView: "cards",
       taskSort: { field: "due", direction: "asc" },

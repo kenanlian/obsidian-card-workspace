@@ -136,7 +136,7 @@ function makeBox(id: string, name: string): CardBoxDefinition {
 function createActions(): NavMenuActions {
   return {
     revealActiveFileFolder: vi.fn(() => null),
-    hideFolder: vi.fn(), hideTag: vi.fn(), hideSection: vi.fn(),
+    setTagSourceIgnored: vi.fn(), hideFolder: vi.fn(), hideTag: vi.fn(), hideSection: vi.fn(),
     createNote: vi.fn(),
     createFolder: vi.fn(),
     createCanvas: vi.fn(),
@@ -414,6 +414,7 @@ describe("folder row menu", () => {
       { title: "Search in folder", icon: "search" },
       { title: "Add to favorites", icon: "star" },
       { title: "Hide this folder", icon: "eye-off" },
+      { title: "Ignore tags from this folder", icon: "tags" },
       "sep",
       { title: "Copy path", icon: "clipboard-copy" },
       { title: "Show in system explorer", icon: "folder-symlink" },
@@ -1189,6 +1190,7 @@ describe("localization", () => {
       "在文件夹中查找",
       "收藏",
       "隐藏此文件夹",
+      "忽略此文件夹的标签",
       "复制路径",
       "在系统资源管理器中显示",
       "重命名...",
@@ -1314,6 +1316,16 @@ describe("nav context menu wiring", () => {
         .filter((item: any) => item.kind !== "separator")
         .map((item: any) => item.title);
     }
+
+    it.each([true, false])("saves the folder tag shortcut independently (ignored=%s)", ignored => {
+      const { view, plugin } = createNavView({ ignoredTagSourceFolders: ignored ? ["notes", "other"] : ["other"] });
+      const folder = new mockState.MockTFolder("notes");
+      (view.app.vault.getAbstractFileByPath as ReturnType<typeof vi.fn>).mockReturnValue(folder);
+      (view as any).openNavContextMenu(navPayload({ section: "folders", scope: "item", itemId: "notes" }));
+      const title = ignored ? "Stop ignoring tags from this folder" : "Ignore tags from this folder";
+      mockState.menuInstances[0].items.find(item => item.title === title)?.clickHandler?.();
+      expect(plugin.saveSettings).toHaveBeenCalledWith({ ignoredTagSourceFolders: ignored ? ["other"] : ["notes", "other"] });
+    });
 
     it("persists navigation hiding through the host with latest rules and preserves the active filter", async () => {
       const { view, plugin } = createNavView({ hiddenFolderPaths: ["other"], hiddenNavSections: ["links"], filter: { tags: ["work"], properties: [] } });
@@ -1573,6 +1585,17 @@ describe("navigation visibility menu actions", () => {
   it.each(["/", ""])("keeps the vault root %s free of individual hiding", (itemId) => {
     const { menu } = build(createPayload({ section: "folders", scope: "item", itemId }), createDeps());
     expect(getTitles(menu)).not.toContain("Hide this folder");
+    expect(getTitles(menu)).not.toContain("Ignore tags from this folder");
+  });
+
+  it("offers restoration only on the directly ignored folder", () => {
+    const deps = createDeps({ ignoredTagSourceFolders: ["work"] });
+    const folder = (itemId: string) => build(createPayload({ section: "folders", scope: "item", itemId }), deps).menu;
+    expect(findItem(folder("work/sub"), "Tags ignored via work")?.disabled).toBe(true);
+    findItem(folder("work"), "Stop ignoring tags from this folder")?.clickHandler?.();
+    expect(deps.actions.setTagSourceIgnored).toHaveBeenCalledWith("work", false);
+    findItem(folder("work2"), "Ignore tags from this folder")?.clickHandler?.();
+    expect(deps.actions.setTagSourceIgnored).toHaveBeenCalledWith("work2", true);
   });
 
   it("disables movement when all the sections in that direction are hidden", () => {

@@ -105,6 +105,7 @@ export interface UserDataSettings {
   iconOverrides: PluginSettings["iconOverrides"];
   recentIcons: PluginSettings["recentIcons"];
   cardBackgroundOverrides: PluginSettings["cardBackgroundOverrides"];
+  ignoredTagSourceFolders: string[];
   hiddenFolderPaths: string[];
   hiddenTagPaths: string[];
   folderSiblingOrders: PluginSettings["folderSiblingOrders"];
@@ -240,6 +241,7 @@ export function splitFlatPatch(patch: PartialPluginSettings): {
   if (patch.hoverPreviewHeight !== undefined) preferences.hoverPreviewHeight = patch.hoverPreviewHeight;
   if (patch.showNavItemCounts !== undefined) preferences.showNavItemCounts = patch.showNavItemCounts;
   if (patch.hiddenNavSections !== undefined) preferences.hiddenNavSections = patch.hiddenNavSections;
+  if (patch.ignoredTagSourceFolders !== undefined) userData.ignoredTagSourceFolders = patch.ignoredTagSourceFolders;
   if (patch.hiddenFolderPaths !== undefined) userData.hiddenFolderPaths = patch.hiddenFolderPaths;
   if (patch.hiddenTagPaths !== undefined) userData.hiddenTagPaths = patch.hiddenTagPaths;
   if (patch.navSectionOrder !== undefined) preferences.navSectionOrder = patch.navSectionOrder;
@@ -354,6 +356,7 @@ export function serializeSettings(settings: PluginSettings): PersistedSettingsV2
     userData: {
       iconOverrides: Object.fromEntries(Object.entries(settings.iconOverrides).map(([key, spec]) => [key, { ...spec }])),
       recentIcons: settings.recentIcons.map(spec => ({ ...spec })),
+      ignoredTagSourceFolders: [...settings.ignoredTagSourceFolders],
       hiddenFolderPaths: [...settings.hiddenFolderPaths],
       hiddenTagPaths: [...settings.hiddenTagPaths],
       folderSiblingOrders: Object.fromEntries(Object.entries(settings.folderSiblingOrders).map(([parent, paths]) => [parent, [...paths]])),

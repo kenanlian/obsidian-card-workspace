@@ -1,3 +1,4 @@
+import { hasPathAncestor } from "../../navigation-visibility";
 import { getStreamViewConfig, getBrowseFilter } from "../stream-browse-state";
 import { moment } from "obsidian";
 import type { GroupDimension, GroupSpec } from "../../card-grouping-settings";
@@ -23,6 +24,7 @@ import {
 
 export interface ProjectionControllerDeps {
   context: ViewContext;
+  needsTagSources?: () => boolean;
   getSearchInput: () => PipelineSearchInput;
   getEffectivePinnedPaths: () => string[];
   getLoadKey: () => string | null;
@@ -371,12 +373,7 @@ export class ProjectionController {
       ?? (stashed?.key === key
         ? stashed.value
         : null);
-    const files = this.context.store.getBaseCards().map((card) => card.file);
-    const index = collectScopeTagIndex(this.context.getApp(), files);
-    const value = {
-      availableTags: this.hasMetadataCache() ? index.availableTags : [],
-      tagCounts: index.tagCounts,
-    };
+    const value = this.collectScopeTags();
     this.scopeTagStash = null;
     this.scopeTagCache.set(key, value);
     return previous !== null && !scopeTagDataEqual(previous, value);
@@ -450,19 +447,35 @@ export class ProjectionController {
     );
   }
 
-  deriveScopeTags(): { availableTags: string[]; tagCounts: Record<string, number> } {
+  private collectScopeTags(): ScopeTagData {
+    const files = this.context.store.getBaseCards().map(card => card.file);
+    const tagsByFolder = this.deps.needsTagSources?.() ? new Map<string, Set<string>>() : undefined;
+    const index = collectScopeTagIndex(this.context.getApp(), files, tagsByFolder);
+    if (!this.hasMetadataCache()) return { availableTags: [], tagCounts: index.tagCounts };
+    return tagsByFolder ? { ...index, tagsByFolder } : index;
+  }
+
+  deriveNavigationTags(ignoredFolders: readonly string[]): string[] {
+    const { tagsByFolder } = this.deriveScopeTags();
+    if (!tagsByFolder) return [];
+    const ignored = new Set(ignoredFolders);
+    const visible = new Set<string>();
+    for (const [folder, tags] of tagsByFolder) {
+      if (!hasPathAncestor(folder, ignored)) {
+        for (const tag of tags) visible.add(tag);
+      }
+    }
+    return [...visible];
+  }
+
+  deriveScopeTags(): ScopeTagData {
     const key = this.scopeTagCacheKey();
     const cached = this.scopeTagCache.get(key);
     if (cached) {
       return cached;
     }
 
-    const files = this.context.store.getBaseCards().map((card) => card.file);
-    const index = collectScopeTagIndex(this.context.getApp(), files);
-    const value = {
-      availableTags: this.hasMetadataCache() ? index.availableTags : [],
-      tagCounts: index.tagCounts,
-    };
+    const value = this.collectScopeTags();
     this.scopeTagCache.set(key, value);
     return value;
   }

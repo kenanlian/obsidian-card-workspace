@@ -1,3 +1,4 @@
+import { hiddenPathAncestor } from "../navigation-visibility";
 import type { NavigationSortMode, NavigationSortTarget } from "../navigation-sorting";
 import { appendNavigationSortItems } from "./menus/navigation-sort-items";
 import type { Menu } from "obsidian";
@@ -26,6 +27,7 @@ export interface NavMenuActions {
   appendTemplateMenu?: (menu: Menu, templateId: string) => void;
   appendTemplateHeaderMenu?: (menu: Menu) => void;
   revealActiveFileFolder: () => string | null;
+  setTagSourceIgnored: (path: string, ignored: boolean) => void;
   hideFolder: (path: string) => void;
   hideTag: (path: string) => void;
   hideSection: (section: NavSectionId) => void;
@@ -97,6 +99,7 @@ export interface NavMenuDeps {
   boxExcludedCount: (boxId: string) => number;
   sectionCollapsed: Record<NavSectionId, boolean>;
   sectionOrder: readonly NavSectionId[];
+  ignoredTagSourceFolders?: readonly string[];
   hiddenSections?: readonly NavSectionId[];
   folderSortMode: (parentPath: string) => FolderSortMode;
   navigationSortMode: (target: NavigationSortTarget) => NavigationSortMode;
@@ -234,7 +237,17 @@ function buildFolderItemMenu(menu: Menu, deps: NavMenuDeps, itemId: string): boo
   addItem(menu, folderMenu.moveFolder, "folder-input", () => deps.actions.moveFolder(itemId));
   addItem(menu, navMenu.findInFolder, "search", () => deps.actions.findInFolder(itemId));
   appendFavoriteToggleItem(menu, deps, "folder", itemId);
-  addItem(menu, deps.strings.navigationVisibility.hideFolder, "eye-off", () => deps.actions.hideFolder(itemId));
+  const visibility = deps.strings.navigationVisibility;
+  addItem(menu, visibility.hideFolder, "eye-off", () => deps.actions.hideFolder(itemId));
+  const sources = deps.ignoredTagSourceFolders ?? [];
+  const parent = hiddenPathAncestor(itemId, sources);
+  const ignored = sources.includes(itemId);
+  if (parent) {
+    menu.addItem(item => item.setTitle(visibility.inheritedIgnore(parent)).setIcon("tags").setDisabled(true));
+  } else {
+    addItem(menu, ignored ? visibility.restoreTags : visibility.ignoreTags, "tags",
+      () => deps.actions.setTagSourceIgnored(itemId, !ignored));
+  }
   deps.appendIconItems?.(menu);
 
   menu.addSeparator();
