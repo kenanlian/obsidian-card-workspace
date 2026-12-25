@@ -764,11 +764,11 @@ describe("NavigationPane projected ARIA tree", () => {
     pointer("pointerdown", 100);
     pointer("pointermove", 180);
     await tick();
-    expect(document.querySelector<HTMLElement>(".fce-nav-pane")?.style.width).toBe("320px");
+    expect(document.querySelector<HTMLElement>(".fce-nav-pane")?.style.getPropertyValue("--fce-nav-pane-width")).toBe("320px");
     pointer("pointercancel", 180);
     await tick();
     expect(widths).toEqual([]);
-    expect(document.querySelector<HTMLElement>(".fce-nav-pane")?.style.width).toBe("240px");
+    expect(document.querySelector<HTMLElement>(".fce-nav-pane")?.style.getPropertyValue("--fce-nav-pane-width")).toBe("240px");
   });
 
   it("consumes a mounted reveal once without scrolling a fully visible row", async () => {

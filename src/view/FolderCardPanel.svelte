@@ -142,6 +142,7 @@
     resolveCardDragPaths?: (path: string) => string[];
     onBeginCardDrag?: (paths: string[]) => void;
     onDropCards?: (target: CardDropTarget, paths: string[]) => void;
+    onDismissTaskEditingTip?: () => void;
     onToolbarAction?: (payload: ToolbarActionPayload) => void;
     onSortChange?: (payload: SortChangePayload) => void;
     onGroupChange?: (payload: GroupChangePayload) => void;
@@ -260,6 +261,7 @@
     onCardHoverLink,
     onCardDragStart, resolveCardDragPaths, onBeginCardDrag, onDropCards,
     onRegionReady, onInteractionCleanup, onReadingPosition, onReadingPositionChange, runtimeDevice = "desktop",
+    onDismissTaskEditingTip,
     onToolbarAction,
     onSortChange,
     onGroupChange,
@@ -469,6 +471,11 @@
   let viewportHeight = $state(0);
   let viewportWidth = $state(0);
   let viewportActive = $state(false);
+  let taskTipClosed = $state(false);
+  const taskTip = $derived(appearance.taskEditingTip);
+  $effect(() => {
+    if (!taskMode || !taskTip) taskTipClosed = false;
+  });
   let scrollTop = $state(0);
   let listPaddingTop = $state(0);
   let followingHeaderLead = $state(0);
@@ -539,7 +546,7 @@
   $effect(() => {
     // Task rows have no preview images; card requests resume on the way back.
     if (taskMode) { lastImageRequestIdentity = null; return; }
-    const mode = appearance.previewLines > 0 ? appearance.cardImageMode ?? "off" : "off";
+    const mode = appearance.cardImageMode ?? "off";
     if (!viewportActive || searchActive) {
       const identity = `empty:${cards.generation}:${cards.sequenceRevision}:${images.requestVersion}`;
       if (identity !== lastImageRequestIdentity) {
@@ -576,7 +583,7 @@
   // Capture the reading position before a layout switch changes mounted card sizes.
   let previousImageMode: string | null = null;
   $effect.pre(() => {
-    const mode = appearance.previewLines > 0 ? appearance.cardImageMode ?? "off" : "off";
+    const mode = appearance.cardImageMode ?? "off";
     untrack(() => {
       if (previousImageMode !== null && mode !== previousImageMode && projectedRows.length) {
         pendingLayoutAnchor = captureLayoutAnchor({ scrollTop, listPaddingTop, rowPositions, rows: projectedRows, preferCardIndex: false });
@@ -1126,6 +1133,24 @@
     {onSearchHistoryCommand}
     onBoxCommand={handleBoxCommand}
   />
+  {#if taskMode && taskTip && !taskTipClosed}
+    <div class="fce-task-editing-tip">
+      <div>
+        <div>{strings.tasks.view.tipPath}</div>
+        {#if taskTip.editing}
+          <div><strong>{strings.settingTab.enhancedTaskEditingName}</strong> {strings.tasks.view.editingTip}</div>
+        {/if}
+        {#if taskTip.created || taskTip.done}
+          <div><strong>{strings.settingTab.groups.automatic}</strong> {strings.tasks.view.automaticTip(taskTip.created, taskTip.done)}</div>
+        {/if}
+        <button type="button" class="fce-task-tip-dismiss" onclick={() => {
+          taskTipClosed = true;
+          onDismissTaskEditingTip?.();
+        }}>{strings.tasks.view.dismissTip}</button>
+      </div>
+      <button type="button" class="clickable-icon" aria-label={strings.icons.close} onclick={() => taskTipClosed = true}>×</button>
+    </div>
+  {/if}
   <div class="fce-list-frame">
   <div
     class="fce-list {bulk.bulkMode ? 'is-bulk-mode' : ''}"

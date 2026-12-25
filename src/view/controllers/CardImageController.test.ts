@@ -52,9 +52,8 @@ describe("per-view images", () => {
     h.controller.dispose(); gate.close();
   });
 
-  it.each(["off", "zero-lines"] as const)("performs zero metadata/attachment work with %s", (disabled) => {
-    const h = harness(disabled === "off" ? "off" : "right");
-    if (disabled === "zero-lines") h.settings.previewLines = 0;
+  it("performs zero metadata/attachment work with images off", () => {
+    const h = harness("off");
     h.demand(); h.controller.handleMetadataChange(h.card.path);
     expect(h.controller.resolvePlaceholder(h.card.path, h.epochs.load.value)).toBeUndefined();
     h.controller.handleVaultMutation({ eventType: "create", path: "x.png", oldPath: null, isFolder: false, fileKind: null });
@@ -97,20 +96,23 @@ describe("per-view images", () => {
     expect(h.controller.resolvePlaceholder(h.card.path, h.epochs.load.value)).toEqual({ status: "loading" });
     expect(h.read).not.toHaveBeenCalled(); h.controller.dispose();
   });
-  it.each(["off", "zero-lines"] as const)("publishes images alone, reuses mode/fit changes and revokes URLs with %s", async (disabled) => {
+  it("keeps thumbnails at zero lines and revokes URLs when images are off", async () => {
     vi.useFakeTimers(); const h = harness(); h.demand(); await settle();
     expect(h.controller.getPanelState().byPath[h.card.path]).toEqual({ status: "ready", url: "blob:thumbnail" });
     expect(h.publish).toHaveBeenCalledWith("images"); expect(h.publish.mock.calls.every(([group]) => group === "images")).toBe(true);
     h.settings.cardImageMode = "inline"; h.settings.cardImageFit = "cover"; h.controller.onSettingsChanged(); h.demand(); await settle();
     expect(h.generate).toHaveBeenCalledOnce(); h.demand([]); expect(h.urls.revokeObjectURL).toHaveBeenCalledOnce();
     h.demand(); await settle(); expect(h.read).toHaveBeenCalledOnce();
-    if (disabled === "off") h.settings.cardImageMode = "off";
-    else h.settings.previewLines = 0;
+    h.settings.previewLines = 0;
+    h.controller.onSettingsChanged(); h.demand(); await settle();
+    expect(h.controller.getPanelState().byPath[h.card.path]?.status).toBe("ready");
+    expect(h.urls.revokeObjectURL).toHaveBeenCalledOnce();
+    h.settings.cardImageMode = "off";
     h.controller.onSettingsChanged(); expect(h.urls.revokeObjectURL).toHaveBeenCalledTimes(2);
     expect(h.controller.getPanelState().byPath[h.card.path]).toBeUndefined();
     h.demand(); await settle();
     expect(h.controller.getPanelState().byPath[h.card.path]).toBeUndefined();
-    h.settings.cardImageMode = "inline"; h.settings.previewLines = 5;
+    h.settings.cardImageMode = "inline";
     h.controller.onSettingsChanged(); h.demand(); await settle();
     expect(h.controller.getPanelState().byPath[h.card.path]?.status).toBe("ready");
     expect(h.read).toHaveBeenCalledOnce(); h.controller.dispose();

@@ -598,7 +598,7 @@
   The accessible name is a hidden element rather than `aria-label`, because
   Obsidian renders a hover tooltip for every element carrying `aria-label`.
 -->
-<nav class="fce-nav-pane" aria-labelledby={paneLabelId} style={nav.layoutMode === "single" ? "" : `width: ${paneWidth}px;`}>
+<nav class="fce-nav-pane" aria-labelledby={paneLabelId} style:--fce-nav-pane-width={nav.layoutMode === "single" ? undefined : `${paneWidth}px`}>
   <span class="fce-sr-only" id={paneLabelId}>{labels.ariaLabel}</span>
   <div class="fce-nav-pane-header">
     {#if nav.layoutMode === "single"}

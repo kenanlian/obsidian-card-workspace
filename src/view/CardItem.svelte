@@ -104,7 +104,7 @@
   const searchPreviewSnippetCount = $derived(appearance.searchPreviewSnippetCount);
   const normalizedSearchQuery = $derived(searchQuery.trim());
   const diagram = $derived(!normalizedSearchQuery && (card.fileKind === "canvas" || card.fileKind === "excalidraw") && !card.linkPreview);
-  const imageMode = $derived(diagram ? "inline" : previewLines > 0 ? appearance.cardImageMode ?? "off" : "off");
+  const imageMode = $derived(diagram ? "inline" : appearance.cardImageMode ?? "off");
   const showImage = $derived(!normalizedSearchQuery && (diagram || (imageMode !== "off" && image !== undefined)));
   const missingExport = $derived(diagram && card.fileKind === "excalidraw"
     && image?.status === "diagram" && image.reason === "missing");

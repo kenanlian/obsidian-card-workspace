@@ -1022,6 +1022,7 @@ export class CardStreamRuntime implements HoverParent {
       cardStyle: settings.cardStyle,
       cardBackgroundColor: settings.cardBackgroundColor,
       cardBackgroundOverrides: settings.cardBackgroundOverrides,
+      taskEditingTip: this.plugin.getTaskEditingTip?.(),
       taskCompletedStyle: settings.taskCompletedStyle,
       taskCardShowFile: settings.taskCardShowFile,
       taskDateColors: settings.taskDateColors,

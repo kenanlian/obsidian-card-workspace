@@ -631,11 +631,10 @@ describe("FolderCardPanel.svelte", () => {
     panelModel.mutate((draft) => { draft.appearance = { ...draft.appearance, cardImageFit: "contain" }; });
     await tick(); expect(onImageViewport).toHaveBeenCalledTimes(requests);
     panelModel.mutate((draft) => { draft.appearance = { ...draft.appearance, previewLines: 0 }; });
-    await tick(); expect(target.querySelector(".fce-card-image")).toBeNull();
-    const hiddenRequests = onImageViewport.mock.calls.length;
-    expect(hiddenRequests).toBeGreaterThan(requests);
+    await tick(); expect(target.querySelector(".fce-card-image")).not.toBeNull();
+    expect(onImageViewport.mock.calls.at(-1)![0].paths).toContain("notes/0.md");
     panelModel.mutate((draft) => { draft.appearance = { ...draft.appearance, previewLines: 5 }; });
-    await tick(); expect(onImageViewport.mock.calls.length).toBeGreaterThan(hiddenRequests);
+    await tick();
     expect(target.querySelector(".fce-card-image")).not.toBeNull();
     await unmount(component);
   });
@@ -2747,6 +2746,52 @@ describe("FolderCardPanel.svelte task stream", () => {
     const component = mount(FolderCardPanel, { target, props: { panelModel, ...props } });
     return { target, panelModel, component };
   }
+
+  it("temporarily closes task guidance until re-entry and offers a separate opt-out", async () => {
+    const onDismissTaskEditingTip = vi.fn();
+    const state = createTaskPanelState([]);
+    state.appearance.taskEditingTip = { editing: true, created: true, done: true };
+    const { target, panelModel, component } = mountPanel(state, { onDismissTaskEditingTip });
+    await tick();
+    const tip = () => target.querySelector(".fce-task-editing-tip");
+    expect(tip()?.textContent).toContain("Settings → Card Workspace → Tasks");
+    expect(tip()?.textContent).toContain("Enhanced task editing");
+    expect(tip()?.textContent).toContain("creation and completion dates");
+    expect(tip()?.nextElementSibling?.classList.contains("fce-list-frame")).toBe(true);
+    tip()!.querySelector<HTMLButtonElement>(".clickable-icon")!.click();
+    await tick();
+    expect(tip()).toBeNull();
+    expect(onDismissTaskEditingTip).not.toHaveBeenCalled();
+    panelModel.mutate(draft => { draft.cards = createInitialPanelState().cards; });
+    await tick();
+    expect(tip()).toBeNull();
+    panelModel.mutate(draft => { draft.cards = createTaskPanelState([]).cards; });
+    await tick();
+    tip()!.querySelector<HTMLButtonElement>(".fce-task-tip-dismiss")!.click();
+    await tick();
+    expect(onDismissTaskEditingTip).toHaveBeenCalledOnce();
+    expect(tip()).toBeNull();
+    await unmount(component);
+  });
+
+  it("reflects just the missing task options as settings change", async () => {
+    const { target, panelModel, component } = mountPanel(createTaskPanelState([]));
+    await tick();
+    const tip = () => target.querySelector(".fce-task-editing-tip");
+    expect(tip()).toBeNull();
+    for (const key of ["editing", "created", "done"] as const) {
+      const taskEditingTip = { editing: false, created: false, done: false, [key]: true };
+      panelModel.mutate(draft => { draft.appearance = { ...draft.appearance, taskEditingTip }; });
+      await tick();
+      expect(tip()?.textContent?.includes("Enhanced task editing")).toBe(key === "editing");
+      expect(tip()?.textContent?.includes("creation dates")).toBe(key === "created");
+      expect(tip()?.textContent?.includes("completion dates")).toBe(key === "done");
+    }
+    panelModel.mutate(draft => { draft.appearance = { ...draft.appearance, taskEditingTip: undefined }; });
+    await tick();
+    expect(tip()).toBeNull();
+    await unmount(component);
+  });
 
   it("updates date colors from appearance without requesting note hydration", async () => {
     const onHydrateViewport = vi.fn();

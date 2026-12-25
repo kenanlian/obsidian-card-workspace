@@ -1,3 +1,4 @@
+import { DEVICE_PREFERENCE_KEYS } from "./services/device-settings";
 import { TASK_DATE_COLORS, isTaskDateColor, type TaskDateColors } from "./task-view-settings";
 import { builtinCategoryIcon, pushRecentIcon, type IconCategory, type IconSpec } from "./icon-config";
 import { IconPicker, closeIconPickerForAnchor } from "./icon-picker/IconPicker";
@@ -66,6 +67,8 @@ import { isFileVisibility } from "./file-visibility";
 
 // These are plugin-owned data shared by both renderers, not newer host APIs.
 // The getSettingDefinitions override also checks compatibility with native types.
+const devicePreferences = new Set<string>(DEVICE_PREFERENCE_KEYS);
+
 type WorkspaceSettingControl =
   | { type: "dropdown"; key: string; options: Record<string, string> }
   | { type: "toggle"; key: string }
@@ -202,7 +205,8 @@ export class CardWorkspaceSettingTab extends PluginSettingTab {
   private readonly legacyVisibility = new Map<HTMLElement, () => boolean>();
   private readonly rowCleanups = new Set<() => void>();
   private landingScrollTop = 0;
-  private templateOptionsSignature = "";
+  private definitionSignature = "";
+  private readonly legacyDescriptions = new Map<string, Setting>();
 
   private trackCleanup(cleanup: () => void): () => void {
     let active = true;
@@ -219,6 +223,7 @@ export class CardWorkspaceSettingTab extends PluginSettingTab {
   private clearPage(): void {
     for (const cleanup of [...this.rowCleanups]) cleanup();
     this.legacyVisibility.clear();
+    this.legacyDescriptions.clear();
     this.containerEl.empty();
   }
 
@@ -228,10 +233,26 @@ export class CardWorkspaceSettingTab extends PluginSettingTab {
   }
 
   /** Native hosts cache definitions at registration, before async settings are ready. */
-  refreshTemplateOptions(): void {
+  refreshSettingDefinitions(): void {
+    if (this.settingsSignature() === this.definitionSignature) return;
     if (requireApiVersion("1.13.0")) {
-      if (typeof this.update === "function" && JSON.stringify(this.getQuickInputTemplateOptions()) !== this.templateOptionsSignature) this.update();
+      if (typeof this.update === "function") this.update();
+      return;
     }
+    if (!this.legacyDescriptions.size) return;
+    for (const page of this.getSettingsPages()) {
+      for (const group of page.groups) {
+        for (const row of group.items) {
+          this.legacyDescriptions.get(row.control?.key ?? row.id!)?.setDesc(row.desc ?? "");
+        }
+      }
+    }
+  }
+
+  private settingsSignature(options = this.getQuickInputTemplateOptions()): string {
+    const settings = this.plugin.getSettings();
+    const folder = settings.noteTemplates.find(item => item.id === settings.quickInputTemplateId)?.targetFolderPath;
+    return JSON.stringify([options, folder, settings.fileVisibility, settings.previewLines === 0]);
   }
 
   private getQuickInputTemplateOptions(): Record<string, string> {
@@ -339,6 +360,9 @@ export class CardWorkspaceSettingTab extends PluginSettingTab {
 
   async setControlValue(key: string, value: unknown): Promise<void> {
     await this.saveDeclarativeSetting(key, value);
+    if (key === "fileVisibility" || key === "previewLines" || key === "quickInputTemplateId") {
+      this.refreshSettingDefinitions();
+    }
     if (key === "cardImageMode" || key === "cardStyle" || key === "quickInputDuplicateTitle" || key === "enhancedTaskEditing") {
       if (requireApiVersion("1.13.0")) {
         if (typeof this.refreshDomState === "function") {
@@ -412,6 +436,10 @@ export class CardWorkspaceSettingTab extends PluginSettingTab {
       for (const row of definition.items) {
         group.addSetting((setting) => {
           setting.setName(row.name);
+          const key = row.control?.key ?? row.id;
+          if (key === "fileVisibility" || key === "previewLines" || key === "quickInputFolderPath") {
+            this.legacyDescriptions.set(key, setting);
+          }
           if (row.desc) {
             setting.setDesc(row.desc);
           }
@@ -462,6 +490,7 @@ export class CardWorkspaceSettingTab extends PluginSettingTab {
   hide(): void {
     for (const cleanup of [...this.rowCleanups]) cleanup();
     this.legacyVisibility.clear();
+    this.legacyDescriptions.clear();
     this.landingScrollTop = 0;
   }
 
@@ -620,14 +649,17 @@ export class CardWorkspaceSettingTab extends PluginSettingTab {
     const navigationStrings = getUiStrings(language).navigationVisibility;
     const inputStrings = getUiStrings(language).noteInput;
     const templateOptions = this.getQuickInputTemplateOptions();
-    this.templateOptionsSignature = JSON.stringify(templateOptions);
+    this.definitionSignature = this.settingsSignature(templateOptions);
+    const settings = this.plugin.getSettings();
+    const desktop = (this.plugin.runtimePlatform?.device ?? "desktop") === "desktop";
+    const templateFolder = settings.noteTemplates.find(item => item.id === settings.quickInputTemplateId)?.targetFolderPath;
     const taskEditingEnabled = () => this.plugin.getSettings().enhancedTaskEditing;
     const groups: WorkspaceSettingGroup[] = [
       {
         type: "group",
         heading: strings.behaviorHeading,
         items: [
-          { name: strings.fileVisibilityName, desc: strings.fileVisibilityDesc,
+          { name: strings.fileVisibilityName, desc: strings.fileVisibilityDesc[settings.fileVisibility],
             control: { type: "dropdown", key: "fileVisibility", options: strings.fileVisibilityOptions } },
           {
             name: strings.defaultCardOpenBehaviorName,
@@ -653,8 +685,8 @@ export class CardWorkspaceSettingTab extends PluginSettingTab {
             },
           },
           {
-            name: strings.enableHeadingDragInsertName,
-            desc: strings.enableHeadingDragInsertDesc,
+            name: desktop ? strings.enableHeadingDragInsertName : strings.mobileHeadingName,
+            desc: desktop ? strings.enableHeadingDragInsertDesc : strings.mobileHeadingDesc,
             control: { type: "toggle", key: "enableHeadingDragInsert" },
           },
           {
@@ -704,7 +736,7 @@ export class CardWorkspaceSettingTab extends PluginSettingTab {
           },
           {
             name: strings.previewLinesName,
-            desc: strings.previewLinesDesc(PREVIEW_LINES_MIN, PREVIEW_LINES_MAX),
+            desc: settings.previewLines === 0 ? strings.zeroPreview : strings.previewLinesDesc(PREVIEW_LINES_MIN, PREVIEW_LINES_MAX),
             control: {
               type: "slider",
               key: "previewLines",
@@ -783,9 +815,9 @@ export class CardWorkspaceSettingTab extends PluginSettingTab {
         type: "group",
         heading: navigationStrings.heading,
         items: [
-          ...NAVIGATION_SECTION_ORDER.map((section): WorkspaceSettingDefinition => ({
+          ...NAVIGATION_SECTION_ORDER.map((section, index): WorkspaceSettingDefinition => ({
             name: navigationStrings.sections[section],
-            desc: navigationStrings.description,
+            desc: index === 0 ? navigationStrings.description : "",
             control: { type: "toggle", key: `navSection:${section}` },
           })),
           ...(["folders", "tags", "tagSources"] as const).map((kind): WorkspaceSettingDefinition => ({
@@ -812,7 +844,8 @@ export class CardWorkspaceSettingTab extends PluginSettingTab {
         items: [
           { name: inputStrings.quickInputTemplateName, desc: inputStrings.quickInputTemplateDesc,
             control: { type: "dropdown", key: "quickInputTemplateId", options: templateOptions } },
-          { id: "quickInputFolderPath", name: inputStrings.quickInputFolderName, desc: inputStrings.quickInputFolderDesc,
+          { id: "quickInputFolderPath", name: inputStrings.quickInputFolderName, desc: templateFolder == null ? inputStrings.quickInputFolderDesc
+              : strings.templateDestination(templateFolder || "/") + " · " + inputStrings.quickInputFolderDesc,
             render: (setting) => this.renderNoteFolderSetting(setting, "quickInputFolderPath") },
           { name: inputStrings.quickInputDuplicateTitleName, desc: inputStrings.quickInputDuplicateTitleDesc,
             control: { type: "dropdown", key: "quickInputDuplicateTitle", options: inputStrings.duplicateTitleOptions } },
@@ -885,25 +918,50 @@ export class CardWorkspaceSettingTab extends PluginSettingTab {
     const rows = new Map(groups.flatMap(group => group.items).map(row => [row.control?.key ?? row.id!, row]));
     const headings = strings.groups;
     const group = (heading: string, ids: string[]): WorkspaceSettingGroup => ({ type: "group", heading,
-      items: ids.map(id => rows.get(id)!) });
+      items: ids.map(id => {
+        const row = rows.get(id)!;
+        return devicePreferences.has(id)
+          ? { ...row, desc: [strings.deviceOnly, row.desc].filter(Boolean).join(" · ") }
+          : row;
+      }) });
     const page = (id: SettingsPageId, groups: WorkspaceSettingGroup[]): WorkspaceSettingsPage => ({ id, ...strings.pages[id], groups });
     const pages = [
       page("appearance", [group(headings.text, ["uiFontSize", "uiDensity"]), group(headings.style, ["cardStyle", "cardCornerRadius", "cardBackgroundColor"])]),
-      page("cards-preview", [group(headings.content, ["fileVisibility", "previewLines", "skipLeadingTags"]), group(headings.references, ["backlinkSnippetCount", "searchPreviewSnippetCount"]),
-        group(headings.images, ["cardImageMode", "cardImageFit"]), group(headings.hover, ["hoverPreviewWidth", "hoverPreviewHeight"])]),
-      page("navigation", [group(headings.sections, NAVIGATION_SECTION_ORDER.map(section => `navSection:${section}`)), group(headings.entries, ["showNavItemCounts", "hiddenFolderPaths", "hiddenTagPaths", "ignoredTagSourceFolders"])]),
+      page("cards-preview", [
+        group(headings.content, ["fileVisibility", "previewLines", "skipLeadingTags"]),
+        group(headings.images, ["cardImageMode", "cardImageFit"]),
+        group(headings.references, ["backlinkSnippetCount", "searchPreviewSnippetCount"]),
+        group(headings.hover, ["hoverPreviewWidth", "hoverPreviewHeight"]),
+      ]),
+      page("navigation", [
+        group(`${headings.sections} · ${strings.deviceOnly}`, NAVIGATION_SECTION_ORDER.map(section => `navSection:${section}`)),
+        group(headings.entries, ["showNavItemCounts", "hiddenFolderPaths", "hiddenTagPaths", "ignoredTagSourceFolders"]),
+      ]),
+      page("default-icons", groups.filter(group => group.items.some(row => row.id?.startsWith("iconDefaults.")))),
       page("opening-dragging", [group(headings.opening, ["defaultCardOpenBehavior", "locateLinkCardOnOpen"]), group(headings.dragging, ["dragInsertAction", "enableHeadingDragInsert"])]),
       page("notes-templates", [group(headings.newNotes, ["newNoteTemplate", "boxNewNoteFolderPath"]), group(headings.templateFiles, ["templateStorageFolder"])]),
-      page("tasks", [group(headings.taskDisplay, ["taskCompletedStyle", "taskCardShowFile", "taskCopyPreserveOriginal"]),
-        group(headings.tasks, ["enhancedTaskEditing", "autoCreatedDate", "autoDoneDate", "taskDateButtons", "taskDateButtonStyle", "taskDateHideSource"]),
-        group(headings.taskColors, ["created", "done", "due", "overdue"].map(kind => `taskDateColors.${kind}`))]),
-      page("quick-input", [group(headings.saving, ["quickInputTemplateId", "quickInputFolderPath", "quickInputDuplicateTitle", "quickInputInsertPosition"]),
+      page("quick-input", [
+        group(headings.saving, ["quickInputTemplateId", "quickInputFolderPath"]),
+        group(headings.duplicates, ["quickInputDuplicateTitle", "quickInputInsertPosition"]),
         group(headings.fields, Object.keys(DEFAULT_QUICK_INPUT_VISIBILITY).map(key => `quickInputVisibility.${key}`)),
-        group(headings.window, ["quickInputWidth", "quickInputHeight", "quickInputColor", "quickInputCornerRadius"]), group(headings.shortcut, ["quickInputGlobalShortcut"])]),
-      page("default-icons", groups.filter(group => group.items.some(row => row.id?.startsWith("iconDefaults.")))),
+        group(headings.window, ["quickInputWidth", "quickInputHeight", "quickInputColor", "quickInputCornerRadius"]),
+        group(headings.shortcut, ["quickInputGlobalShortcut"]),
+      ]),
+      page("tasks", [
+        group(headings.taskDisplay, ["taskCompletedStyle", "taskCardShowFile"]),
+        group(headings.automatic, ["autoCreatedDate", "autoDoneDate"]),
+        group(headings.tasks, ["enhancedTaskEditing", "taskDateButtons", "taskDateButtonStyle", "taskDateHideSource"]),
+        group(headings.taskColors, ["created", "done", "due", "overdue"].map(kind => `taskDateColors.${kind}`)),
+        group(headings.copy, ["taskCopyPreserveOriginal"]),
+      ]),
     ];
-    const desktop = (this.plugin.runtimePlatform?.device ?? "desktop") === "desktop";
-    const desktopOnly = new Set(["quickInputGlobalShortcut", "quickInputWidth", "quickInputHeight", "quickInputColor", "dragInsertAction"]);
+    if (!desktop) {
+      for (const page of pages) {
+        if (page.id === "cards-preview") page.desc = strings.mobileCardsDesc;
+        if (page.id === "quick-input") page.desc = strings.mobileInputDesc;
+      }
+    }
+    const desktopOnly = new Set(["quickInputGlobalShortcut", "quickInputWidth", "quickInputHeight", "quickInputColor", "dragInsertAction", "hoverPreviewWidth", "hoverPreviewHeight"]);
     return pages.filter(page => page.id !== "quick-input" || this.plugin.runtimePlatform?.capabilities.quickInput !== false)
       .map(page => ({ ...page, groups: page.groups.map(group => ({ ...group,
         items: group.items.filter(row => desktop || !desktopOnly.has(row.control?.key ?? row.id!)),

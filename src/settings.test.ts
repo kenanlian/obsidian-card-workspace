@@ -1162,9 +1162,9 @@ describe("card grouping settings normalization", () => {
         taskGroup: { dimension: "none" },
         locateLinkCardOnOpen: false,
         enableHeadingDragInsert: false,
-        enhancedTaskEditing: true,
-        autoCreatedDate: true,
-        autoDoneDate: true,
+        enhancedTaskEditing: false,
+        autoCreatedDate: false,
+        autoDoneDate: false,
         taskDateButtons: "compact",
         taskDateButtonStyle: "chips",
         taskDateHideSource: false,
@@ -1662,9 +1662,9 @@ describe("task view settings", () => {
     expect(settings.taskSort).toEqual(DEFAULT_TASK_SORT);
     expect(settings.taskSort).not.toBe(DEFAULT_TASK_SORT);
     expect(settings.taskGroup).toEqual(DEFAULT_TASK_GROUP);
-    expect(settings.enhancedTaskEditing).toBe(true);
-    expect(settings.autoCreatedDate).toBe(true);
-    expect(settings.autoDoneDate).toBe(true);
+    expect(settings.enhancedTaskEditing).toBe(false);
+    expect(settings.autoCreatedDate).toBe(false);
+    expect(settings.autoDoneDate).toBe(false);
     expect(settings.taskDateButtons).toBe("compact");
     expect(settings.taskDateButtonStyle).toBe("chips");
     expect(settings.taskDateHideSource).toBe(false);
@@ -1691,9 +1691,9 @@ describe("task view settings", () => {
     });
     expect(settings.taskSort).toEqual(DEFAULT_TASK_SORT);
     expect(settings.taskGroup).toEqual(DEFAULT_TASK_GROUP);
-    expect(settings.enhancedTaskEditing).toBe(true);
-    expect(settings.autoCreatedDate).toBe(true);
-    expect(settings.autoDoneDate).toBe(true);
+    expect(settings.enhancedTaskEditing).toBe(false);
+    expect(settings.autoCreatedDate).toBe(false);
+    expect(settings.autoDoneDate).toBe(false);
     expect(settings.taskDateButtons).toBe("compact");
     expect(settings.taskDateButtonStyle).toBe("chips");
     expect(settings.taskDateHideSource).toBe(false);

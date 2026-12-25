@@ -16,6 +16,7 @@ export interface PanelHost {
   panelModel: PanelModel;
   modules: ViewModules;
   plugin: {
+    dismissTaskEditingTip?: () => void;
     runtimePlatform?: import("../runtime/platform").RuntimePlatformServices;
     openNoteFromCard: (path: string, destination?: never, location?: CardOpenLocation) => Promise<unknown>;
     startCardFileDrag: CardFileDragStarter;
@@ -38,6 +39,7 @@ type PanelCallbackProps = { panelModel: PanelModel; onCardDragStart: CardFileDra
 export function buildPanelProps(view: PanelHost): PanelCallbackProps {
   return {
     onReadingPosition: (bridge: import("./scope-history").ReadingPositionBridge | null) => view.registerReadingPosition?.(bridge),
+    onDismissTaskEditingTip: () => view.plugin.dismissTaskEditingTip?.(),
     runtimeDevice: view.plugin.runtimePlatform?.device ?? "desktop",
     panelModel: view.panelModel,
     resolveCardDragPaths: (path: string) => view.modules.cardDropActions.resolvePaths(path),

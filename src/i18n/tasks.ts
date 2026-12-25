@@ -32,6 +32,10 @@ export interface TaskEditorStrings {
 }
 /** Task stream in the card panel: toolbar toggle, task cards, states, and task actions. */
 export interface TaskViewStrings {
+  tipPath: string;
+  editingTip: string;
+  automaticTip: (created: boolean, done: boolean) => string;
+  dismissTip: string;
   /** Label of the cards/tasks switcher group. */
   switcherLabel: string;
   /** Label of the card-view mode option. */
@@ -111,6 +115,10 @@ export const taskStrings: Record<"en" | "zh" | "ru", TaskStrings> = {
       dateButtonLabel: (kindLabel, value) => `${kindLabel}: ${value}`,
     },
     view: {
+      tipPath: "Try these options in Settings → Card Workspace → Tasks.",
+      editingTip: "Manage created, completed and due dates directly in the editor.",
+      automaticTip: (created, done) => `Automatically write ${created && done ? "creation and completion dates" : created ? "creation dates" : "completion dates"} to your notes.`,
+      dismissTip: "Don’t show again",
       switcherLabel: "View mode",
       cards: "Card view",
       toggle: "Task view",
@@ -170,6 +178,10 @@ export const taskStrings: Record<"en" | "zh" | "ru", TaskStrings> = {
       dateButtonLabel: (kindLabel, value) => `${kindLabel}：${value}`,
     },
     view: {
+      tipPath: "建议在「设置 → Card Workspace → 任务」中开启以下功能。",
+      editingTip: "在编辑器中直接管理任务的创建、完成和截止日期。",
+      automaticTip: (created, done) => `${created && done ? "新建或完成" : created ? "新建" : "完成"}任务时，自动将${created && done ? "对应" : created ? "创建" : "完成"}日期写入笔记。`,
+      dismissTip: "不再提示",
       switcherLabel: "视图模式",
       cards: "卡片视图",
       toggle: "任务视图",
@@ -229,6 +241,10 @@ export const taskStrings: Record<"en" | "zh" | "ru", TaskStrings> = {
       dateButtonLabel: (kindLabel, value) => `${kindLabel}: ${value}`,
     },
     view: {
+      tipPath: "Попробуйте эти функции в разделе «Настройки → Card Workspace → Задачи».",
+      editingTip: "Управляйте датами создания, выполнения и срока прямо в редакторе.",
+      automaticTip: (created, done) => `Автоматическая запись ${created && done ? "дат создания и выполнения" : created ? "даты создания" : "даты выполнения"} в заметки.`,
+      dismissTip: "Больше не показывать",
       switcherLabel: "Режим просмотра",
       cards: "Карточки",
       toggle: "Задачи",

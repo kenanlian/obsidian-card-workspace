@@ -52,12 +52,15 @@ try {
   });
   assert(!initial.overflow&&!initial.toolbarOverflow,JSON.stringify({device,width,initial}));assert(initial.scopeWidth>0);
   assert(initial.sameRow&&initial.touchTargets,JSON.stringify({device,width,initial}));
-  assert.equal(initial.buttonCount,device==='phone'||width<640?4:7);
+  if(device==='phone'||width<640) assert.equal(initial.buttonCount,4);
+  else assert.deepEqual(await page.locator('.fce-toolbar-buttons button').evaluateAll(buttons=>buttons.map(b=>b.getAttribute('aria-label'))),
+   ['Expand navigation','Create note','Sort & group','Bulk actions','Card box','Toggle search']);
   assert.equal(initial.ellipsis,'ellipsis');
   await page.evaluate(()=>{document.body.className='is-phone is-hidden-nav';});
   assert.equal(await page.locator('.fce-header').evaluate(node=>getComputedStyle(node).opacity),'1');
   await page.locator('.fce-toolbar-button').first().click();
   await page.waitForSelector('.fce-shell.is-nav-visible');
+  assert.equal((await page.locator('.fce-nav-pane').boundingBox()).width,width,'single-pane navigation fills the mobile sidebar');
   assert.equal(await page.locator('.modal').count(),0);
   await page.locator('.fce-nav-header-button').first().click();
   await page.waitForSelector('.fce-shell.is-nav-hidden');

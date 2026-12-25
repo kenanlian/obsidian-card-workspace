@@ -200,14 +200,14 @@ describe("CardItem.svelte", () => {
     document.body.innerHTML = "";
   });
 
-  it.each([false, true])("hides ordinary previews at zero lines (hydrated: %s)", async (hydrated) => {
+  it.each([false, true])("keeps images without text at zero lines (hydrated: %s)", async (hydrated) => {
     for (const fileKind of ["markdown", "image"] as const) {
       for (const cardImageMode of ["right", "inline"] as const) {
         for (const image of [{ status: "loading" }, { status: "ready", url: "blob:thumbnail" }, { status: "failed" }] as const) {
           const { target } = mountCardItem({ previewLines: 0, card: { ...createCard(), fileKind, hydrated }, cardImageMode, image });
           await tick();
           expect(target.querySelector(".fce-excerpt")).toBeNull();
-          expect(target.querySelector(".fce-card-image, .has-right-image")).toBeNull();
+          expect(target.querySelector(".fce-card-image")?.classList.contains("is-inline")).toBe(cardImageMode === "inline");
           expect(target.querySelector("h4")).not.toBeNull();
         }
       }

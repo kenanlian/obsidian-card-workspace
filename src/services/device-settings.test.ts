@@ -28,7 +28,7 @@ describe("device preference keys", () => {
   });
 
   it("overlays device task sort and group while shared preferences stay on the shared document", () => {
-    const document = serializeSettings(DEFAULT_SETTINGS);
+    const document = serializeSettings({ ...DEFAULT_SETTINGS, enhancedTaskEditing: true });
     const local = pickDeviceSettings(document);
     local.preferences.taskSort = { field: "text", direction: "desc" };
     local.preferences.taskGroup = { dimension: "file" };

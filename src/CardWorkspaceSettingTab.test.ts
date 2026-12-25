@@ -121,8 +121,8 @@ describe("settings pages", () => {
     const tab = createTab(plugin);
     const strings = getSettingTabStrings(language as "en" | "zh");
     const pages = pagesOf(tab);
-    expect(pages.map(page => page.name)).toEqual(Object.values(strings.pages).map(page => page.name));
-    expect(pages.map(page => rowsOfPage(tab, page.name).length)).toEqual([5, 9, 11, 4, 3, 13, 15, 17]);
+    expect(pages.map(page => page.name)).toEqual((["appearance", "cards-preview", "navigation", "default-icons", "opening-dragging", "notes-templates", "quick-input", "tasks"] as const).map(id => strings.pages[id].name));
+    expect(pages.map(page => rowsOfPage(tab, page.name).length)).toEqual([5, 9, 11, 17, 4, 3, 15, 13]);
     const rows = pages.flatMap(page => rowsOfPage(tab, page.name));
     expect(new Set(rows.map(row => row.control?.key ?? row.name)).size).toBe(77);
     expect(pages.every(page => page.type === "page" && page.desc && page.items && !page.page)).toBe(true);
@@ -146,9 +146,10 @@ describe("settings pages", () => {
     const tab = createTab(plugin);
     expect(pagesOf(tab)).toHaveLength(8);
     const rows = pagesOf(tab).flatMap(page => rowsOfPage(tab, page.name));
-    expect(rows).toHaveLength(72);
-    for (const key of ["quickInputWidth", "quickInputHeight", "quickInputColor", "dragInsertAction"]) expect(rowFor(tab, key)).toBeUndefined();
+    expect(rows).toHaveLength(70);
+    for (const key of ["quickInputWidth", "quickInputHeight", "quickInputColor", "dragInsertAction", "hoverPreviewWidth", "hoverPreviewHeight"]) expect(rowFor(tab, key)).toBeUndefined();
     expect(rowFor(tab, "quickInputCornerRadius")).toBeDefined();
+    expect(rowFor(tab, "enableHeadingDragInsert").name).toBe("Insert or copy a section");
     expect(rowFor(tab, "defaultCardOpenBehavior").control).not.toHaveProperty("options.new-window");
     expect(pagesOf(tab).every(page => (page.items as SettingDefinitionGroup[]).every(group => group.items?.length))).toBe(true);
     plugin.runtimePlatform.capabilities.quickInput = false;
@@ -198,6 +199,28 @@ describe("settings pages", () => {
     expect(container.scrollTop).toBe(0);
     expect(settingsIn(container)).toHaveLength(8);
     expect(plugin.saveSettings).not.toHaveBeenCalled();
+  });
+
+  it("updates zero-line guidance and template destinations in place on legacy hosts", async () => {
+    mockState.requireApiVersion.mockReturnValue(false);
+    const plugin = createPlugin({ noteTemplates: [{ id: "daily", name: "日记", targetFolderPath: "Journal" }] }, "zh");
+    const settings = plugin.getSettings();
+    plugin.getSettings.mockReturnValue(settings);
+    plugin.saveSettings.mockImplementation(async patch => Object.assign(settings, patch));
+    const tab = createTab(plugin);
+    legacyOpen(tab, "卡片与预览");
+    const preview = renderedRow(tab, "正文预览行数");
+    expect(preview.desc).toContain("仅此设备");
+    await tab.setControlValue("previewLines", 0);
+    expect(preview.desc).toContain("画廊");
+    expect(preview.desc).toContain("仅看标题");
+    await tab.setControlValue("fileVisibility", "documents");
+    expect(renderedRow(tab, "显示文件类型").desc).toContain("Excalidraw");
+    expect(renderedRow(tab, "显示文件类型").desc).not.toContain("仅此设备");
+    legacyOpen(tab, "快速输入");
+    await tab.setControlValue("quickInputTemplateId", "daily");
+    expect(renderedRow(tab, "默认保存位置").desc).toContain("Journal");
+    tab.hide();
   });
 
   it("updates conditional rows in place across separate pages", async () => {
@@ -316,7 +339,7 @@ describe("settings pages", () => {
     expect(rowFor(tab, "taskDateButtonStyle").control).toMatchObject({ type: "dropdown", options: { chips: "Chips", dots: "Dots" } });
     expect(rowFor(tab, "taskDateButtonStyle").visible).toBeTypeOf("function");
     mockState.requireApiVersion.mockReturnValue(false);
-    legacyOpen(tab, "Task view");
+    legacyOpen(tab, "Tasks");
     const strings = getSettingTabStrings("en");
     const dependent = [strings.taskDateButtonsName, strings.taskDateButtonStyleName, strings.taskDateHideSourceName].map(name => renderedRow(tab, name));
     expect(dependent.map(row => row.settingEl.style.display)).toEqual(["", "", ""]);
@@ -401,7 +424,7 @@ describe("settings pages", () => {
       expect(rowFor(tab, key).control).toMatchObject({ min, max, step });
     }
     mockState.requireApiVersion.mockReturnValue(false); legacyOpen(tab, "Cards and previews");
-    const row = renderedRow(tab, "Preview lines");
+    const row = renderedRow(tab, "Body preview lines");
     const label = row.controlEl.nodes.find(node => node instanceof MockEl && node.hasClass("fce-setting-slider-value")) as MockEl;
     expect(label.text).toBe("6"); await row.sliders[0]!.slide(8); expect(label.text).toBe("8"); tab.hide();
   });
@@ -553,6 +576,23 @@ describe("cached native template options", () => {
       (page.items as SettingDefinitionGroup[]).flatMap(group => group.items ?? [])) as SettingDefinition[];
     return rows.find(row => row.control?.key === "quickInputTemplateId")!.control;
   };
+  it("refreshes cached descriptions only when the preview crosses zero or the file policy changes", async () => {
+    const plugin = createPlugin();
+    const settings = plugin.getSettings();
+    plugin.getSettings.mockReturnValue(settings);
+    plugin.saveSettings.mockImplementation(async patch => Object.assign(settings, patch));
+    const tab = createTab(plugin);
+    tab.update();
+    await tab.setControlValue("previewLines", 4);
+    expect(tab.update).toHaveBeenCalledTimes(1);
+    await tab.setControlValue("previewLines", 0);
+    expect(tab.update).toHaveBeenCalledTimes(2);
+    await tab.setControlValue("fileVisibility", "all");
+    expect(tab.update).toHaveBeenCalledTimes(3);
+    expect(rowFor(tab, "previewLines").desc).toContain("gallery");
+    expect(rowFor(tab, "fileVisibility").desc).toContain("external apps");
+  });
+
   it("replaces the startup cache after persisted templates load, without reopening settings", () => {
     const plugin = createPlugin(); const settings = plugin.getSettings();
     plugin.getSettings.mockImplementation(() => settings);
@@ -561,10 +601,10 @@ describe("cached native template options", () => {
     tab.update();
     expect(cachedOptions(tab)).toMatchObject({ options: { "": "No template" } });
     settings.noteTemplates = [{ id: "daily", name: "日记", filePath: "Templates/daily.md" }];
-    tab.refreshTemplateOptions();
+    tab.refreshSettingDefinitions();
     expect(cachedOptions(tab)).toMatchObject({ options: { "": "No template", daily: "日记" } });
     expect(tab.update).toHaveBeenCalledTimes(2);
-    tab.refreshTemplateOptions();
+    tab.refreshSettingDefinitions();
     expect(tab.update).toHaveBeenCalledTimes(2);
   });
   it("refreshes renamed/deleted choices and missing-default recovery without rebuilding for format changes", () => {
@@ -572,13 +612,13 @@ describe("cached native template options", () => {
     const settings = plugin.getSettings(); plugin.getSettings.mockImplementation(() => settings);
     const tab = createTab(plugin); tab.update();
     settings.noteTemplates = [{ id: "daily", name: "日记", filePath: "Templates/moved.md", dateFormat: "YYYY" }];
-    tab.refreshTemplateOptions(); expect(tab.update).toHaveBeenCalledTimes(1);
+    tab.refreshSettingDefinitions(); expect(tab.update).toHaveBeenCalledTimes(1);
     settings.noteTemplates = [{ id: "daily", name: "每日记录", filePath: "Templates/moved.md" }];
-    tab.refreshTemplateOptions();
+    tab.refreshSettingDefinitions();
     expect(cachedOptions(tab)).toMatchObject({ options: { "": "No template", daily: "每日记录" } });
-    settings.noteTemplates = []; tab.refreshTemplateOptions();
+    settings.noteTemplates = []; tab.refreshSettingDefinitions();
     expect(cachedOptions(tab)).toMatchObject({ options: { "": "No template", daily: "Template unavailable" } });
-    settings.quickInputTemplateId = null; tab.refreshTemplateOptions();
+    settings.quickInputTemplateId = null; tab.refreshSettingDefinitions();
     expect(cachedOptions(tab)).toMatchObject({ options: { "": "No template" } });
   });
   it("keeps legacy hosts compatible and reads loaded templates when the page opens", () => {
@@ -588,7 +628,7 @@ describe("cached native template options", () => {
     const tab = createTab(plugin);
     Object.defineProperty(tab, "update", { value: undefined });
     settings.noteTemplates = [{ id: "daily", name: "日记", filePath: "Templates/daily.md" }];
-    expect(() => tab.refreshTemplateOptions()).not.toThrow();
+    expect(() => tab.refreshSettingDefinitions()).not.toThrow();
     legacyOpen(tab, "Quick input");
     expect(renderedRow(tab, "Default quick input template").dropdowns[0]!.options).toEqual([{ value: "", label: "No template" }, { value: "daily", label: "日记" }]);
     tab.hide();

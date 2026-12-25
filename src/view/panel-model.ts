@@ -255,6 +255,7 @@ export interface PanelNavState {
 }
 
 export interface PanelAppearanceState extends IconSettings {
+  taskEditingTip?: { editing: boolean; created: boolean; done: boolean };
   cardBackgroundColor?: CardBackgroundColor;
   cardBackgroundOverrides?: Record<string, CardBackgroundTint>;
   cardCornerRadius: CardCornerRadius;

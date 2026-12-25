@@ -257,7 +257,7 @@
 .folder-card-view .fce-stream-empty .fce-stream-create-button { display: inline-flex; align-items: center; gap: 6px; }
 .folder-card-view .fce-stream-error { padding: 8px; color: var(--text-error); }
 .folder-card-view .fce-stream-workspace.is-single.is-source-visible .fce-stream-navigation { flex: 1 1 auto; width: 100%; border-right: 0; }
-.folder-card-view .fce-stream-workspace.is-single .fce-stream-navigation > .fce-nav-pane { width: 100% !important; }
+.folder-card-view .fce-stream-workspace.is-single .fce-stream-navigation > .fce-nav-pane { width: 100%; }
 .folder-card-view .fce-stream-workspace.is-single .fce-nav-resize-handle { display: none; }
 
 .folder-card-view .fce-stream-navigation.is-peeking {
@@ -277,11 +277,12 @@
   position: absolute;
   inset: -8px 0 100%;
 }
-.folder-card-view .fce-stream-navigation.is-peeking > .fce-nav-pane { width: 100% !important; border-radius: inherit; }
+.folder-card-view .fce-stream-navigation.is-peeking > .fce-nav-pane { width: 100%; border-radius: inherit; }
 .folder-card-view .fce-stream-navigation.is-peeking .fce-nav-resize-handle { display: none; }
 
 /* === nav === */
 .folder-card-view .fce-nav-pane {
+  width: var(--fce-nav-pane-width, auto);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -1421,6 +1422,43 @@ body .popover.hover-popover.fce-card-hover-preview {
 }
 
 /* === layout === */
+.folder-card-view .fce-task-editing-tip {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--size-4-2);
+  padding: var(--size-4-2) var(--size-4-3);
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  max-height: 40%;
+}
+
+.folder-card-view .fce-task-editing-tip .fce-task-tip-dismiss {
+  display: block;
+  padding: 0;
+  margin-top: var(--size-4-1);
+  height: auto;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-accent);
+  font-size: inherit;
+  cursor: var(--cursor-link);
+}
+
+.folder-card-view .fce-task-tip-dismiss:hover {
+  text-decoration: underline;
+}
+
+.folder-card-view .fce-task-editing-tip .clickable-icon {
+  flex: none;
+  margin-inline-start: auto;
+  font-size: var(--font-ui-medium);
+}
+
 .folder-card-view .fce-list-frame {
   position: relative;
   display: flex;

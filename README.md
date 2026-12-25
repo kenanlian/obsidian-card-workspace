@@ -59,7 +59,7 @@ Use this route when you need a version other than the current Community Plugins 
 
 ## File types
 
-Choose **Documents only**, **Common formats** (default), or **All formats** in settings. Images can display cached thumbnails; non-Markdown files are searchable by title. See [File types / 文件类型](docs/file-types.md).
+Choose **Notes and canvases**, **Supported by Obsidian** (default), or **All files** in settings. Images can display cached thumbnails; non-Markdown files are searchable by title. See [File types / 文件类型](docs/file-types.md).
 
 ## Quick start
 

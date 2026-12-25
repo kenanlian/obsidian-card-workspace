@@ -18,9 +18,18 @@ describe("i18n", () => {
 
   it("returns Chinese UI strings for Chinese locales", () => {
     const strings = getUiStrings("zh");
-    expect(strings.settingTab.previewLinesName).toBe("预览行数");
+    expect(strings.settingTab.previewLinesName).toBe("正文预览行数");
     expect(strings.toolbar.actions.sortTitle).toBe("排序卡片");
     expect(strings.view.merge.defaultMergedTitle).toBe("合并笔记");
+  });
+
+  it("uses editor wording in Chinese task tips and keeps the mode requirement in settings", () => {
+    const { tasks, settingTab } = getUiStrings("zh");
+    expect(tasks.view.editingTip).toContain("在编辑器中");
+    expect(settingTab.enhancedTaskEditingDesc).toContain("实时预览");
+    expect(tasks.view.automaticTip(true, true)).toContain("新建或完成任务时");
+    expect(tasks.view.automaticTip(true, false)).toContain("新建任务时，自动将创建日期写入笔记");
+    expect(tasks.view.automaticTip(false, true)).toContain("完成任务时，自动将完成日期写入笔记");
   });
 
   it("localizes settings dropdown options", () => {

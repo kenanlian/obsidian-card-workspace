@@ -48,7 +48,7 @@ export class CardImageController implements DisposableController {
   private get context(): ViewContext { return this.deps.context; }
   private get thumbnailsEnabled(): boolean {
     const settings = this.context.getSettings();
-    return settings.previewLines > 0 && settings.cardImageMode !== "off";
+    return settings.cardImageMode !== "off";
   }
   getPanelState(): { byPath: Record<string, CardImageState>; requestVersion: number; generation: number } {
     const byPath: Record<string, CardImageState> = Object.create(null) as Record<string, CardImageState>;

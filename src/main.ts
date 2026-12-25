@@ -131,6 +131,37 @@ export default class CardWorkspacePlugin extends Plugin {
   });
   private readonly templateCursorWarnings = new WeakMap<TFile, { warned: boolean }>();
   private readonly uiLanguage: UiLanguage = resolveUiLanguage();
+  // Seeing the old one-time tip did not mean the user opted out.
+  private readonly taskTipKey = "card-workspace.task-dates-tip.dismissed.v1";
+  private taskTipDismissed?: boolean;
+
+  getTaskEditingTip() {
+    const { enhancedTaskEditing, autoCreatedDate, autoDoneDate } = this.getSettings();
+    if (enhancedTaskEditing && autoCreatedDate && autoDoneDate) return undefined;
+    if (this.taskTipDismissed === undefined) {
+      try {
+        this.taskTipDismissed = this.app.loadLocalStorage(this.taskTipKey) === true;
+      } catch {
+        this.taskTipDismissed = false;
+      }
+    }
+    return this.taskTipDismissed ? undefined : {
+      editing: !enhancedTaskEditing, created: !autoCreatedDate, done: !autoDoneDate,
+    };
+  }
+
+  dismissTaskEditingTip(): void {
+    this.taskTipDismissed = true;
+    try {
+      this.app.saveLocalStorage(this.taskTipKey, true);
+    } catch {
+      new Notice(this.getUiStrings().mobile.localStorageUnavailable);
+    }
+    this.withFolderViews(view => {
+      this.runDetached(view.applyUpdateIntent("patch", "settings-change"), "Task tip update failed.");
+    });
+  }
+
   private readonly settingsStore = new SettingsStore({
     load: () => this.loadData(),
     save: (data) => this.saveData(data),
@@ -1016,7 +1047,7 @@ export default class CardWorkspacePlugin extends Plugin {
       if (this.disposed) return;
       const next = this.getSettings();
       updateIconPickerSettings(next);
-      this.workspaceSettingTab?.refreshTemplateOptions();
+      this.workspaceSettingTab?.refreshSettingDefinitions();
       this.withFolderViews(view => {
         const scope = view.getCardScope();
         if (this.runtimePlatform.device !== "desktop" && scope.kind === "box" && !next.boxes.some(box => box.id === scope.boxId)) {
@@ -1070,7 +1101,7 @@ export default class CardWorkspacePlugin extends Plugin {
     if (patch.iconDefaults || patch.iconOverrides || patch.recentIcons || patch.emojiSkinTone !== undefined || patch.boxes || patch.noteTemplates) {
       updateIconPickerSettings(next);
     }
-    if (patch.noteTemplates !== undefined || patch.quickInputTemplateId !== undefined) this.workspaceSettingTab?.refreshTemplateOptions();
+    if (patch.noteTemplates !== undefined || patch.quickInputTemplateId !== undefined) this.workspaceSettingTab?.refreshSettingDefinitions();
     this.taskEditing?.refresh();
     this.withFolderViews((view) => {
       const intent = this.resolveLeafSettingsUpdateIntent(view, previous, next);
@@ -1429,7 +1460,7 @@ export default class CardWorkspacePlugin extends Plugin {
     }
     // Card boxes always start collapsed to browse mode on launch.
     this.settingsStore.applyLaunchOverride();
-    this.workspaceSettingTab?.refreshTemplateOptions();
+    this.workspaceSettingTab?.refreshSettingDefinitions();
     this.taskEditing?.refresh();
   }
 

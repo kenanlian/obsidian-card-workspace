@@ -29,7 +29,7 @@ function makePanel(id) {
  model.mutate(s=>{s.nav={...s.nav,layoutMode:'dual',visible:true}});
  return model;
 }
-window.renderStreams=async(width=1400,height=760,legacy=false)=>{
+window.renderStreams=async(width=1400,height=760,legacy=false,language="en")=>{
  if(component)await unmount(component);
  const target=document.querySelector('#mount');target.style.width=width+'px';target.style.height=height+'px';
  window.events=[];window.stageSizes=[];window.rootWidths=[];
@@ -42,6 +42,7 @@ window.renderStreams=async(width=1400,height=760,legacy=false)=>{
   model.getState().navPanelModel.mutate(state=>{state.nav={...state.nav,paneWidth:width};});
  },onShellResize:w=>{window.rootWidths.push(w);const old=model.getState();if(old.singlePane!==(w<640))model.setState({...old,singlePane:w<640});}},labels:getStreamUiStrings('en'),recentlyClosedCount:1,unsupported:false});
  window.streamModel=model;
+ if(language!=="en") entries[0].panelModel.mutate(s=>{s.strings=getUiStrings(language);});
  const update=changes=>model.setState({...model.getState(),...changes});
  window.updateStreams=update;
  const select=id=>{const old=model.getState();if(old.currentStreamId===id)return;update({currentStreamId:id,entries:old.entries.map(e=>({...e,current:e.id===id})),navPanelModel:old.entries.find(e=>e.id===id).panelModel});};
@@ -50,6 +51,7 @@ window.renderStreams=async(width=1400,height=760,legacy=false)=>{
  onSelect:id=>{window.events.push({command:'select',id});select(id);},
  onCommand:(id,command)=>window.events.push({id,command}),onCreate:()=>window.events.push({command:'create'}),onReopen:()=>window.events.push({command:'reopen'}),
  onToggleNav:toggleNav,onResize:(width,height)=>window.stageSizes.push({width,height}),
+ onColumnResize:(id,preferredWidth)=>update({layout:rewrite(model.getState().layout,'stream:'+id,node=>({...node,preferredWidth}))}),
  onSplitResize:(id,ratio)=>update({layout:rewrite(model.getState().layout,'split:'+id,node=>({...node,ratio}))}),
  onPlace:(id,place)=>{window.events.push({command:'move',id,place});update({layout:moveTile(model.getState().layout,id,place)});}
  }});await tick();await new Promise(requestAnimationFrame);
@@ -74,6 +76,40 @@ try {
  // in-flow icon box as the host so their geometry is independent of UA font metrics.
  await page.addStyleTag({ content: '.fce-toolbar-button[data-icon]::before { content: ""; display: block; width: 16px; height: 16px; }' });
  await page.addScriptTag({ content: bundle.outputFiles[0].text });
+ // A long virtual list must not shrink the task tip to a single scrollable line.
+ const tipStyle = await page.addStyleTag({ content: '#mount { --font-ui-small: 13px; --size-4-1: 4px; --size-4-2: 8px; --size-4-3: 12px; }' });
+ for (const mobile of [false, true]) {
+  await page.evaluate(async mobile => {
+   await window.renderStreams(mobile ? 320 : 349, 760, mobile, mobile ? 'en' : 'zh');
+   if (!mobile) {
+    const first = window.streamModel.getState().entries[0];
+    window.updateStreams({ entries: [first], layout: { kind: 'stream', id: first.id }, navigationVisible: false });
+   }
+   const model = window.streamModel.getState().entries[0].panelModel;
+   const taskRecords = Array.from({ length: 500 }, (_, line) => ({
+    kind: 'task', path: 'tasks.md::L' + line, filePath: 'tasks.md', file: {}, fileTitle: 'Tasks', fileOrder: 0,
+    line, lineText: '- [ ] Test', text: 'Test', completed: false, statusChar: ' ',
+    dates: { created: null, done: null, due: null }, children: [],
+   }));
+   model.mutate(s => {
+    s.nav = { ...s.nav, visible: false, layoutMode: 'single' };
+    s.cards = { ...s.cards, streamMode: 'tasks', records: [], taskRecords, taskStatus: 'ready', sequenceRevision: 2 };
+    s.projection = { ...s.projection, viewMode: 'tasks', taskViewAvailable: true, taskSort: { field: 'due', direction: 'asc' }, taskGroup: { dimension: 'none' } };
+    s.appearance = { ...s.appearance, taskEditingTip: { editing: true, created: true, done: true } };
+   });
+  }, mobile);
+  const tip = page.locator('.fce-task-editing-tip');
+  await tip.waitFor({ state: 'visible' });
+  const tipSize = await tip.evaluate(node => [node.clientHeight, node.scrollHeight]);
+  assert.equal(tipSize[0], tipSize[1], 'task guidance and dismissal must fit without scrolling: ' + tipSize);
+  const taskList = page.locator('.fce-list.is-task-stream');
+  assert(await taskList.evaluate(node => node.clientHeight > 0 && node.scrollHeight > node.clientHeight));
+  const beforeClose = (await taskList.boundingBox()).height;
+  await tip.locator('.clickable-icon').click();
+  await page.waitForFunction(height => document.querySelector('.fce-list').clientHeight > height, beforeClose);
+ }
+ await tipStyle.evaluate(node => node.remove());
+ assert.deepEqual(errors, []);
  // Fractional sidebar sizes and classic scrollbars occur together on Windows.
  await page.addStyleTag({ content: '.fce-stream-stage::-webkit-scrollbar { width: 12px; height: 12px; }' });
  await page.evaluate(() => window.renderStreams(1400.5, 760.5));
@@ -223,6 +259,13 @@ try {
  assert(await page.evaluate(()=>document.querySelector('[data-stream-id="one"] .fce-list')===window.firstViewport));
  await page.locator('[data-stream-id="one"] .fce-toolbar-buttons > button[aria-pressed]').click();
  assert.equal(await page.locator('.fce-nav-pane').count(), 0);
+ const peekToggle = page.locator('[data-stream-id="one"] [data-fce-nav-toggle]');
+ await peekToggle.hover();
+ const peekPane = page.locator('.fce-stream-navigation.is-peeking');
+ await peekPane.waitFor({ state: 'visible', timeout: 3000 });
+ assert.equal(await navLocator.evaluate(node => node.offsetWidth), await peekPane.evaluate(node => node.clientWidth), 'peek fills its container regardless of saved width');
+ await page.keyboard.press('Escape');
+ await peekPane.waitFor({ state: 'detached', timeout: 3000 });
  assert.equal(await page.locator('[data-stream-id="one"] .fce-toolbar-buttons > button[aria-pressed]').count(), 1);
  await page.locator('[data-stream-id="one"] .fce-toolbar-buttons > button[aria-pressed]').click();
  assert.equal(await page.locator('.fce-nav-pane').count(), 1);
@@ -248,7 +291,7 @@ try {
  await page.evaluate(() => window.renderStreams(320, 760, true));
  assert.equal(await page.locator('.fce-stream-workspace').count(), 0); assert.equal(await page.locator('.fce-nav-pane').count(), 1);
  assert.deepEqual(errors, []);
- const result = { passed: true, checks: ['two-column strip without extra bars', 'stable fractional stage dimensions', 'nested row and column geometry', 'collapsed spine', 'toolbar switcher and close', 'retained viewport on target switch', 'both splitter axes', 'live navigation resize with release-only commit and cancellation', 'group edge preview and placement', 'navigation toggle on first stream', 'compact sidebar', 'empty state', 'legacy mobile default'], browserErrors: errors };
+ const result = { passed: true, checks: ['two-column strip without extra bars', 'stable fractional stage dimensions', 'nested row and column geometry', 'collapsed spine', 'toolbar switcher and close', 'retained viewport on target switch', 'both splitter axes', 'live navigation resize with release-only commit and cancellation', 'group edge preview and placement', 'navigation toggle on first stream', 'navigation peek width', 'compact sidebar', 'empty state', 'legacy mobile default', 'task tip above long lists'], browserErrors: errors };
  if (process.argv.includes('--output')) await writeFile(process.argv[process.argv.indexOf('--output') + 1], JSON.stringify(result, null, 2) + '\n');
  console.log(JSON.stringify(result));
 } finally { await browser.close(); }
