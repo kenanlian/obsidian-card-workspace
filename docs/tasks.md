@@ -1,10 +1,10 @@
 # Tasks / 任务
 
-Use the **Card view** / **Task view** switch next to the source title in the stream toolbar. The same switch is available on phones. Folders, card boxes, outgoing links and backlinks share one mode, remembered on this device. Switching sources keeps the current mode. Tasks may initially show their reading state.
+Hover over or tap the current view icon in the stream toolbar and choose **Task view**. Switching sources keeps the current mode. [Query view](query-view.md) edits the file conditions shared by cards and tasks.
 
-Folders and linked-note sources share task sort and grouping. Each card box keeps its own task sort and grouping, defaulting to **Due date** / **Ascending** and **None**. Linked-note sources show all tasks in their associated Markdown notes, rather than only tasks near a link. Their tag and property browse filters stay paused.
+Folders and linked-note sources share task sort and grouping. Each card box keeps its own task sort and grouping, defaulting to **Due date** / **Ascending** and **None**. Linked-note sources show all tasks in their associated Markdown notes, rather than only tasks near a link. Their file filters stay paused.
 
-The first time a folder or card box enters task view, the stream shows **Reading tasks...** until every Markdown file in that source has been checked. The list then appears all at once. Files with no checkbox tasks are skipped and not read. Later notes that join the same source are picked up without returning to that reading state. **No tasks here yet.** means the source has no tasks. **No tasks match the current search or filters.** means tag filters, property filters, or the task filter removed all of them.
+The first time a folder or card box enters task view, the stream shows **Reading tasks...** until every Markdown file in that source has been checked. The list then appears all at once. Files with no checkbox tasks are skipped and not read. Later notes that join the same source are picked up without returning to that reading state. **No tasks here yet.** means the source has no tasks. **No tasks match the current search or filters.** means file or task filters removed all of them.
 
 ## What a task card shows
 
@@ -22,7 +22,7 @@ The cursor moves to the line only when that line still contains the text from th
 
 **Group by** offers **None**, **File**, **Status**, **Tag**, **Wiki link**, **Due date**, **Created date**, and **Completed date**. **Status** splits into **Incomplete** and **Completed**. **Due date** uses **Overdue**, **Today**, **Tomorrow**, **This week**, **Later**, and **No due date**. Tomorrow stays its own group even when it falls in the next week. **This week** follows Obsidian’s first day of the week. **Created date** and **Completed date** use the same **Day**, **Week**, **Two weeks**, **Month**, **Year**, and **Relative periods** choices as card time grouping, including Monday weeks and the two-week periods anchored to 5 January 1970. Tasks without that date land in **No created date** or **No completed date**. Those two date groupings follow **Ascending** or **Descending** only when you are also sorting by the same date; every other grouping keeps its fixed order. **Collapse all** and **Expand all** apply once groups exist.
 
-Tag and property filters still select files before tasks are listed. The search box placeholder becomes **Filter tasks**. It matches the task text, any nested subtask’s text, or the file title, as a case-insensitive substring, and highlights those spans. It does not query the full-text index, and an index that is still building does not block it or show the index status. Grouping stays in place while a filter is typed. Leaving task view keeps the text in the card box and treats it as an ordinary full-text search: a ready index runs that search, and an index that is not ready blocks a non-empty query the same way card search does.
+Query conditions select files before tasks are listed. The search box placeholder becomes **Filter tasks**. It matches the task text, any nested subtask’s text, or the file title, as a case-insensitive substring, and highlights those spans. It does not query the full-text index, and an index that is still building does not block it or show the index status. Grouping stays in place while a filter is typed. Task text stays local to each stream, even when linked streams share full-text keywords.
 
 Pins are not applied in task view, and task cards have no pin control. Saved pins are left as they are and apply again in card view. The task toolbar shows **Task status**, **Task dates**, **Copy results**, **Sort & group**, and **Search**, alongside source navigation. On phones and compact tablets, copy and sort/group are in **More actions**. Note creation, card box management, link controls and bulk actions return when switching to note cards. Entering task view leaves bulk mode. Active tag and property filter chips remain visible and removable because they still select source notes.
 
@@ -108,9 +108,9 @@ Enter on an automatically dated empty task still exits the list. Existing tasks 
 复选框出现时立即添加创建日期，空任务也适用，无需回车；光标留在日期之前，自动加日期的空任务仍可回车退出列表。
 已有任务和粘贴任务不会补写日期。
 
-The switch next to the source title indicates the current view, including on phones.
+The toolbar icon indicates the current view, including on phones.
 In Settings → Tasks, completed-task text can use no style (default), strikethrough, or muted colour.
 The default due colour is yellow; saved colour choices are preserved.
 
-在卡片流顶部、来源标题旁，用「卡片视图／任务视图」开关切换。手机也在这里切换，当前视图在开关上高亮。设置 → 任务中可选择完成效果：无样式（默认）、删除线或字体变淡。
+悬停或轻点卡片流顶部的当前视图图标，选择「任务视图」。[查询视图](query-view.md)中的文件条件也适用于任务。关联流各自保留任务文字筛选。设置 → 任务中可选择完成效果：无样式（默认）、删除线或字体变淡。
 截止日期默认黄色，已有颜色设置保持不变。

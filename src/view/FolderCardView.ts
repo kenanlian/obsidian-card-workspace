@@ -6,7 +6,7 @@ import { normalizeSettings, type PluginSettings } from "../settings";
 import { CARD_WORKSPACE_ICON, NEW_CARD_STREAM_ICON } from "../icons";
 import { builtinCategoryIcon } from "../icon-config";
 import { CardStreamRuntime } from "./CardStreamRuntime";
-import { LeafStreamController, decodeDesktopLeafState, type LeafNavigationState, type StreamSnapshot } from "./stream-state";
+import { LeafStreamController, decodeDesktopLeafState, sameLinkedBrowsing, withLinkedBrowsing, type LinkedStreamChange, type LeafNavigationState, type StreamSnapshot } from "./stream-state";
 import { createStreamBrowseState } from "./stream-browse-state";
 import { createStreamPanelModel, type StreamCommand, type StreamPanelModel } from "./stream-panel-model";
 import { getStreamUiStrings } from "./stream-ui-strings";
@@ -16,6 +16,7 @@ import { NavLayoutController } from "./controllers/NavLayoutController";
 import { createViewStateStore } from "./view-state-store";
 import { createViewEpochs } from "./view-epochs";
 import { createFolderScope, createLinksScope, scopeIdentity, validateScope, type CardScope } from "./scope";
+import { rewriteQueryFolders } from "./card-boxes";
 import { rewritePathAfterRename } from "./scope-files";
 import { DEFAULT_TASK_FILTER } from "./task-filters";
 import { buildPanelProps } from "./panel-props";
@@ -32,7 +33,12 @@ export const FOLDER_CARD_VIEW = "folder-card-view";
 const MAIN_WORKSPACE_MIN_WIDTH = 400;
 let streamSequence = 0;
 function nextStreamId(): string { return `stream-${Date.now().toString(36)}-${(++streamSequence).toString(36)}`; }
-type RuntimeEntry = { runtime: CardStreamRuntime; props: ReturnType<CardStreamRuntime["getPanelProps"]> };
+type RuntimeEntry = {
+  runtime: CardStreamRuntime;
+  props: ReturnType<CardStreamRuntime["getPanelProps"]>;
+  linked?: LinkedStreamChange;
+  applying?: boolean;
+};
 type StreamSource = { scope: CardScope; filter?: PluginSettings["filter"] };
 
 /** ItemView owns leaves and navigation; each plain runtime owns one browsing context. */
@@ -103,7 +109,7 @@ export class FolderCardView extends ItemView implements HoverParent {
     });
     const initial = this.makeSnapshot(createFolderScope(settings.lastFolderPath ?? "", settings.includeSubfolders));
     // Migrating the old leaf preserves its existing browse filter. Explicit new streams start empty.
-    initial.browse.filter = { tags: [...settings.filter.tags], properties: normalizePropertyFilterClauses(settings.filter.properties) };
+    initial.browse.filter = settings.filter;
     this.streams = new LeafStreamController(this.desktop ? [initial] : []);
     this.fallback = new CardStreamRuntime(this, plugin, this.desktop ? {
       snapshot: initial, navLayout: this.navLayout, previewResources: this.resources,
@@ -153,7 +159,7 @@ export class FolderCardView extends ItemView implements HoverParent {
     if (state.streams.length !== 1 || !previous || this.runtimes.size > 0) return;
     const settings = this.plugin.getSettings();
     const snapshot = this.makeSnapshot(createFolderScope(settings.lastFolderPath ?? "", settings.includeSubfolders));
-    snapshot.browse.filter = { tags: [...settings.filter.tags], properties: normalizePropertyFilterClauses(settings.filter.properties) };
+    snapshot.browse.filter = settings.filter;
     if (!this.navigationTouched) this.navigationState = { ...this.navigationState,
       width: settings.navPaneWidth, collapsed: settings.navPaneCollapsed,
       expandedFolderPaths: [...settings.expandedFolderPaths], expandedTagPaths: [...settings.expandedTagPaths],
@@ -189,7 +195,57 @@ export class FolderCardView extends ItemView implements HoverParent {
     const entry = this.runtimes.get(id);
     if (!entry || this.pending.has(id) || !(entry.runtime.hasLoadedScope() || entry.runtime.missing)) return "unchanged";
     const base = this.streams.getStream(id);
-    return base ? this.streams.updateBrowsing(id, entry.runtime.captureBrowsing(base)) : "unchanged";
+    if (!base) return "unchanged";
+    const live = entry.runtime.captureBrowsing(base);
+    // During linked delivery the controller already holds the newest source and
+    // filters. Keep capturing local choices without echoing an intermediate load.
+    return this.streams.updateBrowsing(id, entry.linked ? withLinkedBrowsing(live, base) : live,
+      change => this.queueLinkedBrowsing(change));
+  }
+  private queueLinkedBrowsing(change: LinkedStreamChange): void {
+    for (const id of change.targets) {
+      const entry = this.runtimes.get(id);
+      if (!entry || id === change.origin) continue;
+      entry.linked = change;
+      if (!this.pending.has(id) && !entry.applying) void this.applyLinkedBrowsing(id, entry);
+    }
+  }
+  private async applyLinkedBrowsing(id: string, entry: RuntimeEntry): Promise<void> {
+    entry.applying = true;
+    try {
+      // One in-flight load per recipient. New edits replace its queued revision.
+      while (entry.linked && !this.stopped && this.runtimes.get(id) === entry) {
+        const revision = entry.linked.revision;
+        const snapshot = this.streams.getStream(id);
+        if (!snapshot) return;
+        try {
+          const { runtime } = entry;
+          const delivery = runtime.applyLinkedBrowsing(snapshot);
+          // A same-source delivery can commit synchronously while the index
+          // is still preparing results. A new edit here must be a fresh origin.
+          const browse = runtime.context.browse?.get();
+          if (entry.linked?.revision === revision && browse && runtime.modules.scopeController.isScopeSettled()
+            && sameLinkedBrowsing(snapshot, { browse, scope: runtime.getCardScope(),
+              linksPinned: runtime.store.getLinksPinned(), query: runtime.modules.search.getCardQuery() })) {
+            entry.linked = undefined;
+          }
+          await delivery;
+        } catch (error) {
+          console.warn("[Card Workspace] Linked browsing failed", error);
+          if (entry.linked?.revision === revision && !this.stopped && this.runtimes.get(id) === entry) {
+            // An old runtime must not restore stale group fields on the next
+            // layout save. Recreate only this visible recipient from its snapshot.
+            this.sessions.set(id, entry.runtime.captureSelection());
+            this.runtimes.delete(id);
+            this.pending.delete(id);
+            entry.runtime.cleanupLifecycle();
+            this.syncStreams();
+            return;
+          }
+        }
+        if (entry.linked?.revision === revision) entry.linked = undefined;
+      }
+    } finally { entry.applying = false; }
   }
   private captureAll(): void {
     for (const id of this.runtimes.keys()) this.capture(id);
@@ -234,11 +290,13 @@ export class FolderCardView extends ItemView implements HoverParent {
       getNavigationSnapshot: () => this.navigationRuntime.panelModel.getState().nav,
     });
     runtime.connect();
-    this.runtimes.set(id, { runtime, props: runtime.getPanelProps() });
+    const entry: RuntimeEntry = { runtime, props: runtime.getPanelProps() };
+    this.runtimes.set(id, entry);
     const loading = Promise.resolve().then(async () => {
       await this.plugin.waitForSettingsReady?.();
       if (this.stopped || this.runtimes.get(id)?.runtime !== runtime) return null;
       await runtime.restoreSnapshot(snapshot);
+      if (entry.linked) await this.applyLinkedBrowsing(id, entry);
       if (this.stopped || this.runtimes.get(id)?.runtime !== runtime) return null;
       const selection = this.sessions.get(id); if (selection) runtime.restoreSelection(selection);
       this.failures.delete(id); return runtime;
@@ -248,6 +306,7 @@ export class FolderCardView extends ItemView implements HoverParent {
     }).finally(() => {
       if (this.stopped || this.runtimes.get(id)?.runtime !== runtime) return;
       if (this.pending.get(id) === loading) this.pending.delete(id);
+      if (entry.linked && !entry.applying) void this.applyLinkedBrowsing(id, entry);
       this.capture(id); this.publishStreams(); this.requestSave();
     });
     this.pending.set(id, loading);
@@ -280,6 +339,9 @@ export class FolderCardView extends ItemView implements HoverParent {
         const entry = this.runtimes.get(stream.id), description = descriptions.get(stream.id)!;
         return {
           id: stream.id, title: description.title, customTitle: stream.title, ordinal: description.ordinal,
+          linkedLabel: stream.linkGroupId ? [labels.linked, ...state.streams
+            .filter(peer => peer.id !== stream.id && peer.linkGroupId === stream.linkGroupId)
+            .map(peer => descriptions.get(peer.id)!.title)].join("\n") : undefined,
           display: state.maximizedStreamId && state.maximizedStreamId !== stream.id ? "hidden" : stream.desiredExpanded ? "stream" : "spine",
           current: stream.id === state.currentStreamId, pending: this.pending.has(stream.id) || this.transferring.has(stream.id),
           error: this.failures.get(stream.id), panelModel: entry?.runtime.panelModel ?? null, props: entry?.props ?? {},
@@ -400,7 +462,8 @@ export class FolderCardView extends ItemView implements HoverParent {
     if (!this.runtimes.has(id) && !this.pending.has(id)) {
       const previous = this.streams.getStream(id);
       if (previous && scopeIdentity(previous.scope) !== scopeIdentity(request.scope)) this.streams.update(id, {
-        scope: request.scope, browse: createStreamBrowseState(request.scope, this.plugin.getSettings()), query: previous.query, anchor: null,
+        scope: request.scope, browse: { ...createStreamBrowseState(request.scope, this.plugin.getSettings()), viewMode: previous.browse.viewMode },
+        query: previous.query, anchor: null,
       });
     }
     const runtime = await this.ensureRuntime(id);
@@ -531,8 +594,10 @@ export class FolderCardView extends ItemView implements HoverParent {
       case "move-left": this.streams.reorder(id, -1); break;
       case "move-right": this.streams.reorder(id, 1); break;
       case "close": this.sessions.delete(id); this.streams.remove(id); break;
+      case "link": this.streams.addLinked(id, nextStreamId()); this.growToFit(); break;
+      case "unlink": this.streams.unlink(id); break;
       case "duplicate": {
-        const duplicate = { ...snapshot, id: nextStreamId(), title: snapshot.title ? `${snapshot.title} (2)` : null,
+        const duplicate = { ...snapshot, linkGroupId: undefined, id: nextStreamId(), title: snapshot.title ? `${snapshot.title} (2)` : null,
           linksPinned: snapshot.scope.kind === "links" ? true : snapshot.linksPinned, width: null };
         this.streams.add(duplicate, { target: "stream:" + id, side: "right" }); this.growToFit(); break;
       }
@@ -591,6 +656,8 @@ export class FolderCardView extends ItemView implements HoverParent {
     }
     menu.addSeparator();
     add(labels.create, NEW_CARD_STREAM_ICON, () => { void this.createRootStream(); });
+    add(labels.link, "link", () => this.handleStreamCommand(id, "link"));
+    if (state.streams[index].linkGroupId) add(labels.unlink, "unlink", () => this.handleStreamCommand(id, "unlink"));
     add(labels.duplicate, "copy", () => this.handleStreamCommand(id, "duplicate"));
     menu.addSeparator();
     if (state.streams.length > 1) {
@@ -622,7 +689,8 @@ export class FolderCardView extends ItemView implements HoverParent {
       const runtime = this.runtimes.get(id)?.runtime;
       runtime?.endTransientInteractions();
       const selection = runtime?.captureSelection() ?? this.sessions.get(id);
-      const snapshot = copy ? { ...original, id: nextStreamId(), linksPinned: original.scope.kind === "links" ? true : original.linksPinned } : original;
+      const snapshot = { ...original, linkGroupId: undefined, id: copy ? nextStreamId() : original.id,
+        linksPinned: copy && original.scope.kind === "links" ? true : original.linksPinned };
       const targetLeaf = await this.plugin.createCardStreamLeaf(this.leaf);
       leaf = targetLeaf;
       await targetLeaf.setViewState({ type: FOLDER_CARD_VIEW, state: { version: 1, streams: [], currentStreamId: null, maximizedStreamId: null, navigation: this.navigationState } });
@@ -644,7 +712,7 @@ export class FolderCardView extends ItemView implements HoverParent {
       this.capture(id);
       const latest = this.streams.getStream(id);
       const signature = (value: StreamSnapshot): string => JSON.stringify([
-        value.scope, value.browse, value.query, value.searchFieldScope, value.searchSort, value.searchOpen,
+        value.scope, value.browse, value.query, value.taskQuery, value.searchFieldScope, value.searchSort, value.searchOpen,
         value.linksPinned, value.taskFilters, value.collapsedGroups,
       ]);
       if (!latest || signature(latest) !== signature(original)) throw new Error("Source browsing changed during transfer");
@@ -703,7 +771,11 @@ export class FolderCardView extends ItemView implements HoverParent {
         : { ...stream.scope, notePath: rewritePathAfterRename(stream.scope.notePath, event.oldPath!, event.path) };
       const anchor = stream.anchor?.ref.kind === "card" ? { ...stream.anchor, ref: { ...stream.anchor.ref,
         path: rewritePathAfterRename(stream.anchor.ref.path, event.oldPath!, event.path) } } : stream.anchor;
-      return { ...stream, scope, anchor };
+      const filter = stream.browse.filter;
+      const browse = event.isFolder && filter.tree
+        ? { ...stream.browse, filter: { ...filter, tree: rewriteQueryFolders(filter.tree, event.oldPath!, event.path) } }
+        : stream.browse;
+      return { ...stream, browse, scope, anchor };
     });
     for (const [id, selection] of this.sessions) this.sessions.set(id, { ...selection,
       paths: selection.paths.map(path => rewritePathAfterRename(path, event.oldPath!, event.path)) });

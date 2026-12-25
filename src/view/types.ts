@@ -111,6 +111,7 @@ export interface CardBoxDefinition {
   id: string;
   name: string;
   rules: Rule[];
+  query?: import("../query-types").QueryGroup;
   manualPaths: string[];
   excludedPaths: string[];
   pinnedPaths: string[];
@@ -243,6 +244,7 @@ export interface CardHoverLinkPayload {
 export type FolderSelectionSource = "programmatic" | "panel-picker" | "links-follow" | "history" | "restore";
 
 export interface FolderSelectionRequest {
+  stagedFilter?: import("../settings").PluginSettings["filter"];
   requestId: number;
   scope: CardScope;
   source: FolderSelectionSource;

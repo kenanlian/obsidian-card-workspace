@@ -8,7 +8,7 @@ describe("image preferences", () => {
   });
   it("round trips both fields in preferences at schema 2 and patches appearance only", () => {
     const settings = mergeSettings(DEFAULT_SETTINGS, { cardImageMode: "inline", cardImageFit: "contain" });
-    const document = serializeSettings(settings); expect(document.schemaVersion).toBe(2);
+    const document = serializeSettings(settings); expect(document.schemaVersion).toBe(3);
     expect(document.preferences).toMatchObject({ cardImageMode: "inline", cardImageFit: "contain" });
     expect(migrateSettings(document)).toEqual(settings); expect(resolveSettingsUpdateIntent(DEFAULT_SETTINGS, settings)).toBe("patch");
   });

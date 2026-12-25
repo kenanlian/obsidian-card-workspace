@@ -1,3 +1,5 @@
+import { fromRules } from "../query";
+import { boxGroupingRules, createCardBox } from "./card-boxes";
 import { describe, expect, it } from "vitest";
 import type { App, TFile } from "obsidian";
 import type { GroupDimension, GroupOrderBy, GroupSpec } from "../card-grouping-settings";
@@ -670,5 +672,32 @@ describe("time grouping integration", () => {
     const edited = buildGroupBuckets(createApp(), cards, { ...spec, dimension: "mtime" }, [], LABELS, STRINGS, day(12));
     expect(edited.get("pinned.md")?.key).toBe(edited.get("older.md")?.key);
     expect(edited.get("ordinary.md")?.key).not.toBe(edited.get("older.md")?.key);
+  });
+});
+
+describe("recursive box grouping", () => {
+  it("keeps migrated names, labels and order, falling back to the whole query and then manual", () => {
+    const tree = fromRules([
+      createRule({ id: "work", folder: "projects", name: "My work" }),
+      createRule({ id: "archive", folder: "archive" }),
+    ]);
+    tree.children.push({ kind: "tag", id: "topic", tag: "topic", operator: "has" });
+    const box = createCardBox("Active", [], { query: {
+      kind: "group", id: "active", operator: "and", children: [
+        tree, { kind: "tag", id: "done", tag: "done", operator: "lacks" },
+      ],
+    } });
+    const app = createApp({
+      "projects/a.md": ["#topic"],
+      "projects/manual.md": ["#done"],
+      "outside.md": ["#topic"],
+    });
+    const cards = ["projects/a.md", "projects/manual.md", "archive/file.md", "outside.md"].map(path => createCard(path));
+    const result = arrange(app, cards, createSpec("box-rule"), boxGroupingRules(box));
+    expect(segmentKeys(result)).toEqual(["rule:work", "rule:archive", "rule:active", "rule:__manual__"]);
+    expect(result.segments.map(group => group.label)).toEqual([
+      "My work", `archive (${STRINGS.box.ruleSubfolderSuffix})`, STRINGS.box.queryMatches, LABELS.manual,
+    ]);
+    expect(result.cards.at(-1)?.path).toBe("projects/manual.md");
   });
 });

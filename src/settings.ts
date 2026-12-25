@@ -1,3 +1,5 @@
+import { normalizeQuery } from "./query";
+import type { QueryGroup } from "./query-types";
 import { normalizeBoxDraw, normalizeBoxDrawProgress } from "./view/box-draw";
 import { normalizeEmojiSkinTone, normalizeIconDefaults, normalizeIconOverrides, normalizeRecentIcons, type EmojiSkinTone, type IconDefaults, type IconOverrides, type IconSpec } from "./icon-config";
 import { isCardBackgroundColor, normalizeCardBackgroundOverrides, type CardBackgroundColor, type CardBackgroundTint } from "./card-background";
@@ -46,7 +48,7 @@ export type BacklinkSnippetCount = 1 | 2 | 3 | "all";
 
 export type SortDirection = "desc" | "asc";
 
-export type DefaultViewMode = "cards" | "tasks";
+export type DefaultViewMode = "cards" | "tasks" | "query";
 
 export type OpenDestination = "current-area" | "new-tab" | "split-right" | "new-window";
 
@@ -208,7 +210,7 @@ export interface PluginSettings {
   group: GroupSpec;
   taskSort: TaskSortSpec;
   taskGroup: TaskGroupSpec;
-  filter: { tags: string[]; properties: PropertyFilterClause[] };
+  filter: { tags: string[]; properties: PropertyFilterClause[]; tree?: QueryGroup };
   pinnedPaths: string[];
   searchHistory: string[];
   includeSubfolders: boolean;
@@ -580,6 +582,7 @@ function normalizeBox(value: unknown): CardBoxDefinition | null {
   }
 
   const name = typeof value.name === "string" && value.name.trim().length > 0 ? value.name : id;
+  const query = normalizeQuery(value.query);
   const manualPaths = normalizeStringArray(value.manualPaths);
   const manualSet = new Set(manualPaths);
   // Invariant: manualPaths ∩ excludedPaths = ∅ (manual add wins over exclude).
@@ -590,7 +593,8 @@ function normalizeBox(value: unknown): CardBoxDefinition | null {
   return {
     id,
     name,
-    rules: normalizeRules(value.rules),
+    rules: query ? [] : normalizeRules(value.rules),
+    ...(query ? { query } : {}),
     ...(value.draw !== undefined ? { draw: normalizeBoxDraw(value.draw) } : {}),
     ...(normalizeBoxDrawProgress(value.drawProgress) ? { drawProgress: normalizeBoxDrawProgress(value.drawProgress) } : {}),
     manualPaths,
@@ -656,7 +660,7 @@ function normalizeActiveBoxId(value: unknown, boxes: CardBoxDefinition[]): strin
   return boxes.some((box) => box.id === value) ? value : null;
 }
 
-function flattenV2(raw: Record<string, unknown>): Record<string, unknown> {
+function flattenLayers(raw: Record<string, unknown>): Record<string, unknown> {
   const preferences = isRecord(raw.preferences) ? raw.preferences : {};
   const workspace = isRecord(raw.workspace) ? raw.workspace : {};
   const userData = isRecord(raw.userData) ? raw.userData : {};
@@ -666,7 +670,7 @@ function flattenV2(raw: Record<string, unknown>): Record<string, unknown> {
     expandedFolderPaths: workspace.expandedFolderPaths, expandedTagPaths: workspace.expandedTagPaths,
     expandedPropertyKeys: workspace.expandedPropertyKeys,
     activeBoxId: workspace.activeBoxId,
-    filter: { tags: workspace.filterTags, properties: workspace.filterProperties },
+    filter: { tags: workspace.filterTags, properties: workspace.filterProperties, tree: workspace.filterTree },
     navPaneWidth: workspace.navPaneWidth,
     navPaneCollapsed: workspace.navPaneCollapsed,
     sectionCollapsed: workspace.sectionCollapsed,
@@ -712,6 +716,7 @@ function normalizeFlatSettings(raw: unknown): PluginSettings {
   const data = isRecord(raw) ? raw : {};
   const sort = isRecord(data.sort) ? data.sort : {};
   const filter = isRecord(data.filter) ? data.filter : {};
+  const tree = normalizeQuery(filter.tree);
   const linksSort = isRecord(data.linksSort) ? data.linksSort : {};
   const boxes = normalizeBoxes(data.boxes);
   // Cross-field pass: visible keys first, then expansion/filters against them,
@@ -732,6 +737,7 @@ function normalizeFlatSettings(raw: unknown): PluginSettings {
     taskDateColors: normalizeTaskDateColors(data.taskDateColors),
     filter: {
       tags: normalizeTags(filter.tags),
+      ...(tree ? { tree } : {}),
       properties: normalizePropertyFilterClauses(filter.properties, visiblePropertyKeySet),
     },
     pinnedPaths: normalizePinnedPaths(data.pinnedPaths),
@@ -809,9 +815,9 @@ function normalizeFlatSettings(raw: unknown): PluginSettings {
 
 export function migrateSettings(raw: unknown): PluginSettings {
   const data = isRecord(raw) ? raw : {};
-  // Refuse a future schema before flattenV2 could reinterpret its layers.
+  // Refuse a future schema before flattenLayers could reinterpret its layers.
   assertSupportedSettingsSchema(data.schemaVersion);
-  return normalizeFlatSettings(data.schemaVersion === 2 ? flattenV2(data) : data);
+  return normalizeFlatSettings(data.schemaVersion === 2 || data.schemaVersion === 3 ? flattenLayers(data) : data);
 }
 
 export function normalizeSettings(raw: unknown): PluginSettings {

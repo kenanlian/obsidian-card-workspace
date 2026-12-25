@@ -229,19 +229,19 @@ export class ArrangementActions {
   private resolveTaskConfig(): { viewMode: DefaultViewMode; taskSort: TaskSortSpec; taskGroup: TaskGroupSpec } {
     const config = getStreamViewConfig(this.deps.context);
     return {
-      viewMode: config.viewMode === "tasks" ? "tasks" : "cards",
+      viewMode: config.viewMode,
       taskSort: normalizeTaskSortSpec(config.taskSort),
       taskGroup: normalizeTaskGroupSpec(config.taskGroup),
     };
   }
 
   /**
-   * Persists one global stream mode for every source and returns single-pane navigation to the stream.
+   * Desktop modes are stream-local. Mobile mode follows the device preference.
    */
   async setViewMode(mode: DefaultViewMode): Promise<void> {
     if (!this.deps.resolveCapabilities().taskView) return;
     if (this.resolveTaskConfig().viewMode === mode) return;
-    if (mode === "tasks") this.deps.exitBulkMode?.();
+    if (mode !== "cards") this.deps.exitBulkMode?.();
     const context = this.deps.context;
     const write = context.browse
       ? (context.browse.update({ viewMode: mode }), context.requestUpdate("reproject", "settings-change"))
@@ -290,9 +290,9 @@ export class ArrangementActions {
     await this.deps.saveSettings({ taskGroup: next });
   }
 
-  /** Panel intent: `{ mode: "cards" | "tasks" }`; anything else is ignored. */
+  /** Panel intent: `{ mode: "cards" | "tasks" | "query" }`; anything else is ignored. */
   onViewModeChange(detail: { mode?: unknown }): Promise<void> {
-    return detail.mode === "cards" || detail.mode === "tasks" ? this.setViewMode(detail.mode) : Promise.resolve();
+    return detail.mode === "cards" || detail.mode === "query" || detail.mode === "tasks" ? this.setViewMode(detail.mode) : Promise.resolve();
   }
 
   /** Panel intent; an omitted or unrecognized field keeps its current value. */

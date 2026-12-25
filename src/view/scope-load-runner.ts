@@ -13,11 +13,12 @@ import type { CardScope } from "./scope";
 import { scopesEqual } from "./scope";
 import { iterateSupportedFiles } from "./scope-files";
 import type { CardLoadKey, NoteCardRecord } from "./types";
-import { getBrowseFilter, getStreamViewConfig, isSameBrowseSource, setBrowseFilter } from "./stream-browse-state";
+import { candidateFolders, getBrowseFilter, getStreamViewConfig, isSameBrowseSource, setBrowseFilter } from "./stream-browse-state";
 import type { ViewContext } from "./view-context";
 
 export interface ScopeLoadRuntime {
   preserveBrowseConfig?: boolean;
+  stagedFilter?: PluginSettings["filter"];
   context: ViewContext;
   loadScope: CardLoadKey;
   loadKey: string;
@@ -88,6 +89,21 @@ function materializeFiles(
   return records;
 }
 
+function* folderCandidates(runtime: ScopeLoadRuntime, scope: Extract<CardScope, {kind:"folder"}>, policy: FileVisibilityPolicy) {
+  const context = runtime.context;
+  const tree = runtime.stagedFilter ? runtime.stagedFilter.tree
+    : isSameBrowseSource(context.store.getScope(), scope) ? getBrowseFilter(context).tree : undefined;
+  const folders = candidateFolders(scope, tree);
+  const seen = folders.length > 1 ? new Set<string>() : null;
+  for (const folder of folders) {
+    for (const file of iterateSupportedFiles(context.getApp(), folder.path, folder.includeSubfolders, policy)) {
+      if (seen?.has(file.path)) continue;
+      seen?.add(file.path);
+      yield file;
+    }
+  }
+}
+
 function enumerateScopeFiles(
   runtime: ScopeLoadRuntime,
   token: EpochToken,
@@ -95,7 +111,7 @@ function enumerateScopeFiles(
 ): TFile[] | null {
   const scope = runtime.loadScope.scope;
   const source = scope.kind === "folder"
-    ? iterateSupportedFiles(runtime.context.getApp(), scope.path, scope.includeSubfolders, policy)
+    ? folderCandidates(runtime, scope, policy)
     : runtime.collectScopeFiles(scope);
   const accepted: TFile[] = [];
   const iterator = source[Symbol.iterator]();
@@ -228,10 +244,13 @@ export async function runScopeLoad(runtime: ScopeLoadRuntime): Promise<boolean> 
     rememberLoad(runtime);
     try {
       const filter = getBrowseFilter(context);
-      if (shouldClearBrowseFilters(previousScope, loadScope.scope)
-        && (filter.tags.length > 0 || filter.properties.length > 0)) {
+      if (runtime.stagedFilter) {
         clearedFilter = filter;
-        saveBrowseFilters(context, { tags: [], properties: [] });
+        saveBrowseFilters(context, { tree: undefined, ...runtime.stagedFilter });
+      } else if (shouldClearBrowseFilters(previousScope, loadScope.scope)
+        && (filter.tree || filter.tags.length > 0 || filter.properties.length > 0)) {
+        clearedFilter = filter;
+        saveBrowseFilters(context, { tags: [], properties: [], ...(filter.tree && { tree: undefined }) });
       }
       runtime.projectVisibleCards();
     } catch (error) {
@@ -253,7 +272,7 @@ export async function runScopeLoad(runtime: ScopeLoadRuntime): Promise<boolean> 
   } finally {
     if (!published && isCurrent(runtime, loadToken)) {
       if (previousBrowse && context.browse) context.browse.update(previousBrowse);
-      if (clearedFilter !== null) saveBrowseFilters(context, clearedFilter);
+      if (clearedFilter !== null) saveBrowseFilters(context, { tree: undefined, ...clearedFilter });
       runtime.setLoadKey(previousLoadKey);
       runtime.setLastLoadedIncludeSubfolders(previousIncludeSubfolders);
       context.store.setScope(previousScope);

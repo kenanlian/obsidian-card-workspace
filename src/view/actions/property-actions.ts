@@ -97,10 +97,10 @@ export function createPropertyActions(deps: PropertyActionsDeps): PropertyAction
   }
   async function savePropertyClauses(next: PropertyFilterClause[], additive = false): Promise<void> {
     const current = getFilter();
-    if (propertyFilterClausesEqual(next, current.properties) && (additive || next.length === 0 || current.tags.length === 0)) {
+    if (propertyFilterClausesEqual(next, current.properties) && (additive || next.length === 0 || (!current.tree && current.tags.length === 0))) {
       return;
     }
-    await saveFilter(!additive && next.length > 0 ? { tags: [], properties: next } : { properties: next });
+    await saveFilter(!additive && next.length > 0 ? { tags: [], properties: next, ...(current.tree && {tree: undefined}) } : { properties: next });
   }
 
   return {

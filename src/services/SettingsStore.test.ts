@@ -120,7 +120,7 @@ describe("SettingsStore", () => {
     expect(await pending).toBe("rehydrate");
     expect(save).toHaveBeenCalledOnce();
     expect(documents[0]).toMatchObject({
-      schemaVersion: 2, preferences: { previewLines: 3, searchPreviewSnippetCount: 5 },
+      schemaVersion: 3, preferences: { previewLines: 3, searchPreviewSnippetCount: 5 },
     });
     expect(migrateSettings(documents[0]).searchPreviewSnippetCount).toBe(5);
     expect(await store.updateFlat({ searchPreviewSnippetCount: 9 })).toBeNull();
@@ -133,7 +133,7 @@ describe("SettingsStore", () => {
     expect(store.getFlat()).toMatchObject({ hoverPreviewWidth: 600, hoverPreviewHeight: 400 });
     expect(await store.updateFlat({ hoverPreviewWidth: 800, hoverPreviewHeight: 600 })).toBe("patch");
     expect(documents[0]).toMatchObject({
-      schemaVersion: 2, preferences: { hoverPreviewWidth: 800, hoverPreviewHeight: 600 },
+      schemaVersion: 3, preferences: { hoverPreviewWidth: 800, hoverPreviewHeight: 600 },
     });
     const restored = createStore({ load: async () => documents[0] }).store;
     await restored.init();
@@ -150,13 +150,13 @@ describe("SettingsStore", () => {
     expect(result).toBe("patch");
     expect(save).toHaveBeenCalledTimes(1);
     expect(documents[0]).toMatchObject({
-      schemaVersion: 2,
+      schemaVersion: 3,
       preferences: { enableHeadingDragInsert: true, dragInsertAction: "embed" },
     });
     expect(migrateSettings(documents[0]).enableHeadingDragInsert).toBe(true);
   });
 
-  it("loads a v2 three-layer document without writing", async () => {
+  it("loads a v3 three-layer document without writing", async () => {
     const { store, save } = createStore({
       load: async () => ({
         schemaVersion: SETTINGS_SCHEMA_VERSION,
@@ -186,7 +186,7 @@ describe("SettingsStore", () => {
     const { store, save } = createStore({
       load: async () => ({
         schemaVersion: SETTINGS_SCHEMA_VERSION,
-        workspace: { activeBoxId: "box-1" },
+        workspace: { activeBoxId: "box-1", filterTags: ["temporary"] },
         userData: { boxes: [{ id: "box-1", name: "Inbox" }] },
       }),
     });
@@ -197,6 +197,7 @@ describe("SettingsStore", () => {
     store.applyLaunchOverride();
 
     expect(store.getFlat().activeBoxId).toBeNull();
+    expect(store.getFlat().filter).toEqual({tags: [], properties: []});
     expect(save).not.toHaveBeenCalled();
   });
 
@@ -220,7 +221,7 @@ describe("SettingsStore", () => {
     await pending;
   });
 
-  it("serializes interleaved preferences and workspace writes as the latest v2 document", async () => {
+  it("serializes interleaved preferences and workspace writes as the latest v3 document", async () => {
     const { store, save, documents } = createStore();
     await store.init();
 
@@ -928,7 +929,7 @@ describe("SettingsStore — unsupported future schema (C4)", () => {
   });
 
   const futureDocument = {
-    schemaVersion: 3,
+    schemaVersion: 4,
     preferences: { futureOnly: { nested: [1] } },
     workspace: { unknownWorkspace: true },
     userData: { boxes: "opaque-future-shape" },
@@ -987,7 +988,7 @@ describe("SettingsStore — unsupported future schema (C4)", () => {
         (reason: unknown) => reason,
       );
       expect(error).toBeInstanceOf(UnsupportedSettingsSchemaError);
-      expect((error as UnsupportedSettingsSchemaError).foundVersion).toBe(3);
+      expect((error as UnsupportedSettingsSchemaError).foundVersion).toBe(4);
       expect((error as UnsupportedSettingsSchemaError).supportedVersion).toBe(SETTINGS_SCHEMA_VERSION);
     }
 
@@ -1014,6 +1015,7 @@ describe("SettingsStore — unsupported future schema (C4)", () => {
     store.applyLaunchOverride();
 
     expect(store.getFlat().activeBoxId).toBeNull();
+    expect(store.getFlat().filter).toEqual({tags: [], properties: []});
     expect(save).not.toHaveBeenCalled();
   });
 });
@@ -1068,7 +1070,7 @@ describe("SettingsStore — non-default writes per layer (C4)", () => {
 
 describe("SettingsStore — note input persistence", () => {
   const template = { id: "daily", filePath: "Templates/Daily.md", targetFolderPath: "Daily", dateFormat: "YYYY-MM-DD", timeFormat: "HH:mm:ss" };
-  it("commits template registration and quick input atomically into their additive v2 layers", async () => {
+  it("commits template registration and quick input atomically into their v3 layers", async () => {
     const { store, documents } = createStore();
     await store.init();
     const pending = store.updateFlat({ noteTemplates: [template], quickInput: { folderPath: "Inbox", insertPosition: "start", duplicateTitle: "append" } });
@@ -1076,7 +1078,7 @@ describe("SettingsStore — note input persistence", () => {
     expect(store.getFlat().quickInput.duplicateTitle).toBe("append");
     await expect(pending).resolves.toBe("patch");
     expect(documents).toHaveLength(1);
-    expect(documents[0]).toMatchObject({ schemaVersion: 2, preferences: { quickInput: { folderPath: "Inbox", insertPosition: "start", duplicateTitle: "append" } }, userData: { noteTemplates: [template] } });
+    expect(documents[0]).toMatchObject({ schemaVersion: 3, preferences: { quickInput: { folderPath: "Inbox", insertPosition: "start", duplicateTitle: "append" } }, userData: { noteTemplates: [template] } });
     expect(migrateSettings(documents[0])).toEqual(store.getFlat());
     await expect(store.updateUserData({ noteTemplates: [{ ...template, targetFolderPath: "Inbox" }] })).resolves.toBe("patch");
     await expect(store.updatePreferences({ quickInput: { folderPath: "Missing", insertPosition: "end", duplicateTitle: "ask" } })).resolves.toBe("patch");
@@ -1119,4 +1121,46 @@ it("external reload cancels an older queued workspace write rather than overwrit
     expect(h.store.getFlat().lastFolderPath).toBe("synced");
     expect(h.save).not.toHaveBeenCalled();
   } finally { vi.useRealTimers(); }
+});
+
+describe("query persistence", () => {
+  it("converts v2 rules to named groups only on write and keeps v3 saves stable", async () => {
+    const raw = {
+      schemaVersion: 2,
+      workspace: { activeBoxId: "box" },
+      userData: { boxes: [{ id: "box", manualPaths: ["manual.md"], rules: [
+        { id: "work", name: "For work", folder: "Notes", tags: ["work"], includeSubfolders: false },
+        { id: "root", name: "Root", folder: "/", includeSubfolders: false },
+      ] }] },
+    };
+    const { store, documents } = createStore({ load: async () => raw });
+    await store.init();
+    expect(store.getFlat().boxes[0].rules).toHaveLength(2);
+    expect(documents).toEqual([]);
+    await store.updateFlat({ defaultView: "query" });
+    const restored = migrateSettings(documents[0]);
+    expect(restored.defaultView).toBe("query");
+    expect(restored.boxes[0]).toMatchObject({
+      manualPaths: ["manual.md"], rules: [],
+      query: { operator: "or", children: [
+        { id: "work", name: "For work", operator: "and", children: [
+          { kind: "folder", path: "Notes", includeSubfolders: false }, { kind: "tag", tag: "work" },
+        ] },
+        { id: "root", name: "Root", children: [{ kind: "folder", path: "", includeSubfolders: false }] },
+      ] },
+    });
+    expect(documents[0]).not.toHaveProperty("userData.boxes.0.rules");
+    expect(JSON.stringify(serializeSettings(restored))).toBe(JSON.stringify(documents[0]));
+    const next = createStore({ load: async () => documents[0] });
+    await next.store.init();
+    expect(await next.store.updateFlat({ boxes: restored.boxes })).toBeNull();
+    const group = restored.boxes[0].query!.children[0];
+    if (group.kind !== "group") throw new Error("Expected migrated rule");
+    group.name = "Work";
+    expect(await next.store.updateFlat({ boxes: restored.boxes })).toBe("reproject");
+    expect(migrateSettings(next.documents[0]).boxes[0].query!.children[0]).toMatchObject({ name: "Work" });
+    group.operator = "or";
+    expect(await next.store.updateFlat({ boxes: restored.boxes })).toBe("reload");
+    expect(migrateSettings(next.documents[1]).boxes[0].query!.children[0]).toMatchObject({ operator: "or" });
+  });
 });

@@ -144,11 +144,11 @@ export function buildLinksScopeGroupFields(
  */
 export function resolveBrowseFiltersPaused(
   scope: CardScope,
-  filter: { tags: readonly string[]; properties: readonly unknown[] },
+  filter: { tags: readonly string[]; properties: readonly unknown[]; tree?: import("../query-types").QueryGroup },
 ): boolean {
   const { browseTagFilter, browsePropertyFilter } = resolveSourceCapabilities(scope);
   return (!browseTagFilter || !browsePropertyFilter)
-    && (filter.tags.length > 0 || filter.properties.length > 0);
+    && (filter.tags.length > 0 || filter.properties.length > 0 || !!filter.tree?.children.length);
 }
 
 export interface PanelCardsState {
@@ -226,6 +226,7 @@ export interface PanelProjectionState {
    * existing panel defaults stay valid.
    */
   viewMode?: DefaultViewMode;
+  queryConditionCount?: number;
   taskSort?: TaskSortSpec;
   taskGroup?: TaskGroupSpec;
   /** Capability: whether this source offers the cards/tasks toggle (all current sources support it). */
@@ -271,6 +272,7 @@ export interface PanelAppearanceState extends IconSettings {
 }
 
 export interface PanelModelState {
+  queryEditor?: import("../query-types").QueryPanelState & {language: import("../i18n").UiLanguage};
   capabilities?: Readonly<RuntimeCapabilities>;
   strings: UiStrings;
   scope: PanelScopeState;
@@ -292,6 +294,7 @@ export const PANEL_GROUPS: readonly PanelGroup[] = [
   "cards",
   "search",
   "projection",
+  "queryEditor",
   "bulk",
   "nav",
   "appearance",

@@ -113,10 +113,14 @@ describe("desktop leaf stream integration", () => {
     source.settings.lastFolderPath = "notes";
     source.settings.includeSubfolders = false;
     source.settings.filter.tags = ["research"];
+    source.settings.filter.tree = { kind: "group", operator: "or", id: "legacy", children: [
+      { kind: "tag", operator: "has", id: "work", tag: "work" },
+    ] };
     source.settings.navPaneWidth = 350;
     release(); await waiting;
     expect(target.getCardScope()).toEqual(createFolderScope("notes", false));
     expect(target.streams.getState().streams[0]?.browse.filter.tags).toEqual(["research"]);
+    expect(target.streams.getState().streams[0]?.browse.filter.tree).toEqual(source.settings.filter.tree);
     expect(target.getState().navigation).toMatchObject({ width: 350 });
   });
 
@@ -138,6 +142,169 @@ describe("desktop leaf stream integration", () => {
     expect(target.getCardScope()).toEqual(createBoxScope(box.id));
     expect(target.panelModel.getState().scope.activeBoxName).toBe("Saved notes");
     expect(target.panelModel.getState().cards.records.map(value => value.path)).toEqual([source.file.path]);
+  });
+
+  it("links from the title menu, shares browse changes both ways and detaches at the current snapshot", async () => {
+    const { view } = await setup();
+    const first = view.streams.getCurrentStreamId()!;
+    const labels = getStreamUiStrings("en");
+    await view.modules.arrangementActions.setViewMode("query");
+    view.handleStreamCommand(first, "menu");
+    expect(mockState.menuInstances.at(-1)!.items.some(item => item.title === labels.unlink)).toBe(false);
+    mockState.menuInstances.at(-1)!.items.find(item => item.title === labels.link)!.clickHandler!();
+    await view.waitForForeground();
+    const second = view.streams.getCurrentStreamId()!;
+    expect(stream(view, second).browse.viewMode).toBe("query");
+    expect(view.streamPanelModel.getState().entries.map(item => item.linkedLabel)).toEqual([
+      labels.linked + "\nnotes (2)", labels.linked + "\nnotes (1)",
+    ]);
+    await view.modules.arrangementActions.setViewMode("cards");
+    await view.modules.arrangementActions.onSortChange({ field: "name", direction: "asc" });
+    view.modules.search.onQueryChange({ query: "needle" });
+    expect(stream(view, first)).toMatchObject({ query: "needle", browse: { viewMode: "query", sort: { field: "mtime" } } });
+    await flushAsyncWork();
+    view.streams.select(first);
+    await view.selectFolderFromNav("");
+    expect(stream(view, second)).toMatchObject({ scope: createFolderScope("", true), browse: { viewMode: "cards", sort: { field: "name" } } });
+    await flushAsyncWork();
+    view.streams.select(second);
+    await vi.waitFor(() => expect(view.getCardScope()).toEqual(createFolderScope("", true)));
+    expect(view.panelModel.getState().projection).toMatchObject({ viewMode: "cards", sortField: "name" });
+    view.handleStreamCommand(second, "menu");
+    mockState.menuInstances.at(-1)!.items.find(item => item.title === labels.unlink)!.clickHandler!();
+    expect(view.streamPanelModel.getState().entries.every(item => !item.linkedLabel)).toBe(true);
+    const detached = stream(view, first);
+    view.modules.search.onQueryChange({ query: "independent" });
+    expect(stream(view, first)).toEqual(detached);
+    expect(stream(view, second).query).toBe("independent");
+  });
+
+  it("restores linked task and card streams while keeping task text local and hidden streams unmounted", async () => {
+    const source = await setup();
+    const { view } = source;
+    const cards = view.streams.getCurrentStreamId()!;
+    view.handleStreamCommand(cards, "link");
+    await view.waitForForeground();
+    const tasks = view.streams.getCurrentStreamId()!;
+    await view.modules.arrangementActions.setViewMode("tasks");
+    view.modules.search.onQueryChange({ query: "task text" });
+    expect(stream(view, cards).query).toBe("");
+    view.handleStreamCommand(tasks, "collapse");
+    view.modules.search.onQueryChange({ query: "indexed" });
+    await view.modules.tagActions.applyTagFilter(["work"], false);
+    expect(view.getRuntimeDiagnostics().streams?.active).toBe(1);
+    expect(stream(view, tasks)).toMatchObject({ query: "indexed", taskQuery: "task text", browse: { filter: { tags: ["work"] } } });
+    const { target } = targetLeaf(source);
+    await target.onOpen();
+    await target.setState(view.getState(), { history: false });
+    expect(target.getRuntimeDiagnostics().streams?.active).toBe(1);
+    target.streams.select(tasks);
+    await target.waitForForeground();
+    expect(target.modules.search.getQuery()).toBe("task text");
+    await target.modules.arrangementActions.setViewMode("cards");
+    expect(target.modules.search.getQuery()).toBe("indexed");
+    expect(stream(target, tasks).linkGroupId).toEqual(stream(target, cards).linkGroupId);
+    target.handleStreamCommand(tasks, "duplicate");
+    await target.waitForForeground();
+    const copy = target.streams.getCurrentStreamId()!;
+    expect(stream(target, copy).linkGroupId).toBeUndefined();
+    target.modules.search.onQueryChange({ query: "copy" });
+    expect(stream(target, cards).query).toBe("indexed");
+  });
+
+  it("accepts an immediate edit by the recipient while an older search projection is finishing", async () => {
+    const { view } = await setup();
+    const sourceId = view.streams.getCurrentStreamId()!;
+    const sourceSearch = view.modules.search;
+    view.handleStreamCommand(sourceId, "link");
+    await view.waitForForeground();
+    sourceSearch.onQueryChange({ query: "first" });
+    view.modules.search.onQueryChange({ query: "reply" });
+    expect(stream(view, sourceId).query).toBe("reply");
+    expect(sourceSearch.getCardQuery()).toBe("reply");
+    await flushAsyncWork();
+    expect((view.getState().streams as StreamSnapshot[]).map(s => s.query)).toEqual(["reply", "reply"]);
+  });
+
+  it("recovers a failed delivery from its authoritative snapshot without overwriting the origin", async () => {
+    const { view } = await setup();
+    const sourceId = view.streams.getCurrentStreamId()!;
+    const sourceSearch = view.modules.search;
+    view.handleStreamCommand(sourceId, "link");
+    await view.waitForForeground();
+    const before = view.panelModel;
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(CardStreamRuntime.prototype, "applyLinkedBrowsing").mockRejectedValueOnce(new Error("failed load"));
+    sourceSearch.onQueryChange({ query: "saved" });
+    await vi.waitFor(() => expect(view.panelModel).not.toBe(before));
+    await view.waitForForeground();
+    expect(view.modules.search.getCardQuery()).toBe("saved");
+    expect((view.getState().streams as StreamSnapshot[]).map(s => s.query)).toEqual(["saved", "saved"]);
+  });
+
+  it("applies editor trees to a cards peer without sharing the query view or echoing filter clears", async () => {
+    const { view } = await setup();
+    const first = view.streams.getCurrentStreamId()!;
+    const peer = view.panelModel;
+    view.handleStreamCommand(first, "link");
+    await view.waitForForeground();
+    await view.modules.arrangementActions.setViewMode("query");
+    await view.modules.queryEditor.handle({ action: "edit", section: "browse", tree: {
+      id: "q", kind: "group", operator: "and", children: [
+        { id: "location", kind: "folder", operator: "in", path: "notes", includeSubfolders: true },
+        { id: "filter", kind: "tag", operator: "has", tag: "absent" },
+      ],
+    } });
+    expect(stream(view, first).browse.filter.tree?.children).toHaveLength(2);
+    await vi.waitFor(() => expect(peer.getState().cards.records).toHaveLength(0));
+    await view.modules.queryEditor.handle({ action: "undo" });
+    await vi.waitFor(() => expect(peer.getState().cards.records).toHaveLength(1));
+    expect(peer.getState().projection.viewMode).toBe("cards");
+    const deliveries = vi.spyOn(CardStreamRuntime.prototype, "applyLinkedBrowsing");
+    view.getState(); view.getState();
+    expect(deliveries).not.toHaveBeenCalled();
+  });
+
+  it("delivers edits received during restore, coalesces queued revisions and never echoes the older result", async () => {
+    const { view, plugin } = await setup();
+    const sourceId = view.streams.getCurrentStreamId()!;
+    const sourceSearch = view.modules.search;
+    let resume!: () => void;
+    const waiting = new Promise<void>(resolve => { resume = resolve; });
+    plugin.waitForSettingsReady = vi.fn(() => waiting);
+    view.handleStreamCommand(sourceId, "link");
+    const targetId = view.streams.getCurrentStreamId()!;
+    sourceSearch.onQueryChange({ query: "before restore" });
+    expect(stream(view, targetId).query).toBe("before restore");
+    resume();
+    await view.waitForForeground();
+    expect(view.modules.search.getQuery()).toBe("before restore");
+    const original = CardStreamRuntime.prototype.applyLinkedBrowsing;
+    let release!: () => void;
+    const deferred = new Promise<void>(resolve => { release = resolve; });
+    const calls = vi.spyOn(CardStreamRuntime.prototype, "applyLinkedBrowsing")
+      .mockImplementationOnce(async function(this: CardStreamRuntime, snapshot) {
+        await deferred;
+        return original.call(this, snapshot);
+      });
+    for (const query of ["first", "second", "latest"]) sourceSearch.onQueryChange({ query });
+    expect((view.getState().streams as StreamSnapshot[]).map(s => s.query)).toEqual(["latest", "latest"]);
+    release();
+    await vi.waitFor(() => expect(view.modules.search.getQuery()).toBe("latest"));
+    expect(calls.mock.calls.map(([snapshot]) => snapshot.query)).toEqual(["first", "latest"]);
+    expect(sourceSearch.getQuery()).toBe("latest");
+  });
+
+  it.each([true, false])("detaches the destination when transferring a linked stream (copy = %s)", async copy => {
+    const source = await setup();
+    const first = source.view.streams.getCurrentStreamId()!;
+    source.view.handleStreamCommand(first, "link");
+    await source.view.waitForForeground();
+    const second = source.view.streams.getCurrentStreamId()!;
+    const { target } = targetLeaf(source);
+    expect(await source.view.transferStream(second, copy)).toBe(true);
+    expect(target.streams.getState().streams[0].linkGroupId).toBeUndefined();
+    expect(Boolean(stream(source.view, first).linkGroupId)).toBe(copy);
   });
 
   it("keeps same-source browse state independent and navigates only the selected stream", async () => {
@@ -200,6 +367,23 @@ describe("desktop leaf stream integration", () => {
     view.streams.select(first); await view.waitForForeground();
     expect(view.modules.search.getQuery()).toBe("remember");
     expect(view.getRuntimeDiagnostics().streams?.active).toBe(1);
+  });
+
+  it("links a following reference without pinning it and shares pin toggles", async () => {
+    const { view, file } = await setup();
+    const reference = (await view.createStream({ scope: createLinksScope(file.path, "backlinks") }))!;
+    view.modules.linksActions.togglePinned();
+    const peer = view.panelModel;
+    view.handleStreamCommand(reference, "link");
+    await view.waitForForeground();
+    const linked = view.streams.getCurrentStreamId()!;
+    expect(stream(view, linked).linksPinned).toBe(false);
+    view.modules.linksActions.togglePinned();
+    expect(stream(view, reference).linksPinned).toBe(true);
+    expect(peer.getState().scope.linksPinned).toBe(true);
+    view.streams.select(reference);
+    view.modules.linksActions.togglePinned();
+    expect(stream(view, linked).linksPinned).toBe(false);
   });
 
   it("duplicates browsing without selections and fixes a copied links reference", async () => {
@@ -493,7 +677,7 @@ describe("desktop leaf stream integration", () => {
     const rootLabel = getUiStrings(language).toolbar.folderMenu.rootFolder;
     expect(view.streamPanelModel.getState().entries.find(entry => entry.id === second)?.title).toBe(rootLabel);
     expect(items.slice(0, 2).map(item => [item.title, item.checked])).toEqual([[`notes · ${labels.collapsed}`, false], [rootLabel, true]]);
-    expect(items.slice(2).map(item => item.title)).toEqual([labels.create, language === "zh" ? "复制卡片流" : "Duplicate stream", labels.maximize, labels.collapse,
+    expect(items.slice(2).map(item => item.title)).toEqual([labels.create, labels.link, language === "zh" ? "复制卡片流" : "Duplicate stream", labels.maximize, labels.collapse,
       labels.moveAt, labels.rename, labels.moveToPane, labels.copyToPane, labels.close]);
     expect(menu.showAtPosition).toHaveBeenCalledWith({ x: 4, y: 8 }, {});
     expect(menu.useNativeMenu).toBe(false);

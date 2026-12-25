@@ -10,24 +10,92 @@ import {
   rewritePathListAfterRename,
   rewritePathReference,
 } from "../path-references";
-import { deriveRuleId } from "./box-rule-identity";
+import { deriveRuleId, legacyRuleContent, type BoxGroupingRule } from "./box-rule-identity";
+import { fromRules, newQueryId, normalizeQuery, queryEffective } from "../query";
+import type { QueryGroup, QueryNode } from "../query-types";
 import type { CardBoxDefinition, CardBoxSortSpec, Rule } from "./types";
-import { matchesRule } from "./card-box-membership";
+import { boxQuery, compileBoxPathMatcher } from "./card-box-membership";
 export const DEFAULT_BOX_SORT: CardBoxSortSpec = { field: "mtime", direction: "desc" };
 export const DEFAULT_BOX_NAME = "New card box";
 /** Projects membership fields only: renaming a rule is a label change, not a reload. */
 export function getBoxMembershipSignature(box: CardBoxDefinition): string {
+  const tree = box.query;
+  const legacy = tree?.operator === "or"
+    ? tree.children.map(child => child.kind === "group" ? legacyRuleContent(child) : undefined)
+    : undefined;
+  const rules = !tree
+    ? box.rules.map(({ folder, includeSubfolders, tags, properties }) => ({ folder, includeSubfolders, tags, properties }))
+    : legacy?.every(Boolean) ? legacy : undefined;
   return JSON.stringify({
-    rules: box.rules.map((rule) => ({
-      folder: rule.folder,
-      includeSubfolders: rule.includeSubfolders,
-      tags: rule.tags,
-      properties: rule.properties,
-    })),
+    query: rules ? undefined : tree,
+    rules,
     manual: box.manualPaths,
     excluded: box.excludedPaths,
-  });
+  }, omitQueryLabels);
 }
+function omitQueryLabels(key: string, value: unknown): unknown {
+  return key === "id" || key === "name" || key === "rule" ? undefined : value;
+}
+
+/** A named group gets its own bucket. The complete query is the final
+ * fallback for automatic members outside the named branches. */
+export function boxGroupingRules(box: CardBoxDefinition): Rule[] {
+  if (!box.query) return box.rules;
+  if (!queryEffective(box.query)) return [];
+  const rules: BoxGroupingRule[] = [];
+  function add(group: QueryGroup): void {
+    rules.push({
+      id: group.id, name: group.name ?? "", query: group,
+      folder: "", includeSubfolders: true, tags: [], properties: [],
+    });
+  }
+  function visit(group: QueryGroup): void {
+    if (group.rule || group.name?.trim()) {
+      if (queryEffective(group)) add(group);
+      return;
+    }
+    if (group.operator === "not") return;
+    for (const child of group.children) if (child.kind === "group") visit(child);
+  }
+  visit(box.query);
+  if (rules.at(-1)?.query !== box.query) add(box.query);
+  return rules;
+}
+
+/** Appending is a union with the complete existing expression. Copy the
+ * incoming subtree with distinct ids even when both came from one view. */
+export function addQueryToBox(box: CardBoxDefinition, incoming: QueryGroup): CardBoxDefinition {
+  if (!queryEffective(incoming)) return box;
+  const current = boxQuery(box);
+  const union = current.operator === "or" && !current.rule && !current.name?.trim();
+  const signature = (tree: QueryGroup) => JSON.stringify(normalizeQuery(tree), omitQueryLabels);
+  const target = signature(incoming);
+  if (signature(current) === target || (union && current.children.some(child =>
+    child.kind === "group" && signature(child) === target))) return box;
+  const ids = new Set<string>();
+  function reserve(node: QueryNode): void {
+    ids.add(node.id);
+    if (node.kind === "group") node.children.forEach(reserve);
+  }
+  reserve(current);
+  function freshId(): string {
+    let id = newQueryId();
+    while (ids.has(id)) id = newQueryId();
+    return id;
+  }
+  const branch = structuredClone(incoming);
+  function assignIds(node: QueryNode): void {
+    node.id = freshId();
+    if (node.kind === "group") node.children.forEach(assignIds);
+  }
+  assignIds(branch);
+  branch.rule = true;
+  const query: QueryGroup = union
+    ? { ...current, children: [...current.children, branch] }
+    : { kind: "group", id: freshId(), operator: "or", children: [current, branch] };
+  return { ...box, rules: [], query };
+}
+
 /** Browse-mode scope snapshot used to seed a rule. */
 export interface BrowseScope {
   folder: string;
@@ -83,6 +151,7 @@ export function createCardBox(
     id: generateBoxId(boxes),
     name: ensureUniqueBoxName(name, boxes),
     rules: init.rules ? init.rules.map(cloneRule) : [],
+    ...(init.query ? { query: structuredClone(init.query) } : {}),
     manualPaths: init.manualPaths ? [...init.manualPaths] : [],
     excludedPaths: init.excludedPaths ? [...init.excludedPaths] : [],
     pinnedPaths: init.pinnedPaths ? [...init.pinnedPaths] : [],
@@ -133,6 +202,7 @@ export function duplicateCardBox(
     id: generateBoxId(boxes),
     name: ensureUniqueBoxName(`${source.name} (copy)`, boxes),
     rules: source.rules.map(cloneRule),
+    ...(source.query ? { query: structuredClone(source.query) } : {}),
     manualPaths: [...source.manualPaths],
     excludedPaths: [...source.excludedPaths],
     pinnedPaths: [...source.pinnedPaths],
@@ -188,6 +258,7 @@ export function translateBrowseScopeToRule(scope: BrowseScope): Rule {
 }
 
 export function addRuleToBox(box: CardBoxDefinition, rule: Rule): CardBoxDefinition {
+  if (box.query) return addQueryToBox(box, fromRules([rule]));
   const normalized = cloneRule(rule);
   if (box.rules.some((existing) => rulesEqual(existing, normalized))) {
     return box;
@@ -200,6 +271,32 @@ export function removeRuleFromBox(box: CardBoxDefinition, index: number): CardBo
     return box;
   }
   return { ...box, rules: box.rules.filter((_, ruleIndex) => ruleIndex !== index) };
+}
+
+/** The modal can remove paths and change presentation settings. Preserve
+ * live queries, pins, draw progress and changes made in other streams. */
+export function mergeBoxConfiguration(
+  original: CardBoxDefinition,
+  draft: CardBoxDefinition,
+  live: CardBoxDefinition,
+): CardBoxDefinition {
+  function applyRemovals(key: "manualPaths" | "excludedPaths"): string[] {
+    if (draft[key].length === original[key].length) return live[key];
+    const removed = new Set(original[key]);
+    for (const path of draft[key]) removed.delete(path);
+    return live[key].filter(path => !removed.has(path));
+  }
+  function applyChange<K extends "sort" | "group" | "draw">(key: K): CardBoxDefinition[K] {
+    return JSON.stringify(original[key]) === JSON.stringify(draft[key]) ? live[key] : draft[key];
+  }
+  return {
+    ...live,
+    sort: applyChange("sort"),
+    group: applyChange("group"),
+    draw: applyChange("draw"),
+    manualPaths: applyRemovals("manualPaths"),
+    excludedPaths: applyRemovals("excludedPaths"),
+  };
 }
 
 /** Add manual members, maintaining the `manual ∩ excluded = ∅` invariant. */
@@ -228,15 +325,21 @@ export function removeMemberFromBox(
   box: CardBoxDefinition,
   path: string,
 ): CardBoxDefinition {
-  const manualPaths = box.manualPaths.filter((manualPath) => manualPath !== path);
-  const stillMatchesRule = box.rules.some((rule) => matchesRule(app, path, rule));
+  return removeMembersFromBox(app, box, [path]);
+}
 
-  let excludedPaths = box.excludedPaths;
-  if (stillMatchesRule && !excludedPaths.includes(path)) {
-    excludedPaths = [...excludedPaths, path];
+export function removeMembersFromBox(
+  app: App, box: CardBoxDefinition, paths: readonly string[],
+): CardBoxDefinition {
+  const remove = new Set(paths);
+  const manualPaths = box.manualPaths.filter(path => !remove.has(path));
+  const excluded = new Set(box.excludedPaths);
+  const stillMatches = compileBoxPathMatcher(app, boxQuery(box));
+  for (const path of remove) {
+    if (!excluded.has(path) && stillMatches(path)) excluded.add(path);
   }
-
-  return { ...box, manualPaths, excludedPaths };
+  if (manualPaths.length === box.manualPaths.length && excluded.size === box.excludedPaths.length) return box;
+  return { ...box, manualPaths, excludedPaths: [...excluded] };
 }
 
 export interface BoxVaultMutation {
@@ -294,6 +397,16 @@ function migrateBoxForFileRename(
   return { ...box, manualPaths, excludedPaths, pinnedPaths };
 }
 
+export function rewriteQueryFolders(tree: QueryGroup, oldPath: string, newPath: string): QueryGroup {
+  const children = tree.children.map(child => {
+    if (child.kind === "group") return rewriteQueryFolders(child, oldPath, newPath);
+    if (child.kind !== "folder" || !child.path) return child;
+    const path = rewritePathReference(child.path, oldPath, newPath);
+    return path === child.path ? child : { ...child, path };
+  });
+  return children.some((child, index) => child !== tree.children[index]) ? { ...tree, children } : tree;
+}
+
 function migrateBoxForFolderRename(
   box: CardBoxDefinition,
   oldPath: string,
@@ -303,6 +416,7 @@ function migrateBoxForFolderRename(
   const excludedPaths = rewritePathListAfterRename(box.excludedPaths, oldPath, newPath, "at-or-below");
   const pinnedPaths = rewritePathListAfterRename(box.pinnedPaths, oldPath, newPath, "at-or-below");
 
+  const query = box.query && rewriteQueryFolders(box.query, oldPath, newPath);
   let rulesChanged = false;
   const rules = box.rules.map((rule) => {
     if (rule.folder === "") {
@@ -320,13 +434,14 @@ function migrateBoxForFolderRename(
     manualPaths === box.manualPaths &&
     excludedPaths === box.excludedPaths &&
     pinnedPaths === box.pinnedPaths &&
-    !rulesChanged
+    query === box.query && !rulesChanged
   ) {
     return box;
   }
 
   return {
     ...box,
+    ...(query ? { query } : {}),
     rules: rulesChanged ? rules : box.rules,
     manualPaths,
     excludedPaths,

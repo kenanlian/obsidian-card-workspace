@@ -1,4 +1,5 @@
 import { MIN_WIDTH, MAX_COLUMN_WIDTH, tileGeometry, withColumnWidths, cloneLayout, moveTile, insert, rewrite, tileKey, tiles, validTiles, type Placement, type Tile } from "./stream-tiles";
+import { normalizeQuery } from "../query";
 import { normalizeGroupSpec } from "../card-grouping-settings";
 import { normalizeExpandedFolderPaths, normalizeExpandedTagPaths } from "../navigation-expansion-settings";
 import { normalizeExpandedPropertyKeys, normalizePropertyFilterClauses } from "../property-filter-settings";
@@ -14,9 +15,13 @@ import type { NavSectionId, SearchFieldScope, SearchResultSort } from "./types";
 export interface StreamSnapshot {
   id: string;
   title: string | null;
+  /** Optional group identity, meaningful only within this leaf. */
+  linkGroupId?: string;
   scope: CardScope;
   browse: StreamBrowseState;
+  /** Indexed search and task text have separate lifetimes. Only indexed text is shared. */
   query: string;
+  taskQuery?: string;
   searchFieldScope: SearchFieldScope;
   searchSort: SearchResultSort;
   searchOpen: boolean;
@@ -33,7 +38,7 @@ export interface StreamSnapshot {
 
 /** Runtime-owned portion of a stream. Tile operations own the other fields. */
 export type StreamBrowsingSnapshot = Pick<StreamSnapshot,
-  "scope" | "browse" | "query" | "searchFieldScope" | "searchSort" | "searchOpen" | "linksPinned" | "taskFilters" | "collapsedGroups" | "anchor" | "anchorIndex">;
+  "scope" | "browse" | "query" | "taskQuery" | "searchFieldScope" | "searchSort" | "searchOpen" | "linksPinned" | "taskFilters" | "collapsedGroups" | "anchor" | "anchorIndex">;
 
 export interface LeafNavigationState {
   width: number;
@@ -55,6 +60,19 @@ export interface DesktopLeafStateV1 {
 }
 
 export interface DesktopLeafStateV2 extends Omit<DesktopLeafStateV1, "version"> { version: 2; layout: Tile | null; independentColumns?: true }
+
+export interface DesktopLeafStateV3 extends Omit<DesktopLeafStateV2, "version"> {
+  version: 3;
+  /** A V1 row saved again before its first measurement. */
+  legacyRow?: true;
+}
+type DesktopLeafState = DesktopLeafStateV1 | DesktopLeafStateV2 | DesktopLeafStateV3;
+
+export interface LinkedStreamChange {
+  origin: string;
+  revision: number;
+  targets: readonly string[];
+}
 
 export interface LeafStreamState {
   layout: Tile | null;
@@ -83,9 +101,12 @@ function clampWidth(width: number): number {
 function cloneStream(stream: StreamSnapshot): StreamSnapshot {
   return {
     id: stream.id, title: stream.title, scope: { ...stream.scope },
+    ...(stream.linkGroupId && { linkGroupId: stream.linkGroupId }),
+    ...(stream.taskQuery !== undefined && { taskQuery: stream.taskQuery }),
     browse: {
       filter: {
         tags: [...stream.browse.filter.tags],
+        ...(stream.browse.filter.tree && { tree: normalizeQuery(stream.browse.filter.tree) }),
         properties: stream.browse.filter.properties.map(clause => ({ key: clause.key, values: clause.values.map(value => ({ ...value })) })),
       },
       sort: { ...stream.browse.sort }, group: { ...stream.browse.group }, viewMode: stream.browse.viewMode,
@@ -118,6 +139,39 @@ function equal(left: unknown, right: unknown): boolean {
     && equal((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key]));
 }
 
+/** The only fields that travel between linked streams. Ownership is established by cloneStream. */
+export function withLinkedBrowsing<T extends StreamBrowsingSnapshot>(local: T, source: StreamBrowsingSnapshot): T {
+  return { ...local, scope: source.scope, linksPinned: source.linksPinned, query: source.query,
+    browse: { ...local.browse, filter: source.browse.filter } };
+}
+
+type LinkedFields = Pick<StreamBrowsingSnapshot, "scope" | "linksPinned" | "query" | "browse">;
+export function sameLinkedBrowsing(a: LinkedFields, b: LinkedFields): boolean {
+  return scopesEqual(a.scope, b.scope) && a.linksPinned === b.linksPinned && a.query === b.query
+    && equal(a.browse.filter.tags, b.browse.filter.tags)
+    && equal(a.browse.filter.properties, b.browse.filter.properties)
+    && equal(a.browse.filter.tree, b.browse.filter.tree);
+}
+
+/** Repair incomplete groups without throwing away the leaf or any stream-local fields. */
+function reconcileGroups(streams: StreamSnapshot[], current: string | null): void {
+  const groups = new Map<string, StreamSnapshot[]>();
+  for (const stream of streams) {
+    if (!stream.linkGroupId) continue;
+    const members = groups.get(stream.linkGroupId) ?? [];
+    members.push(stream);
+    groups.set(stream.linkGroupId, members);
+  }
+  for (const members of groups.values()) {
+    if (members.length === 1) { delete members[0].linkGroupId; continue; }
+    const source = members.find(stream => stream.id === current)
+      ?? members.reduce((a, b) => a.lastActive >= b.lastActive ? a : b);
+    for (const member of members) {
+      if (!sameLinkedBrowsing(member, source)) Object.assign(member, cloneStream(withLinkedBrowsing(member, source)));
+    }
+  }
+}
+
 /** Public values are deep copies: consumers cannot mutate controller-owned snapshots. */
 export class LeafStreamController {
   private layout: Tile | null = null;
@@ -129,6 +183,7 @@ export class LeafStreamController {
   private width = 0;
   private height = 0;
   private revision = 0;
+  private linkedRevision = 0;
   private clock = 0;
   private readonly listeners = new Set<(state: LeafStreamState) => void>();
   private readonly closed: { stream: StreamSnapshot; place?: Placement; ratio?: number; groupId?: string; preferredWidth?: number }[] = [];
@@ -150,13 +205,25 @@ export class LeafStreamController {
   }
 
   /** Saving live browsing must not re-enter the tile and runtime lifecycle. */
-  updateBrowsing(id: string, browsing: StreamBrowsingSnapshot): "unchanged" | "browsing" | "scope" {
+  updateBrowsing(id: string, browsing: StreamBrowsingSnapshot, onLinked?: (change: LinkedStreamChange) => void): "unchanged" | "browsing" | "scope" {
     const index = this.streams.findIndex(stream => stream.id === id);
     const previous = this.streams[index];
     if (!previous) return "unchanged";
-    const next = { ...previous, ...browsing };
+    // Explicit tree: undefined clears a filter. Normalize it before comparing
+    // so future position updates do not repeatedly announce that removal.
+    const next = cloneStream({ ...previous, ...browsing });
     if (equal(previous, next)) return "unchanged";
-    this.streams[index] = cloneStream(next);
+    this.streams[index] = next;
+    if (previous.linkGroupId && !sameLinkedBrowsing(previous, next)) {
+      const targets: string[] = [];
+      this.streams = this.streams.map(member => {
+        if (member.id === id || member.linkGroupId !== previous.linkGroupId) return member;
+        targets.push(member.id);
+        return cloneStream(withLinkedBrowsing(member, next));
+      });
+      // Commit hidden snapshots too, before any live recipient can publish a callback.
+      onLinked?.({ origin: id, revision: ++this.linkedRevision, targets });
+    }
     return scopesEqual(previous.scope, next.scope) ? "browsing" : "scope";
   }
 
@@ -216,6 +283,30 @@ export class LeafStreamController {
     this.streams.push(stream);
     this.sortByLayout();
     this.currentStreamId = stream.id;
+    this.publish();
+  }
+
+  /** Insert beside the origin and publish the complete group in one layout change. */
+  addLinked(id: string, newId: string): void {
+    const source = this.streams.find(stream => stream.id === id);
+    if (!source || this.streams.some(stream => stream.id === newId)) return;
+    source.linkGroupId ??= "link-" + newId;
+    this.add({ ...source, id: newId, title: source.title ? `${source.title} (2)` : null, width: null },
+      { target: "stream:" + id, side: "right" });
+  }
+
+  private dissolveSingleton(groupId?: string): void {
+    if (!groupId) return;
+    const remaining = this.streams.filter(stream => stream.linkGroupId === groupId);
+    if (remaining.length === 1) delete remaining[0].linkGroupId;
+  }
+
+  unlink(id: string): void {
+    const stream = this.streams.find(value => value.id === id);
+    if (!stream?.linkGroupId) return;
+    const groupId = stream.linkGroupId;
+    delete stream.linkGroupId;
+    this.dissolveSingleton(groupId);
     this.publish();
   }
 
@@ -339,6 +430,7 @@ export class LeafStreamController {
     if (this.maximizedStreamId === id) this.maximizedStreamId = null;
     const visible = this.visibleIds();
     const [stream] = this.streams.splice(index, 1);
+    this.dissolveSingleton(stream.linkGroupId);
     const key = "stream:" + id;
     const entries = tiles(this.layout);
     const removed = entries.find(tile => tileKey(tile) === key);
@@ -368,6 +460,11 @@ export class LeafStreamController {
       const original = closed.stream.id;
       while (this.streams.some(stream => stream.id === `${original}-${suffix}`)) suffix++;
       closed.stream.id = `${original}-${suffix}`;
+    }
+    if (closed.stream.linkGroupId) {
+      const member = this.streams.find(stream => stream.linkGroupId === closed.stream.linkGroupId);
+      if (member) closed.stream = withLinkedBrowsing(closed.stream, member);
+      else delete closed.stream.linkGroupId;
     }
     const place = tiles(this.layout).some(t => tileKey(t) === closed.place?.target) ? closed.place : undefined;
     this.add(closed.stream, place, place ? closed.ratio : undefined, closed.groupId, closed.preferredWidth);
@@ -408,13 +505,14 @@ export class LeafStreamController {
     this.publish();
   }
 
-  restore(state: DesktopLeafStateV1 | DesktopLeafStateV2): void {
+  restore(state: DesktopLeafState): void {
     const changed = state.version === 1 || !equal(this.layout, state.layout) || !equal(this.streams, state.streams) || this.currentStreamId !== state.currentStreamId
       || this.maximizedStreamId !== state.maximizedStreamId || this.closed.length > 0;
     if (!changed) return;
     this.streams = state.streams.map(cloneStream);
-    this.awaitingMeasurement = state.version === 1 && this.width === 0;
-    this.layout = state.version === 2 ? cloneLayout(state.layout) : this.legacyLayout();
+    const legacyRow = state.version === 1 || (state.version === 3 && state.legacyRow);
+    this.awaitingMeasurement = !!legacyRow && this.width === 0;
+    this.layout = legacyRow ? this.legacyLayout() : cloneLayout(state.layout);
     this.pendingColumnMigration = this.layout !== null && (state.version === 1 || !state.independentColumns);
     this.migrateMeasuredColumns();
     this.sortByLayout();
@@ -425,9 +523,12 @@ export class LeafStreamController {
     this.publish();
   }
 
-  toJSON(navigation: LeafNavigationState): DesktopLeafStateV1 | DesktopLeafStateV2 {
+  toJSON(navigation: LeafNavigationState): DesktopLeafStateV3 {
     return {
-      ...(this.awaitingMeasurement ? {version: 1 as const} : {version: 2 as const, ...(!this.pendingColumnMigration && { independentColumns: true as const }), layout: cloneLayout(this.layout)}), streams: this.streams.map(cloneStream), currentStreamId: this.currentStreamId,
+      version: 3, layout: cloneLayout(this.layout),
+      ...(this.awaitingMeasurement && { legacyRow: true as const }),
+      ...(!this.pendingColumnMigration && { independentColumns: true as const }),
+      streams: this.streams.map(cloneStream), currentStreamId: this.currentStreamId,
       maximizedStreamId: this.maximizedStreamId, navigation: cloneNavigation(navigation),
     };
   }
@@ -524,22 +625,27 @@ function readSearchSort(value: unknown): SearchResultSort {
   }
 }
 
-function readStream(value: unknown, settings: PluginSettings): StreamSnapshot | null {
+function readStream(value: unknown, settings: PluginSettings, legacy: boolean): StreamSnapshot | null {
   if (!isRecord(value) || typeof value.id !== "string" || value.id.trim().length === 0) return null;
   const scope = readScope(value.scope);
   if (!scope || !isRecord(value.browse)) return null;
   const browse = value.browse;
   const filter = isRecord(browse.filter) ? browse.filter : {};
+  const query = typeof value.query === "string" ? value.query : "";
+  const taskText = legacy && browse.viewMode === "tasks";
+  const tree = normalizeQuery(filter.tree);
   const collapsed = isRecord(value.collapsedGroups) ? value.collapsedGroups : {};
   return {
+    ...(!legacy && typeof value.linkGroupId === "string" && value.linkGroupId.trim() && { linkGroupId: value.linkGroupId }),
     id: value.id, title: typeof value.title === "string" ? value.title : null, scope,
     browse: {
-      filter: { tags: strings(filter.tags).filter(tag => tag.trim().length > 0), properties: normalizePropertyFilterClauses(filter.properties) },
+      filter: { tags: strings(filter.tags).filter(tag => tag.trim().length > 0), properties: normalizePropertyFilterClauses(filter.properties), ...(tree ? { tree } : {}) },
       sort: normalizeLinksSort(browse.sort ?? settings.sort), group: normalizeGroupSpec(browse.group ?? settings.group),
       viewMode: normalizeDefaultViewMode(browse.viewMode ?? settings.defaultView),
       taskSort: normalizeTaskSortSpec(browse.taskSort ?? settings.taskSort), taskGroup: normalizeTaskGroupSpec(browse.taskGroup ?? settings.taskGroup),
     },
-    query: typeof value.query === "string" ? value.query : "",
+    query: taskText ? "" : query,
+    ...(taskText ? { taskQuery: query } : typeof value.taskQuery === "string" ? { taskQuery: value.taskQuery } : {}),
     searchFieldScope: value.searchFieldScope === "title" ? "title" : "all", searchSort: readSearchSort(value.searchSort),
     searchOpen: value.searchOpen === true, linksPinned: value.linksPinned === true,
     taskFilters: readTaskFilters(value.taskFilters),
@@ -550,7 +656,7 @@ function readStream(value: unknown, settings: PluginSettings): StreamSnapshot | 
   };
 }
 
-export type DesktopLeafDecodeResult = { kind: "legacy" } | { kind: "ready"; state: DesktopLeafStateV1 | DesktopLeafStateV2 }
+export type DesktopLeafDecodeResult = { kind: "legacy" } | { kind: "ready"; state: DesktopLeafState }
   | { kind: "unsupported"; raw: Record<string, unknown> };
 
 /** Decode shape only. Unavailable vault sources remain authored stream references. */
@@ -558,19 +664,20 @@ export function decodeDesktopLeafState(value: unknown, settings: PluginSettings)
   if (value === undefined || value === null || (isRecord(value) && Object.keys(value).length === 0)) return { kind: "legacy" };
   const raw = isRecord(value) ? value : { value };
   const unsupported = (): DesktopLeafDecodeResult => ({ kind: "unsupported", raw });
-  if ((raw.version !== 1 && raw.version !== 2) || !Array.isArray(raw.streams) || !isRecord(raw.navigation)
+  if ((raw.version !== 1 && raw.version !== 2 && raw.version !== 3) || !Array.isArray(raw.streams) || !isRecord(raw.navigation)
     || (raw.currentStreamId !== null && typeof raw.currentStreamId !== "string")) return unsupported();
   const streams: StreamSnapshot[] = [];
   const ids = new Set<string>();
   for (const value of raw.streams) {
-    const stream = readStream(value, settings);
+    const stream = readStream(value, settings, raw.version !== 3);
     if (!stream || ids.has(stream.id)) return unsupported();
     streams.push(stream); ids.add(stream.id);
   }
   const layout = raw.layout;
-  if (raw.version === 2 && !validTiles(layout, ids)) return unsupported();
+  if (raw.version !== 1 && !validTiles(layout, ids)) return unsupported();
   if (typeof raw.currentStreamId === "string" && !ids.has(raw.currentStreamId)) return unsupported();
   if (raw.currentStreamId !== null) streams.find(stream => stream.id === raw.currentStreamId)!.desiredExpanded = true;
+  reconcileGroups(streams, raw.currentStreamId);
   // Maximizing is a view preference: an unknown target degrades to the tiled strip.
   const maximizedStreamId = typeof raw.maximizedStreamId === "string" && ids.has(raw.maximizedStreamId) ? raw.maximizedStreamId : null;
   if (maximizedStreamId !== null) streams.find(stream => stream.id === maximizedStreamId)!.desiredExpanded = true;
@@ -583,7 +690,13 @@ export function decodeDesktopLeafState(value: unknown, settings: PluginSettings)
   return {
     kind: "ready",
     state: {
-      ...(raw.version === 2 ? {version: 2 as const, ...(raw.independentColumns === true && { independentColumns: true as const }), layout: layout as Tile | null} : {version: 1 as const}), streams, currentStreamId: raw.currentStreamId, maximizedStreamId,
+      ...(raw.version === 1 ? { version: 1 as const } : {
+        version: raw.version,
+        ...(raw.version === 3 && raw.legacyRow === true && { legacyRow: true as const }),
+        ...(raw.independentColumns === true && { independentColumns: true as const }),
+        layout: layout as Tile | null,
+      }),
+      streams, currentStreamId: raw.currentStreamId, maximizedStreamId,
       navigation: {
         width: Math.max(NAV_PANE_WIDTH_MIN, Math.min(NAV_PANE_WIDTH_MAX, finite(navigation.width, settings.navPaneWidth))),
         collapsed: typeof navigation.collapsed === "boolean" ? navigation.collapsed : settings.navPaneCollapsed,

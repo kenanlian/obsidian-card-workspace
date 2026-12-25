@@ -1,3 +1,5 @@
+import { compileQuery, queryNeedsMetadata } from "../query";
+import type { QueryGroup } from "../query-types";
 import { filterTaskTrees, DEFAULT_TASK_FILTER, type TaskFilterSpec, type TaskCopyGroup } from "./task-filters";
 import type { App } from "obsidian";
 import type { GroupSpec } from "../card-grouping-settings";
@@ -19,6 +21,7 @@ import type { NoteCardRecord, PipelineSearchInput, TaskCardItem, TaskCardRecord 
 export interface PipelineContext {
   drawPaths?: readonly string[] | null;
   app: App;
+  tree?: QueryGroup;
   filterTags: string[];
   // Workspace-persisted property clauses; applied in folder and box scopes.
   propertyFilters: readonly PropertyFilterClause[];
@@ -46,7 +49,7 @@ export type PipelineStep = (
 ) => NoteCardRecord[];
 
 /** The inputs the file-level browse filters read; shared by the card and task streams. */
-export type BrowseFilterContext = Pick<PipelineContext, "app" | "filterTags" | "propertyFilters">;
+export type BrowseFilterContext = Pick<PipelineContext, "app" | "filterTags" | "propertyFilters" | "tree">;
 
 type BrowseFilterStep = (cards: NoteCardRecord[], context: BrowseFilterContext) => NoteCardRecord[];
 
@@ -98,6 +101,14 @@ export function applyDrawSelection(cards: NoteCardRecord[], context: PipelineCon
     const card = byPath.get(path);
     return card ? [card] : [];
   });
+}
+
+/** Apply a structured file query before legacy shortcuts or search. */
+export function applyQueryFilter(cards: NoteCardRecord[], context: BrowseFilterContext): NoteCardRecord[] {
+  if (!context.tree) return cards;
+  const matches = compileQuery(context.tree);
+  const needsMetadata = queryNeedsMetadata(context.tree);
+  return cards.filter(({ file }) => matches(file, needsMetadata ? context.app.metadataCache.getFileCache(file) : null));
 }
 
 /** Tag filter step — filter cards by metadata tags using AND logic. */
@@ -218,9 +229,9 @@ export function applyPinReorder(
 export function stepsForScope(scope: CardScope, drawActive = false): PipelineStep[] {
   switch (scope.kind) {
     case "folder":
-      return [applyTagFilter, applyPropertyFilter, applySearchFilter, applyPinReorder];
+      return [applyQueryFilter, applyTagFilter, applyPropertyFilter, applySearchFilter, applyPinReorder];
     case "box":
-      return drawActive ? [applyDrawSelection] : [applyTagFilter, applyPropertyFilter, applySearchFilter, applyPinReorder];
+      return drawActive ? [applyDrawSelection] : [applyQueryFilter, applyTagFilter, applyPropertyFilter, applySearchFilter, applyPinReorder];
     case "links":
       return [applySearchFilter, applyPinReorder];
     default: {
@@ -235,6 +246,7 @@ export interface TaskPipelineContext {
   app: App;
   /** Selects the file-level browse filters, exactly as `stepsForScope` does for cards. */
   scope: CardScope;
+  tree?: QueryGroup;
   filterTags: string[];
   propertyFilters: readonly PropertyFilterClause[];
   /** Local task-text query; the task stream never issues indexed full-text queries. */
@@ -266,15 +278,20 @@ export interface TaskPipelineResult {
  * because the task order is the chosen sort, not search relevance.
  */
 export function runTaskPipeline(baseCards: NoteCardRecord[], context: TaskPipelineContext): TaskPipelineResult {
-  let cards = baseCards;
-  for (const step of taskBrowseStepsForScope(context.scope)) {
-    cards = step(cards, context);
-  }
+  const cards = queryFiles(baseCards, context);
   const fileOrderByPath = new Map(baseCards.map((card, index) => [card.path, index]));
   const tasks = expandTaskCards(cards, fileOrderByPath, context.getTaskEntry);
   const filtered = filterTaskTrees(tasks, context.taskFilters ?? DEFAULT_TASK_FILTER, context.today, context.firstDayOfWeek);
   const sorted = applyTaskSort(applyTaskTextFilter(filtered, context.query), context.sort);
   return applyTaskGroupArrangement(sorted, context);
+}
+
+/** Shared file projection for tasks and the query editor count, before search. */
+export function queryFiles(baseCards: NoteCardRecord[], context: BrowseFilterContext & {scope: CardScope}): NoteCardRecord[] {
+  const steps = taskBrowseStepsForScope(context.scope);
+  let cards = baseCards;
+  for (const step of steps) cards = step(cards, context);
+  return cards;
 }
 
 /** Markdown cards only; a card whose entry is not loaded contributes no tasks yet. */
@@ -381,7 +398,7 @@ function taskBrowseStepsForScope(scope: CardScope): BrowseFilterStep[] {
   switch (scope.kind) {
     case "folder":
     case "box":
-      return [applyTagFilter, applyPropertyFilter];
+      return [applyQueryFilter, applyTagFilter, applyPropertyFilter];
     case "links":
       return [];
     default: {

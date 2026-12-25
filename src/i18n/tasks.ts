@@ -32,12 +32,14 @@ export interface TaskEditorStrings {
 }
 /** Task stream in the card panel: toolbar toggle, task cards, states, and task actions. */
 export interface TaskViewStrings {
-  /** Label of the cards/tasks switcher group. */
+  /** Label of the view mode menu. */
   switcherLabel: string;
   /** Label of the card-view mode option. */
   cards: string;
-  /** Label of the cards/tasks toggle; its pressed state shows the active stream. */
+  /** Label of the task view option. */
   toggle: string;
+  query: string;
+  queryConditions: string;
   searchPlaceholder: string;
   sortFields: { due: string; created: string; done: string; file: string; text: string };
   building: string;
@@ -114,6 +116,8 @@ export const taskStrings: Record<"en" | "zh" | "ru", TaskStrings> = {
       switcherLabel: "View mode",
       cards: "Card view",
       toggle: "Task view",
+      query: "Query view",
+      queryConditions: "Query conditions",
       searchPlaceholder: "Filter tasks",
       sortFields: { due: "Due date", created: "Created date", done: "Completed date", file: "File", text: "Task text" },
       building: "Reading tasks...",
@@ -173,6 +177,8 @@ export const taskStrings: Record<"en" | "zh" | "ru", TaskStrings> = {
       switcherLabel: "视图模式",
       cards: "卡片视图",
       toggle: "任务视图",
+      query: "查询视图",
+      queryConditions: "查询条件",
       searchPlaceholder: "筛选任务",
       sortFields: { due: "截止日期", created: "创建日期", done: "完成日期", file: "文件", text: "任务内容" },
       building: "正在读取任务…",
@@ -232,6 +238,8 @@ export const taskStrings: Record<"en" | "zh" | "ru", TaskStrings> = {
       switcherLabel: "Режим просмотра",
       cards: "Карточки",
       toggle: "Задачи",
+      query: "Запрос",
+      queryConditions: "Условия запроса",
       searchPlaceholder: "Фильтр задач",
       sortFields: { due: "Сроку", created: "Дате создания", done: "Дате выполнения", file: "Файлу", text: "Тексту задачи" },
       building: "Чтение задач...",

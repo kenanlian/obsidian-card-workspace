@@ -1,38 +1,39 @@
-import { Menu, TFile, TFolder } from "obsidian";
+import { Menu, TFile } from "obsidian";
 import { CompatConfirmationModal } from "../modals/compat-modal";
 import type { UiStrings } from "../../i18n";
 import { normalizeGroupSpec } from "../../card-grouping-settings";
-import { normalizePropertyFilterClauses } from "../../property-filter-settings";
+import { fromSimple, queryEffective, queryRelative } from "../../query";
+import type { QueryGroup } from "../../query-types";
+import { localDrawDate } from "../box-draw";
 import {
   addManualPaths,
-  addRuleToBox,
+  addQueryToBox,
   createCardBox,
   deleteCardBox,
   duplicateCardBox,
   findCardBox,
   getBoxMembershipSignature,
+  mergeBoxConfiguration,
   removeMemberFromBox,
+  removeMembersFromBox,
   renameCardBox,
   restoreExcludedPaths,
-  translateBrowseScopeToRule,
   upsertCardBox,
-  type BrowseScope,
 } from "../card-boxes";
-import { isBoxMember, matchesRule } from "../card-box-membership";
+import { boxQuery, compileBoxQuery, isBoxMember } from "../card-box-membership";
 import { createFileVisibilityPolicy } from "../../file-visibility";
 import { pruneFavoriteBoxes } from "../favorites";
 import { BoxConfigModal } from "../modals/BoxConfigModal";
 import { BoxNameModal } from "../modals/BoxNameModal";
 import { createModalGroup } from "../modals/modal-layout";
 import type { BoxSummary } from "../panel-model";
-import { createBoxScope, isBoxScope, scopeDisplayPath, resolveBrowseIncludeSubfolders, type CardScope } from "../scope";
+import { createBoxScope, isBoxScope, scopeDisplayPath, type CardScope } from "../scope";
 import { resolveSourceCapabilities } from "../source-capabilities";
-import type { CardBoxDefinition, FolderSelectionRequest, Rule, SelectionResult } from "../types";
+import type { CardBoxDefinition, FolderSelectionRequest, SelectionResult } from "../types";
 import type { ViewContext } from "../view-context";
-import { getBrowseFilter, getStreamViewConfig } from "../stream-browse-state";
+import { getBrowseFilter, getQueryTree, getStreamViewConfig } from "../stream-browse-state";
 import {
   deriveDefaultBoxNameFromBrowseScope,
-  describeBoxRule,
   stripCardFileExtension,
 } from "./box-action-helpers";
 
@@ -43,7 +44,7 @@ export interface BoxActionsDeps {
   getSelectedPaths: () => Set<string>;
   getOrderedVisiblePaths: () => string[];
   isMouseEventLike: (event: unknown) => event is MouseEvent;
-  resolveFolderFromUiPath: (folderPath: string) => TFolder | null;
+  openBoxQuery?: () => void;
   collectSupportedFiles: (folderPath: string, includeSubfolders: boolean) => TFile[];
   createProgrammaticSelectionRequest: (
     scope: CardScope,
@@ -108,7 +109,8 @@ export class BoxActions {
    */
   countBoxCards(box: CardBoxDefinition): number {
     const signature = getBoxMembershipSignature(box) + createFileVisibilityPolicy(
-      this.deps.context.getApp(), this.deps.context.getSettings().fileVisibility).key;
+      this.deps.context.getApp(), this.deps.context.getSettings().fileVisibility).key
+      + (box.query && queryRelative(box.query) ? localDrawDate(new Date()) : "");
     const cached = this.boxCardCountCache.get(box.id);
     if (cached && cached.signature === signature) {
       return cached.count;
@@ -119,33 +121,35 @@ export class BoxActions {
     return count;
   }
 
-  /**
-   * Resolve the candidate member files for a box: the union of each rule's
-   * folder scope plus manual paths, filtered down to actual box members.
-   * Membership is metadata-based and never gated by search index readiness.
-   */
+  /** Use positive folder bounds when possible. Unbounded expressions
+   * need a vault scan, while an empty box only visits manual members. */
   collectBoxFiles(box: CardBoxDefinition): TFile[] {
+    return this.collectQueryFiles(boxQuery(box), box.manualPaths, box.excludedPaths);
+  }
+
+  private collectQueryFiles(tree: QueryGroup, manualPaths: string[] = [], excludedPaths: string[] = []): TFile[] {
     const app = this.deps.context.getApp();
-    const candidatePaths = new Set<string>();
     const policy = createFileVisibilityPolicy(app, this.deps.context.getSettings().fileVisibility);
-
-    for (const rule of box.rules) {
-      for (const file of this.deps.collectSupportedFiles(rule.folder, rule.includeSubfolders)) {
-        candidatePaths.add(file.path);
-      }
-    }
-    for (const path of box.manualPaths) {
-      candidatePaths.add(path);
-    }
-
+    const query = compileBoxQuery(app, tree);
+    const manual = new Set(manualPaths);
+    const excluded = new Set(excludedPaths);
+    const seen = new Set<string>();
     const files: TFile[] = [];
-    for (const path of candidatePaths) {
-      const file = app.vault.getAbstractFileByPath(path);
-      if (file instanceof TFile && policy.accepts(file) && isBoxMember(app, path, box)) {
+    function collect(file: TFile): void {
+      if (seen.has(file.path)) return;
+      seen.add(file.path);
+      if (policy.accepts(file) && (manual.has(file.path) || (!excluded.has(file.path) && query.matches(file)))) {
         files.push(file);
       }
     }
-
+    for (const folder of query.folders) {
+      for (const file of this.deps.collectSupportedFiles(folder.path, folder.includeSubfolders)) collect(file);
+    }
+    for (const path of manual) {
+      if (seen.has(path)) continue;
+      const file = app.vault.getAbstractFileByPath(path);
+      if (file instanceof TFile) collect(file);
+    }
     return files;
   }
 
@@ -190,19 +194,17 @@ export class BoxActions {
     }));
   }
 
-  getBrowseScope(): BrowseScope {
-    const scope = this.deps.context.store.getScope();
-    const settings = this.deps.context.getSettings();
-    return {
-      folder: scopeDisplayPath(scope),
-      includeSubfolders: resolveBrowseIncludeSubfolders(scope, settings.includeSubfolders),
-      tags: [...getBrowseFilter(this.deps.context).tags],
-      properties: normalizePropertyFilterClauses(getBrowseFilter(this.deps.context).properties),
-    };
+  private currentQuery(): QueryGroup {
+    const tree = getQueryTree(this.deps.context);
+    // Empty browse means the whole vault. An empty box is manual-only.
+    return queryEffective(tree) ? structuredClone(tree)
+      : fromSimple({ tags: [], properties: [] }, { path: "", includeSubfolders: true });
   }
 
-  describeRule(rule: Rule): string {
-    return describeBoxRule(this.strings, rule);
+  private async editBoxQuery(boxId: string): Promise<void> {
+    if (this.getActiveBox()?.id !== boxId) await this.enterBoxScope(boxId);
+    else this.deps.returnToCardsViewIfSinglePane();
+    if (this.getActiveBox()?.id === boxId) this.deps.openBoxQuery?.();
   }
 
   handleBoxCommand(detail: { command?: unknown; boxId?: unknown }): void {
@@ -245,6 +247,9 @@ export class BoxActions {
         return;
       case "add-scope-to-box":
         this.addScopeToBox(boxId);
+        return;
+      case "edit-query":
+        if (boxId) void this.editBoxQuery(boxId);
         return;
       case "configure":
         this.openBoxConfig(boxId ?? this.getActiveBox()?.id ?? null);
@@ -327,9 +332,9 @@ export class BoxActions {
 
   openSaveScopeAsBoxModal(): void {
     const strings = this.strings.box;
-    const rule = translateBrowseScopeToRule(this.getBrowseScope());
+    const query = this.currentQuery();
     const group = normalizeGroupSpec(getStreamViewConfig(this.deps.context).group);
-    const hitCount = this.countRuleQualifiedFiles(rule);
+    const hitCount = this.collectQueryFiles(query).length;
     new BoxNameModal(this.deps.context.getApp(), {
       strings: this.strings,
       title: strings.saveScopeTitle,
@@ -338,7 +343,7 @@ export class BoxActions {
       previewText: strings.hitCountPreview(hitCount),
       onSubmit: async (name) => {
         const settings = this.deps.context.getSettings();
-        const box = createCardBox(name, settings.boxes, { rules: [rule], group });
+        const box = createCardBox(name, settings.boxes, { query, group });
         await this.persistBoxes(upsertCardBox(settings.boxes, box));
         await this.enterBoxScope(box.id);
       },
@@ -346,14 +351,11 @@ export class BoxActions {
   }
 
   private deriveDefaultBoxNameFromScope(): string {
-    return deriveDefaultBoxNameFromBrowseScope(this.getBrowseScope());
-  }
-
-  private countRuleQualifiedFiles(rule: Rule): number {
-    const files = this.deps.collectSupportedFiles(rule.folder, rule.includeSubfolders);
-    if (rule.tags.length === 0 && rule.properties.length === 0) return files.length;
-    const app = this.deps.context.getApp();
-    return files.filter((file) => matchesRule(app, file.path, rule)).length;
+    const context = this.deps.context;
+    return deriveDefaultBoxNameFromBrowseScope({
+      folder: scopeDisplayPath(context.store.getScope()),
+      tags: getBrowseFilter(context).tags,
+    });
   }
 
   canAddScopeToBox(): boolean {
@@ -411,8 +413,8 @@ export class BoxActions {
     if (box === null) {
       return;
     }
-    const rule = translateBrowseScopeToRule(this.getBrowseScope());
-    void this.persistBoxes(upsertCardBox(settings.boxes, addRuleToBox(box, rule)));
+    const query = this.currentQuery();
+    void this.persistBoxes(upsertCardBox(settings.boxes, addQueryToBox(box, query)));
   }
 
   openBoxConfig(boxId: string | null): void {
@@ -425,8 +427,6 @@ export class BoxActions {
       box,
       visiblePropertyKeys: settings.visiblePropertyKeys,
       strings: this.strings,
-      describeRule: (rule) => this.describeRule(rule),
-      isRuleFolderMissing: (rule) => this.deps.resolveFolderFromUiPath(rule.folder) === null,
       describeMemberPath: (path) => stripCardFileExtension(path.slice(path.lastIndexOf("/") + 1)),
       onResetDraw: () => this.deps.resetDraw?.(box.id) ?? Promise.resolve(),
       getDrawStatus: () => {
@@ -437,7 +437,9 @@ export class BoxActions {
       onConfirm: async (nextBox) => {
         const current = this.deps.context.getSettings();
         const live = findCardBox(current.boxes, nextBox.id);
-        if (live) await this.persistBoxes(upsertCardBox(current.boxes, { ...nextBox, drawProgress: live.drawProgress }));
+        if (!live) return;
+        const updated = mergeBoxConfiguration(box, nextBox, live);
+        await this.persistBoxes(upsertCardBox(current.boxes, updated));
       },
     }).open();
   }
@@ -590,11 +592,7 @@ export class BoxActions {
       return;
     }
 
-    let nextBox = box;
-    const app = this.deps.context.getApp();
-    for (const path of selectedPaths) {
-      nextBox = removeMemberFromBox(app, nextBox, path);
-    }
+    const nextBox = removeMembersFromBox(this.deps.context.getApp(), box, selectedPaths);
     if (nextBox === box) {
       return;
     }

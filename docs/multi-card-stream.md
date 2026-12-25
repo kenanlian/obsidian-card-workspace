@@ -1,12 +1,12 @@
-# Desktop card streams and independent panes
+# Desktop card streams and linked browsing
 
-On desktop, one Card Workspace pane can retain several independent card streams with one shared source navigation. Phones and tablets keep the existing single-stream interface.
+On desktop, one Card Workspace pane can retain several card streams with one shared source navigation. Phones and tablets keep the existing single-stream interface.
 
 ## Create and identify streams
 
 A pane keeps the original two-column layout: source navigation on the left, card streams on the right. Each stream's own toolbar shows its title; clicking the title opens the stream menu. There is no separate stream list or workspace bar.
 
-**New card stream** opens the vault root with the global subfolder preference and makes it the current target. The action is available to the right of the task view switch in navigation, in each stream’s title menu, in an empty pane, and from the command palette.
+**New card stream** opens the vault root with the global subfolder preference and makes it the current target. The action is available in navigation, in each stream’s title menu, in an empty pane, and from the command palette.
 
 To open a particular source or duplicate a stream:
 
@@ -16,7 +16,7 @@ To open a particular source or duplicate a stream:
 
 Creating or duplicating a stream adds a 300 px column to the right of the target and selects it. Existing streams keep their displayed widths. The first stream in an empty pane fills the available area. Use **Move stream to…** to choose a stream or group and a side. Groups are labeled with the titles of their members.
 
-New streams start from the source's default arrangement with an empty search and filters. Repeated sources are allowed; default titles add a number to tell copies apart, and **Rename stream** changes only the stream's display name.
+Ordinary new streams start from the source's default arrangement with an empty search and filters. Repeated sources are allowed; default titles add a number to tell copies apart, and **Rename stream** changes only the stream's display name.
 
 ## Select, collapse and compare
 
@@ -35,9 +35,17 @@ Adjacent streams meet edge to edge. A thin line marks each shared edge between e
 
 All streams may be collapsed or closed. With no current target, choosing a navigation source creates a new stream. Closing or moving the last stream leaves an empty pane offering **New card stream**, **Reopen closed stream**, and the navigation toggle. **Reopen closed stream** restores up to ten recently closed streams in the same session. That history is cleared on restart.
 
+## Link streams in the same pane
+
+Open a stream’s title menu and choose the option to create a new linked card stream. It starts in the same view as the original. Switch one stream to [Query view](query-view.md) and another to Card view. Add another linked stream for Task view if useful. Any member can change the shared source, subfolder inclusion, file filters and full-text keywords.
+
+Each member keeps its own view mode, task text, task filters, sort order, grouping, layout and scroll position. Unlink a stream from its title menu to browse independently. Obsidian restores links with the pane. Links stay within a single pane.
+
+在卡片流标题菜单选择「新建卡片流并关联」，新流沿用当前视图。可继续添加关联流，同时查看查询、卡片和任务。组内任一流都可以更改共享的来源、子文件夹范围、文件筛选和全文搜索词。各流独立保留视图模式、任务文字与任务筛选、排序、分组、布局和滚动位置。关联仅在同一窗格内生效，随窗格恢复。选择「解除关联」即可独立浏览。
+
 ## Independent browsing, shared notes
 
-Each stream keeps its own source, subfolder inclusion, search, tag/property filters, card/task mode, sorting, grouping, collapsed groups, task filters and reading position. Changing these controls affects only that stream and does not change the defaults used by other streams or the card box definition.
+Each unlinked stream keeps its own source, subfolder inclusion, search, file conditions, view mode, sorting, grouping, collapsed groups, task filters and reading position. Changing these controls affects only that stream and does not change the defaults used by other streams or the card box definition.
 
 Notes, actual tags/properties, card box members and rules, favorites, icons and appearance remain shared. Folder and links streams share existing global pins. Streams browsing the same card box share its pins. Shared changes update relevant streams without clearing their browsing conditions. Collapsed streams refresh from current data when reopened.
 

@@ -212,6 +212,17 @@ describe("StreamWorkspacePanel", () => {
   await tick();
   expect(target.querySelector(".fce-stream-navigation")?.getAttribute("data-fce-density")).toBe("compact");
  });
+ it("shows the localized chain indicator on linked toolbars and collapsed spines only", async () => {
+  const state = createWorkspace();
+  const linkedLabel = state.labels.linked;
+  state.entries = [entry("one", 0, { linkedLabel }), entry("two", 1), entry("three", 2, { linkedLabel, display: "spine", panelModel: null })];
+  const model = createStreamPanelModel(state);
+  const target = await render({ model });
+  expect(target.querySelectorAll(`[aria-label="${linkedLabel}"]`)).toHaveLength(2);
+  model.setState(createWorkspace());
+  await tick();
+  expect(target.querySelector(`[aria-label="${linkedLabel}"]`)).toBeNull();
+ });
  it("routes the toolbar switcher, close button and collapsed spine to host intents", async () => {
   const state = createWorkspace(); state.entries = state.entries.map((value, index) => index === 2 ? { ...value, display: "spine", width: 28, separator: false, panelModel: null } : value);
   const model = createStreamPanelModel(state), onCommand = vi.fn(), onSelect = vi.fn();
@@ -329,13 +340,23 @@ describe("StreamWorkspacePanel", () => {
   const legacy = mount(FolderCardPanel, { target, props: { panelModel } }); await tick(); expect(target.querySelectorAll(".fce-nav-pane")).toHaveLength(1); expect(target.querySelector(".fce-stream-workspace")).toBeNull(); await unmount(legacy);
   components.push(mount(FolderCardPanel, { target, props: { panelModel, showNavigation: false } })); await tick(); expect(target.querySelector(".fce-nav-pane")).toBeNull(); expect(target.querySelector(".fce-main-pane")).not.toBeNull();
  });
- it("reports each mounted card viewport and clears the automatic work region on teardown", async () => {
+ it("keeps one activity region across query mode changes and releases it on teardown", async () => {
   const target = document.createElement("div"); document.body.append(target);
   const onRegionReady = vi.fn();
-  const component = mount(FolderCardPanel, { target, props: { panelModel: createPanelModel(createInitialPanelState()), showNavigation: false, onRegionReady } });
+  const panelModel = createPanelModel(createInitialPanelState());
+  const component = mount(FolderCardPanel, { target, props: { panelModel, showNavigation: false, onRegionReady } });
   await tick();
   expect(onRegionReady).toHaveBeenCalledTimes(1);
-  expect(onRegionReady).toHaveBeenLastCalledWith(target.querySelector(".fce-list"));
+  const region = target.querySelector(".fce-main-pane");
+  expect(onRegionReady).toHaveBeenLastCalledWith(region);
+  panelModel.mutate(draft => { draft.projection = { ...draft.projection, viewMode: "query" }; });
+  await tick();
+  expect(target.querySelector(".fce-list")).toBeNull();
+  expect(target.querySelector(".fce-main-pane")).toBe(region);
+  panelModel.mutate(draft => { draft.projection = { ...draft.projection, viewMode: "cards" }; });
+  await tick();
+  expect(target.querySelector(".fce-list")).not.toBeNull();
+  expect(onRegionReady).toHaveBeenCalledTimes(1);
   await unmount(component);
   expect(onRegionReady).toHaveBeenCalledTimes(2);
   expect(onRegionReady).toHaveBeenLastCalledWith(null);

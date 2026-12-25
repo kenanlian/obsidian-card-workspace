@@ -1,3 +1,4 @@
+import { fromRules } from "./query";
 import { describe, it, expect } from "vitest";
 import {
   normalizeSettings,
@@ -18,7 +19,7 @@ import {
 } from "./settings-schema";
 import { DEFAULT_GROUP_SPEC } from "./card-grouping-settings";
 import { DEFAULT_TASK_GROUP, DEFAULT_TASK_SORT } from "./task-view-settings";
-import { serializeSettings, type PersistedSettingsV2 } from "./services/SettingsStore";
+import { serializeSettings, type PersistedSettingsV3 } from "./services/SettingsStore";
 
 // ---------------------------------------------------------------------------
 // normalizeSettings — pinnedPaths handling
@@ -227,7 +228,7 @@ describe("normalizeSettings — includeSubfolders and view mode", () => {
     }
     const settings = migrateSettings({ enableHeadingDragInsert: true });
     const document = serializeSettings(settings);
-    expect(document.schemaVersion).toBe(2);
+    expect(document.schemaVersion).toBe(3);
     expect(document.preferences.enableHeadingDragInsert).toBe(true);
     expect(migrateSettings(document).enableHeadingDragInsert).toBe(true);
   });
@@ -288,7 +289,7 @@ describe("navigation expansion settings", () => {
     expect(normalized.expandedTagPaths).toEqual(["personal", "work/ai"]);
   });
 
-  it("threads normalized expansion through v2 serialization and flattening", () => {
+  it("threads normalized expansion through v3 serialization and flattening", () => {
     const document = serializeSettings(normalizeSettings({
       expandedFolderPaths: ["B", "A"],
       expandedTagPaths: ["Z", "a"],
@@ -339,7 +340,7 @@ describe("search preview snippet preference", () => {
   it("round-trips five snippets in preferences with the existing schema", () => {
     const settings = mergeSettings(DEFAULT_SETTINGS, { previewLines: 3, searchPreviewSnippetCount: 5 });
     const document = serializeSettings(settings);
-    expect(document.schemaVersion).toBe(2);
+    expect(document.schemaVersion).toBe(3);
     expect(document.preferences.searchPreviewSnippetCount).toBe(5);
     expect(migrateSettings(document)).toEqual(settings);
   });
@@ -922,7 +923,7 @@ describe("card box rule property clauses", () => {
     });
 
     const restored = migrateSettings(JSON.parse(JSON.stringify(serializeSettings(settings))));
-    expect(restored.boxes[0]?.rules[0]?.properties).toEqual(settings.boxes[0]?.rules[0]?.properties);
+    expect(restored.boxes[0].query).toEqual(fromRules(settings.boxes[0].rules));
     expect(restored.filter.properties).toEqual([{ key: "priority", values: [{ kind: "missing" }] }]);
 
     // A different workspace filter or visible-key set never rewrites baked clauses.
@@ -930,9 +931,9 @@ describe("card box rule property clauses", () => {
       visiblePropertyKeys: ["other"],
       filter: { properties: [{ key: "other", values: [{ kind: "text", value: "x" }] }] },
     });
-    expect(other.boxes[0]?.rules[0]?.properties).toEqual(restored.boxes[0]?.rules[0]?.properties);
-    expect(migrateSettings(serializeSettings(other)).boxes[0]?.rules[0]?.properties)
-      .toEqual(restored.boxes[0]?.rules[0]?.properties);
+    expect(other.boxes[0].query).toEqual(restored.boxes[0].query);
+    expect(migrateSettings(serializeSettings(other)).boxes[0].query)
+      .toEqual(restored.boxes[0].query);
   });
 
   it("strips rule properties under the legacy whitelist while keeping folder/tags/id (route A/V-U)", () => {
@@ -992,7 +993,7 @@ describe("card grouping settings normalization", () => {
   });
   it("defaults a v2 document with no preferences.group to the ungrouped spec", () => {
     const result = migrateSettings({
-      schemaVersion: SETTINGS_SCHEMA_VERSION,
+      schemaVersion: 2,
       preferences: { previewLines: 7 },
     });
     expect(result.group).toEqual(DEFAULT_GROUP_SPEC);
@@ -1103,7 +1104,7 @@ describe("card grouping settings normalization", () => {
 
   it("adds grouping, rule identities, and missing preference defaults when re-serializing a v2 document", () => {
     const persisted = {
-      schemaVersion: SETTINGS_SCHEMA_VERSION,
+      schemaVersion: 2,
       preferences: {
         sort: { field: "name", direction: "asc" },
         includeSubfolders: false,
@@ -1146,8 +1147,10 @@ describe("card grouping settings normalization", () => {
     // Rule identity is written unconditionally: C11's downgrade path re-derives
     // a dropped id and falls back for a dropped name, which presumes both are
     // normally persisted.
+    const { rules, ...box } = persisted.userData.boxes[0];
     expect(serializeSettings(migrateSettings(persisted))).toEqual({
       ...persisted,
+      schemaVersion: 3,
       preferences: {
         ...persisted.preferences,
         iconDefaults: {},
@@ -1206,13 +1209,13 @@ describe("card grouping settings normalization", () => {
         searchHistory: [],
         noteTemplates: [],
         boxes: [{
-          ...persisted.userData.boxes[0],
-          rules: [{
-            ...persisted.userData.boxes[0].rules[0],
+          ...box,
+          query: fromRules([{
+            ...rules[0],
             properties: [],
             id: "r:Projects|true|work",
             name: "",
-          }],
+          }]),
           group: DEFAULT_GROUP_SPEC,
         }],
       },
@@ -1331,7 +1334,7 @@ describe("migrateSettings — V47 schema versions", () => {
 
   it("is idempotent for v2 documents and round-trips through serializeSettings", () => {
     const v2 = {
-      schemaVersion: SETTINGS_SCHEMA_VERSION,
+      schemaVersion: 2,
       leftover: "drop-me",
       preferences: {
         sort: { field: "name", direction: "asc" },
@@ -1357,8 +1360,10 @@ describe("migrateSettings — V47 schema versions", () => {
 
     const once = migrateSettings(v2);
     expect(migrateSettings(once)).toEqual(once);
-    expect(migrateSettings(serializeSettings(once))).toEqual(once);
-    expect(serializeSettings(once).schemaVersion).toBe(2);
+    expect(migrateSettings(serializeSettings(once))).toEqual({
+      ...once, boxes: [{ ...once.boxes[0], query: fromRules([]) }],
+    });
+    expect(serializeSettings(once).schemaVersion).toBe(3);
     expect(serializeSettings(once).workspace.sectionCollapsed).toEqual({
       favorites: true, folders: true, tags: false, properties: false, boxes: true, templates: false, links: false,
     });
@@ -1373,9 +1378,9 @@ describe("migrateSettings — V47 schema versions", () => {
     expect(once.navSectionOrder).toEqual(["properties", "boxes", "tags", "folders", "favorites", "links", "templates"]);
   });
 
-  it("re-serializes a v2 payload to a byte-identical payload", () => {
+  it("produces byte-identical v3 writes after v2 migration", () => {
     const v2 = {
-      schemaVersion: SETTINGS_SCHEMA_VERSION,
+      schemaVersion: 2,
       preferences: {
         sort: { field: "name", direction: "asc" },
         includeSubfolders: false,
@@ -1422,7 +1427,7 @@ describe("migrateSettings — V47 schema versions", () => {
     expect(v1).not.toHaveProperty("searchQuery");
 
     const v2 = migrateSettings({
-      schemaVersion: SETTINGS_SCHEMA_VERSION,
+      schemaVersion: 2,
       leftover: true,
       preferences: { previewLines: 6, unknownPref: 1 },
       workspace: { extra: "nope" },
@@ -1439,14 +1444,14 @@ describe("migrateSettings — V47 schema versions", () => {
       preferences: { navSectionOrder: ["boxes", "boxes", "nope"] },
     });
     expect(loaded.navSectionOrder).toEqual(["properties", "boxes", "favorites", "folders", "tags", "links", "templates"]);
-    expect(serializeSettings(loaded).schemaVersion).toBe(2);
+    expect(serializeSettings(loaded).schemaVersion).toBe(3);
   });
 
   it("fills missing v2 layers from DEFAULT_SETTINGS", () => {
-    expect(migrateSettings({ schemaVersion: SETTINGS_SCHEMA_VERSION })).toEqual(DEFAULT_SETTINGS);
+    expect(migrateSettings({ schemaVersion: 2 })).toEqual(DEFAULT_SETTINGS);
     expect(
       migrateSettings({
-        schemaVersion: SETTINGS_SCHEMA_VERSION,
+        schemaVersion: 2,
         preferences: { previewLines: 7 },
       }),
     ).toEqual({ ...DEFAULT_SETTINGS, previewLines: 7 });
@@ -1543,7 +1548,7 @@ describe("property settings normalization", () => {
     expect(v1.expandedPropertyKeys).toEqual([]);
 
     const oldV2 = migrateSettings({
-      schemaVersion: SETTINGS_SCHEMA_VERSION,
+      schemaVersion: 2,
       preferences: { previewLines: 6 },
       workspace: { filterTags: ["work"] },
     });
@@ -1553,7 +1558,7 @@ describe("property settings normalization", () => {
     expect(oldV2.sectionCollapsed.properties).toBe(false);
 
     const malformedV2 = migrateSettings({
-      schemaVersion: SETTINGS_SCHEMA_VERSION,
+      schemaVersion: 2,
       preferences: { visiblePropertyKeys: "nope" },
       workspace: { filterProperties: { not: "an-array" }, expandedPropertyKeys: 7 },
     });
@@ -1655,9 +1660,9 @@ describe("property settings normalization", () => {
 });
 
 describe("task view settings", () => {
-  it("defaults missing task view preferences without bumping the schema", () => {
+  it("defaults missing task view preferences", () => {
     const settings = normalizeSettings({});
-    expect(SETTINGS_SCHEMA_VERSION).toBe(2);
+    expect(SETTINGS_SCHEMA_VERSION).toBe(3);
     expect(settings.defaultView).toBe("cards");
     expect(settings.taskSort).toEqual(DEFAULT_TASK_SORT);
     expect(settings.taskSort).not.toBe(DEFAULT_TASK_SORT);
@@ -1670,7 +1675,7 @@ describe("task view settings", () => {
     expect(settings.taskDateHideSource).toBe(false);
   });
 
-  it("accepts tasks as a default view and rejects anything else", () => {
+  it("accepts tasks as a default view and rejects unknown values", () => {
     expect(normalizeSettings({ defaultView: "tasks" }).defaultView).toBe("tasks");
     expect(normalizeSettings({ defaultView: "cards" }).defaultView).toBe("cards");
     for (const value of [undefined, null, "task", "Tasks", 1, true]) {
@@ -1720,7 +1725,7 @@ describe("task view settings", () => {
       taskDateHideSource: true,
     });
     const document = serializeSettings(settings);
-    expect(document.schemaVersion).toBe(2);
+    expect(document.schemaVersion).toBe(3);
     expect(document.preferences).toMatchObject({
       defaultView: "tasks",
       taskSort: { field: "text", direction: "desc" },
@@ -1878,7 +1883,7 @@ describe("settings layer manifest (C4)", () => {
 
   it("re-exports SETTINGS_SCHEMA_VERSION from the neutral schema module", () => {
     expect(SETTINGS_SCHEMA_VERSION).toBe(SCHEMA_MODULE_VERSION);
-    expect(SETTINGS_SCHEMA_VERSION).toBe(2);
+    expect(SETTINGS_SCHEMA_VERSION).toBe(3);
   });
 });
 
@@ -1909,7 +1914,7 @@ describe("links preferences", () => {
     const settings = mergeSettings(DEFAULT_SETTINGS, { backlinkSnippetCount: count,
       linksSort: { backlinks: { field: "name", direction: "asc" }, outgoing: { field: "reference-count", direction: "desc" } } });
     const document = serializeSettings(settings);
-    expect(document.schemaVersion).toBe(2);
+    expect(document.schemaVersion).toBe(3);
     expect(migrateSettings(document)).toEqual(settings);
   });
   it("rejects invalid link sort fields and display counts", () => {
@@ -1919,12 +1924,13 @@ describe("links preferences", () => {
   });
 });
 
-describe("non-default v2 round trip per layer (C4)", () => {
+describe("non-default v3 round trip per layer (C4)", () => {
   const statusClause = { key: "status", values: [{ kind: "text" as const, value: "open" }] };
   const inboxBox: PluginSettings["boxes"][number] = {
     id: "box-1",
     name: "Inbox",
     rules: [],
+    query: fromRules([]),
     manualPaths: ["Projects/A.md"],
     excludedPaths: [],
     pinnedPaths: [],
@@ -2012,11 +2018,11 @@ describe("non-default v2 round trip per layer (C4)", () => {
   nonDefault.fileVisibility = "all";
   nonDefault.searchHistory = ["recent"];
 
-  const serialized: PersistedSettingsV2 = serializeSettings(nonDefault);
+  const serialized: PersistedSettingsV3 = serializeSettings(nonDefault);
 
-  // Every manifest key, where its non-default value must appear in the v2
-  // document. `filter` maps to its two serialized workspace arms.
-  const expectations: Array<[label: string, getter: (doc: PersistedSettingsV2) => unknown, expected: unknown]> = [
+  // Every manifest key, where its non-default value must appear in the v3
+  // document. `filter` maps to its serialized workspace fields.
+  const expectations: Array<[label: string, getter: (doc: PersistedSettingsV3) => unknown, expected: unknown]> = [
     ["linksSort", (d) => d.preferences.linksSort, nonDefault.linksSort],
     ["backlinkSnippetCount", (d) => d.preferences.backlinkSnippetCount, "all"],
     ["sort", (d) => d.preferences.sort, { field: "name", direction: "asc" }],
@@ -2091,7 +2097,7 @@ describe("non-default v2 round trip per layer (C4)", () => {
       (d) => d.workspace.sectionCollapsed,
       { favorites: true, folders: true, tags: true, properties: true, boxes: true, templates: false, links: true },
     ],
-    ["boxes", (d) => d.userData.boxes, nonDefault.boxes],
+    ["boxes", (d) => d.userData.boxes, nonDefault.boxes.map(({ rules, ...box }) => box)],
     ["folderSiblingOrders", (d) => d.userData.folderSiblingOrders, { "": ["Projects"] }],
     ["folderDescendingNameSorts", (d) => d.userData.folderDescendingNameSorts, [""]],
     ["navigationSorting", (d) => d.userData.navigationSorting, nonDefault.navigationSorting],
@@ -2138,7 +2144,7 @@ describe("migrateSettings — future schema refusal (C4)", () => {
     let caught: unknown;
     try {
       migrateSettings({
-        schemaVersion: 3,
+        schemaVersion: 4,
         preferences: { futureOnly: { nested: [1] } },
         workspace: { unknownWorkspace: true },
         userData: { boxes: "opaque-future-shape" },
@@ -2149,7 +2155,7 @@ describe("migrateSettings — future schema refusal (C4)", () => {
 
     expect(caught).toBeInstanceOf(UnsupportedSettingsSchemaError);
     const typed = caught as UnsupportedSettingsSchemaError;
-    expect(typed.foundVersion).toBe(3);
+    expect(typed.foundVersion).toBe(4);
     expect(typed.supportedVersion).toBe(SETTINGS_SCHEMA_VERSION);
     expect(typeof typed.message).toBe("string");
   });
@@ -2169,11 +2175,11 @@ describe("migrateSettings — future schema refusal (C4)", () => {
 
   it("still accepts exact v2 documents", () => {
     expect(() => migrateSettings({
-      schemaVersion: SETTINGS_SCHEMA_VERSION,
+      schemaVersion: 2,
       preferences: { previewLines: 7 },
     })).not.toThrow();
     expect(migrateSettings({
-      schemaVersion: SETTINGS_SCHEMA_VERSION,
+      schemaVersion: 2,
       preferences: { previewLines: 7 },
     })).toEqual({ ...DEFAULT_SETTINGS, previewLines: 7 });
   });
@@ -2206,7 +2212,7 @@ describe("quick input visibility", () => {
 });
 
 describe("skipLeadingTags preference", () => {
-  it("defaults safely and round-trips through schema v2", () => {
+  it("defaults safely and round-trips through schema v3", () => {
     for (const skipLeadingTags of [undefined, null, "true", 1]) {
       expect(normalizeSettings({ skipLeadingTags }).skipLeadingTags).toBe(false);
     }

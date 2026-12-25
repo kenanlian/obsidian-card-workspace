@@ -22,9 +22,11 @@ window.renderSidebar = async (device,width) => {
  const cardsGroup=()=>({records,searchMatchCountsByPath:{},sequenceRevision:1,groupRevision:0,extentCount:records.length,groupSegments:[],loading:false,generation:1,hydrationRevision:0,selectedPath:null});
  ${modelCode}
  window.sidebarDrops=[];
+ model.mutate(s=>{s.projection={...s.projection,taskViewAvailable:true,viewMode:'cards'};});
  model.mutate(s=>{s.nav={...s.nav,projection:{...s.nav.projection,rows:[{id:'folder:',kind:'folder',section:'folders',folderPath:'',parentId:null,level:1,positionInSet:1,setSize:1,expandable:false,expanded:false,disabled:false,semanticState:'none',label:'Vault',fullPath:'',count:60,icon:null,directCount:60,recursiveCount:60,recursiveFolderCount:0,menuTarget:{section:'folders',scope:'item',itemId:''}}]}};s.scope={...s.scope,displayPath:'Very long folder name with 中文 and many more words'};s.nav={...s.nav,layoutMode:'single',visible:false,boxSummaries:[{id:'box-1',name:'Reading',cardCount:3}]};});
  const target=document.querySelector('#mount');target.style.width=width+'px';
  component=mount(Panel,{target,props:{panelModel:model,runtimeDevice:device,
+ onViewModeChange:({mode})=>model.mutate(s=>{s.projection={...s.projection,viewMode:mode}}),
  onDropCards:(target,paths)=>window.sidebarDrops.push({target,paths}),
  onToggleNavPane:()=>model.mutate(s=>{s.nav={...s.nav,visible:!s.nav.visible}}),
  onSearchQueryChange:({query})=>model.mutate(s=>{s.search={...s.search,query}}),
@@ -34,7 +36,7 @@ window.renderSidebar = async (device,width) => {
 const browser=await chromium.launch({headless:true});
 const results=[];
 try {
- const page=await browser.newPage({viewport:{width:900,height:800}});
+ const page=await browser.newPage({viewport:{width:900,height:800},hasTouch:true});
  const client=await page.context().newCDPSession(page);
  const errors=[];page.on('pageerror',e=>errors.push(String(e)));
  await page.setContent('<style>body{margin:0;background:#eee}#mount{height:700px;box-sizing:border-box}button{box-sizing:border-box}*{box-sizing:border-box}</style><div id="mount" class="folder-card-view"></div>');
@@ -52,10 +54,25 @@ try {
   });
   assert(!initial.overflow&&!initial.toolbarOverflow,JSON.stringify({device,width,initial}));assert(initial.scopeWidth>0);
   assert(initial.sameRow&&initial.touchTargets,JSON.stringify({device,width,initial}));
-  assert.equal(initial.buttonCount,device==='phone'||width<640?4:7);
+  assert.equal(initial.buttonCount,device==='phone'||width<640?5:7);
   assert.equal(initial.ellipsis,'ellipsis');
   await page.evaluate(()=>{document.body.className='is-phone is-hidden-nav';});
   assert.equal(await page.locator('.fce-header').evaluate(node=>getComputedStyle(node).opacity),'1');
+  const trigger=page.locator('.fce-view-mode-switcher');
+  for(const mode of ['query','tasks','cards']) {
+   await trigger.tap();
+   const slots=page.locator('.fce-view-mode-option');
+   await slots.first().waitFor();
+   const boxes=await slots.evaluateAll(buttons=>buttons.map(b=>b.getBoundingClientRect().toJSON()));
+   assert.equal(boxes.length,3);
+   assert(boxes.every((b,i)=>b.height>=44&&b.width>=44&&b.left>=0&&b.right<=width&&(!i||b.left>=boxes[i-1].right)),JSON.stringify({device,width,boxes}));
+   const pill=await page.locator('.fce-view-mode-switcher .fce-view-mode-pill').boundingBox();
+   assert(pill.width<44&&pill.height<44);
+   await page.locator('.fce-view-mode-option[data-mode="'+mode+'"]').tap();
+   await page.waitForSelector('.fce-view-mode-switcher[data-mode="'+mode+'"]');
+   assert(await page.locator(".fce-header").evaluate(node=>node.scrollWidth<=node.clientWidth), JSON.stringify({device,width,mode}));
+   assert.equal(await slots.count(),0);
+  }
   await page.locator('.fce-toolbar-button').first().click();
   await page.waitForSelector('.fce-shell.is-nav-visible');
   assert.equal(await page.locator('.modal').count(),0);
@@ -100,6 +117,30 @@ try {
   assert.deepEqual(errors,[]);
   results.push({device,width,passed:true});
  }
+ // A detached hover popup may disappear without receiving pointerleave.
+ await page.evaluate(()=>window.renderSidebar('desktop',320));
+ const button=page.locator('.fce-view-mode-switcher');
+ const options=page.locator('.fce-view-mode-option');
+ const slotBounds=()=>options.evaluateAll(items=>items.map(b=>b.getBoundingClientRect().toJSON()));
+ await button.hover();
+ await options.first().waitFor();
+ const before=await slotBounds();
+ await options.last().hover();
+ await page.waitForTimeout(340);
+ assert.deepEqual(await slotBounds(),before);
+ assert.equal(await button.getAttribute('data-mode'),'cards');
+ assert.equal((await options.last().locator('.fce-view-mode-pill').boundingBox()).width,22);
+ await options.last().click();
+ assert.equal(await button.getAttribute('data-mode'),'query');
+ await page.mouse.move(800,700);
+ await button.hover();
+ await options.first().waitFor();
+ await button.focus();
+ await page.keyboard.press('Enter');
+ await page.keyboard.press('ArrowRight');
+ await page.keyboard.press('Enter');
+ assert.equal(await button.getAttribute('data-mode'),'cards');
+ assert.deepEqual(errors,[]);
  const output=process.argv[process.argv.indexOf('--output')+1];
  if(process.argv.includes('--output'))await writeFile(output,JSON.stringify({passed:true,cases:results},null,2)+'\n');
  console.log(JSON.stringify({passed:true,cases:results.length}));

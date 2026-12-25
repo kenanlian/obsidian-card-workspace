@@ -58,29 +58,40 @@ try {
   assert.equal(view.panelModel.getState().cards.records.length, 1);
   assert.equal(view.panelModel.getState().cards.records[0].path, "note.md");
   assert(win.document.querySelector(".fce-card"), "Production Svelte card should be mounted");
-  if (device === "desktop") {
-    const modeSwitcher = win.document.querySelector('.fce-view-mode-switcher[role="radiogroup"]');
-    assert(modeSwitcher, "Stream toolbar renders an accessible view-mode radiogroup");
-    const cardsOption = modeSwitcher.querySelector('.fce-view-mode-pill[data-mode="cards"][role="radio"]');
-    const tasksOption = modeSwitcher.querySelector('.fce-view-mode-pill[data-mode="tasks"][role="radio"]');
-    assert(cardsOption && tasksOption, "View-mode switcher provides cards and tasks radio options");
-    assert.equal(cardsOption.getAttribute("aria-checked"), "true");
-    tasksOption.click();
+  const switcher = () => win.document.querySelector('.fce-view-mode-switcher[aria-haspopup="menu"]');
+  assert.equal(switcher()?.dataset.mode, "cards");
+  for (const mode of ["tasks", "query", "cards"]) {
+    const current = switcher().dataset.mode;
+    switcher().click();
     await new Promise(resolve => win.setTimeout(resolve, 0));
-    assert.equal(tasksOption.getAttribute("aria-checked"), "true");
-    assert.equal(cardsOption.getAttribute("aria-checked"), "false");
-    cardsOption.click();
+    const options = win.document.querySelectorAll('.fce-view-mode-option[role="menuitemradio"]');
+    assert.equal(options.length, 3);
+    assert.equal([...options].find(option => option.getAttribute("aria-checked") === "true")?.dataset.mode, current);
+    [...options].find(option => option.dataset.mode === mode).click();
     await new Promise(resolve => win.setTimeout(resolve, 0));
-    assert.equal(cardsOption.getAttribute("aria-checked"), "true");
-  } else {
-    const toggle = win.document.querySelector('.fce-header button[role="switch"]');
-    assert(toggle, "Mobile toolbar renders the task view switch");
-    assert.equal(toggle.getAttribute("aria-checked"), "false");
-    for (const checked of ["true", "false"]) {
-      toggle.click();
+    assert.equal(switcher()?.dataset.mode, mode);
+    assert.equal(switcher().getAttribute("aria-expanded"), "false");
+    assert.equal(!!win.document.querySelector(".fce-query-editor"), mode === "query");
+    if (mode === "query") {
+      assert.equal(win.document.querySelector(".fce-card, .fce-task-row, .fce-search-input"), null);
+      assert.equal(view.panelModel.getState().cards.records.length, 0);
+      const editor = win.document.querySelector(".fce-query-editor");
+      assert.equal(view.panelModel.getState().queryEditor.count, 1);
+      editor.querySelector(".fce-q-add button").click();
       await new Promise(resolve => win.setTimeout(resolve, 0));
-      assert.equal(toggle.getAttribute("aria-checked"), checked);
+      const tag = editor.querySelector('input[aria-label="Tag"]');
+      tag.value = "nonexistent";
+      tag.dispatchEvent(new win.Event("input", { bubbles: true }));
+      tag.dispatchEvent(new win.FocusEvent("focusout", { bubbles: true }));
+      await view.modules.scopeController.waitForIdle();
+      await new Promise(resolve => win.setTimeout(resolve, 0));
+      assert.equal(view.panelModel.getState().queryEditor.count, 0);
+      editor.querySelector('[aria-label="Undo"]').click();
+      await view.modules.scopeController.waitForIdle();
+      await new Promise(resolve => win.setTimeout(resolve, 0));
+      assert.equal(view.panelModel.getState().queryEditor.count, 1);
     }
+    if (mode === "cards") assert(win.document.querySelector(".fce-card"), "Leaving query view restores cards");
   }
 
   if (device !== "desktop") {

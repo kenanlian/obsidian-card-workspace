@@ -18,6 +18,7 @@
   import type { DefaultViewMode } from "../settings";
   import { buildScopeLabel } from "./scope-label";
   import type { BulkRuntimePanelState, SearchFieldScope, SearchStatus, SearchHistoryCommand, SearchQueryResetSource, SearchResultSort, ToolbarActionPayload } from "./types";
+  import ViewModeSwitcher from "./ViewModeSwitcher.svelte";
   import ToolbarBoxPicker from "./ToolbarBoxPicker.svelte";
   import ToolbarBulkStrip from "./ToolbarBulkStrip.svelte";
   interface BoxCommandPayload {
@@ -194,6 +195,7 @@
   const availableGroupDimensions = $derived(projection.availableGroupDimensions);
   const hasSegments = $derived(projection.groupSegmentCount > 0);
   const taskViewAvailable = $derived(projection.taskViewAvailable ?? false);
+  const queryMode = $derived(projection.viewMode === "query");
   const taskMode = $derived(taskViewAvailable && projection.viewMode === "tasks");
   const taskTools = $derived(strings.tasks.tools);
   const taskFilters: import("./task-filters").TaskFilterSpec = $derived(projection.taskFilters ?? { status: "all" as const, date: null });
@@ -210,7 +212,7 @@
   const searchIndexReadiness = $derived(search.readiness ?? "ready");
   const searchIndexPersistence = $derived(search.persistence ?? "healthy");
   const searchIndexRebuildReason = $derived(search.rebuildReason ?? null);
-  const bulkMode = $derived(bulk.bulkMode);
+  const bulkMode = $derived(!queryMode && bulk.bulkMode);
   const selectedCount = $derived(bulk.selectedCount);
   const bulkAnchorPath = $derived(bulk.bulkAnchorPath);
   const canBulkSelectAll = $derived(bulk.canBulkSelectAll);
@@ -247,7 +249,7 @@
 
   $effect(() => {
     // Close menus whose anchor or source is being replaced, including on unmount.
-    compact; scope.sourceIdentity;
+    compact; scope.sourceIdentity; queryMode;
     const closeTaskPanels = taskMode;
     return () => {
       if (closeTaskPanels) onToolbarAction?.({ action: "task-close-panels" });
@@ -341,7 +343,7 @@
     });
   });
 
-  const drawActive = $derived(!taskMode && (scope.draw?.active ?? false));
+  const drawActive = $derived(!queryMode && !taskMode && (scope.draw?.active ?? false));
   const drawToggleLabel = $derived(drawActive ? boxStrings.drawExit : boxStrings.drawTitle);
   const drawActions = $derived.by((): BulkToolbarOption[] => {
     const draw = scope.draw;
@@ -449,8 +451,9 @@
   // Host-derived paused state (scope.browseFiltersPaused): active workspace filters kept dormant by a non-filterable scope.
   const showFiltersPaused = $derived(scope.browseFiltersPaused ?? false);
   const activeFilters = $derived(scope.browseFilterState?.items ?? []);
+  const queryCount = $derived(drawActive ? 0 : projection.queryConditionCount ?? 0);
   const hasBrowseFilters = $derived(activeFilters.length > 0);
-  const hasSummary = $derived(showRebuilt || showSearchStatus || showFiltersPaused || hasBrowseFilters);
+  const hasSummary = $derived(showRebuilt || showSearchStatus || showFiltersPaused || hasBrowseFilters || queryCount > 0);
 
   function applyIcon(node: HTMLElement, iconName: string): { update: (nextIconName: string) => void } {
     setIcon(node, iconName);
@@ -722,6 +725,9 @@
         <button type="button" class="fce-toolbar-scope fce-stream-switcher {isLinksMode ? 'is-links' : isBoxMode ? 'is-box' : ''}"
           aria-haspopup="menu" onclick={(event) => onStreamMenu?.(event.currentTarget)} use:applyTooltip={streamTooltip}>
           <span class="fce-sr-only">{stream.switcherLabel}: </span>
+          {#if stream.linkedLabel}
+            <span class="fce-stream-switcher-icon" role="img" aria-label={stream.linkedLabel} use:applyIcon={"link"} use:applyTooltip={stream.linkedLabel}></span>
+          {/if}
           <span class="fce-toolbar-scope-text">{streamLabel}</span>
           <span class="fce-stream-switcher-icon" aria-hidden="true" use:applyIcon={"chevron-down"}></span>
         </button>
@@ -731,59 +737,12 @@
           <span class="fce-toolbar-scope-text">{scopeText}</span>
         </div>
       {/if}
-      {#if taskViewAvailable && runtimeDevice !== "desktop"}
-        <button
-          type="button"
-          role="switch"
-          class="fce-view-mode-toggle"
-          aria-label={strings.tasks.view.toggle}
-          aria-checked={taskMode}
-          onclick={() => onViewModeChange?.({ mode: taskMode ? "cards" : "tasks" })}
-          use:applyTooltip={strings.tasks.view.toggle}
-        >
-          <span class="fce-view-mode-icon" aria-hidden="true" use:applyIcon={"list-checks"}></span>
-          <span class="fce-mode-switch" aria-hidden="true"></span>
-        </button>
-      {:else if taskViewAvailable}
-        <div class="fce-view-mode-switcher" role="radiogroup" aria-label={strings.tasks.view.switcherLabel}>
-          <button
-            type="button"
-            role="radio"
-            class="fce-view-mode-pill"
-            class:is-active={!taskMode}
-            data-mode="cards"
-            aria-label={strings.tasks.view.cards}
-            aria-checked={!taskMode}
-            onclick={() => onViewModeChange?.({ mode: "cards" })}
-            use:applyTooltip={strings.tasks.view.cards}
-          >
-            <span class="fce-view-mode-pill-icon" aria-hidden="true">
-              <svg width="9" height="9" viewBox="0 0 10 10" fill="none">
-                <rect x="1.2" y="1.4" width="7.6" height="3.1" rx="0.9" fill="currentColor"></rect>
-                <rect x="1.2" y="5.6" width="7.6" height="3.1" rx="0.9" fill="currentColor" opacity="0.7"></rect>
-              </svg>
-            </span>
-          </button>
-          <button
-            type="button"
-            role="radio"
-            class="fce-view-mode-pill"
-            class:is-active={taskMode}
-            data-mode="tasks"
-            aria-label={strings.tasks.view.toggle}
-            aria-checked={taskMode}
-            onclick={() => onViewModeChange?.({ mode: "tasks" })}
-            use:applyTooltip={strings.tasks.view.toggle}
-          >
-            <span class="fce-view-mode-pill-icon" aria-hidden="true">
-              <svg width="9" height="9" viewBox="0 0 10 10" fill="none">
-                <path d="M1.8 5.2L4 7.4L8.3 2.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path>
-              </svg>
-            </span>
-          </button>
-        </div>
+      {#if taskViewAvailable}
+        <ViewModeSwitcher mode={projection.viewMode ?? "cards"} labels={strings.tasks.view}
+          mobile={runtimeDevice !== "desktop"} {onViewModeChange} />
       {/if}
       <div class="fce-toolbar-actions">
+        {#if !queryMode}
         {#if taskMode}
           <button type="button" class="clickable-icon fce-toolbar-button" class:is-selected={taskFilters.status !== "all"} aria-label={taskTools.status} onclick={event => taskAction("task-status", event)} use:applyIcon={"list-filter"} use:applyTooltip={taskTools.status}></button>
           <button type="button" class="clickable-icon fce-toolbar-button" class:is-selected={taskFilters.date !== null} aria-label={taskTools.date} onclick={event => taskAction("task-date-filter", event)} use:applyIcon={"calendar-range"} use:applyTooltip={taskTools.date}></button>
@@ -947,6 +906,7 @@
             use:applyTooltip={toolbarStrings.actions.more}
           ></button>
         {/if}
+        {/if}
         {#if stream?.closable}
           <button type="button" class="clickable-icon fce-toolbar-button fce-stream-close" aria-label={stream.closeLabel}
             onclick={() => onStreamClose?.()} use:applyIcon={"x"} use:applyTooltip={stream.closeLabel}></button>
@@ -955,7 +915,7 @@
     </div>
   </div>
 
-  {#if searchExpanded}
+  {#if !queryMode && searchExpanded}
     <div class="fce-toolbar-search-row {bulkMode ? 'is-bulk-mode' : ''}" class:is-draw-mode={drawActive}>
       <div class="fce-toolbar-search" role="search" bind:this={searchControlEl}
         onfocusout={handleSearchFocusOut}>
@@ -1040,7 +1000,7 @@
       <button type="button" class="clickable-icon fce-clear-browse-filters" aria-label={taskTools.clear} use:applyTooltip={taskTools.clear} onclick={() => emitToolbarAction("task-clear-filters")} use:applyIcon={"filter-x"}></button>
     </div>
   {/if}
-  {#if hasSummary}
+  {#if !queryMode && hasSummary}
     <div class="fce-toolbar-content-row {bulkMode ? 'is-bulk-mode' : ''}" class:is-draw-mode={drawActive}>
       <div class="fce-toolbar-content">
         {#if showSearchStatus}
@@ -1050,6 +1010,16 @@
           {/if}
         {:else if showRebuilt}
           <span class="fce-toolbar-summary-segment fce-search-status" role="status" use:observeRebuildMessage>{toolbarStrings.searchStatus.rebuilt}</span>
+        {/if}
+        {#if queryCount > 0}
+          <button type="button" class="fce-filter-chip fce-query-summary" onclick={() => onViewModeChange?.({ mode: "query" })}>
+            {strings.tasks.view.queryConditions} · {queryCount}
+          </button>
+          {#if !hasBrowseFilters}
+            <button type="button" class="clickable-icon fce-clear-browse-filters" aria-label={toolbarStrings.clearBrowseFilters}
+              use:applyTooltip={toolbarStrings.clearBrowseFilters}
+              onclick={() => emitToolbarAction("clear-browse-filters")} use:applyIcon={"filter-x"}></button>
+          {/if}
         {/if}
         {#if hasBrowseFilters}
           <div class="fce-active-filters">

@@ -1,4 +1,5 @@
 import type { App, TFile } from "obsidian";
+import type { QueryGroup, QueryNode } from "../query-types";
 import { getFileTags } from "./metadata-utils";
 import { normalizeTagPath, renameTagPathPrefix, tagPathIsOrUnder } from "./tag-tree";
 import type { CardBoxDefinition, FavoriteEntry, Rule } from "./types";
@@ -26,7 +27,35 @@ export interface TagManagementScan {
 export interface TagReferenceSnapshot {
   favorites: FavoriteEntry[];
   filterTags: string[];
+  filterTree?: QueryGroup;
   boxes: CardBoxDefinition[];
+}
+
+function queryTagCount(tree: QueryGroup | undefined, tag: string): number {
+  if (!tree) return 0;
+  let count = 0;
+  for (const child of tree.children) {
+    if (child.kind === "group") count += queryTagCount(child, tag);
+    else if (child.kind === "tag" && (child.operator === "has" || child.operator === "lacks")
+      && tagPathIsOrUnder(child.tag, tag)) count++;
+  }
+  return count;
+}
+
+/** Only has/lacks carry a tag reference. Keep even an empty group so its
+ * identity survives deletion and an empty box stays manual-only. */
+export function rewriteQueryTags(tree: QueryGroup, from: string, to: string | null): QueryGroup {
+  const children: QueryNode[] = [];
+  for (const child of tree.children) {
+    if (child.kind === "group") {
+      children.push(rewriteQueryTags(child, from, to));
+    } else if (child.kind === "tag" && (child.operator === "has" || child.operator === "lacks")
+      && tagPathIsOrUnder(child.tag, from)) {
+      if (to !== null) children.push({ ...child, tag: renameTagPathPrefix(child.tag, from, to) ?? child.tag });
+    } else children.push(child);
+  }
+  return children.length !== tree.children.length || children.some((child, index) => child !== tree.children[index])
+    ? { ...tree, children } : tree;
 }
 
 /**
@@ -75,11 +104,17 @@ export function scanTagManagementTargets(
   ).length;
   const filterTagCount = refs.filterTags.filter(
     (filterTag) => tagPathIsOrUnder(filterTag, normalizedTag),
-  ).length;
+  ).length + queryTagCount(refs.filterTree, normalizedTag);
 
   let boxRuleClauseCount = 0;
   const affectedBoxes = new Set<string>();
   for (const box of refs.boxes) {
+    if (box.query) {
+      const count = queryTagCount(box.query, normalizedTag);
+      if (count) affectedBoxes.add(box.id);
+      boxRuleClauseCount += count;
+      continue;
+    }
     for (const rule of box.rules) {
       const matchingClauses = rule.tags.filter((ruleTag) => tagPathIsOrUnder(ruleTag, normalizedTag));
       if (matchingClauses.length > 0) {
@@ -129,6 +164,7 @@ export interface TagReferenceRewrite {
   favorites: FavoriteEntry[];
   favoritesChanged: boolean;
   filterTags: string[];
+  filterTree?: QueryGroup;
   filterChanged: boolean;
   boxes: CardBoxDefinition[];
   boxesChanged: boolean;
@@ -152,6 +188,7 @@ export function rewriteTagReferencesForRename(
       favorites: refs.favorites,
       favoritesChanged: false,
       filterTags: refs.filterTags,
+      filterTree: refs.filterTree,
       filterChanged: false,
       boxes: refs.boxes,
       boxesChanged: false,
@@ -178,7 +215,6 @@ export function rewriteTagReferencesForRename(
   });
   favoritesChanged = !favoriteEntriesEqual(dedupedFavorites, refs.favorites);
 
-  let filterChanged = false;
   const seenFilterTags = new Set<string>();
   const filterTags: string[] = [];
   for (const filterTag of refs.filterTags) {
@@ -189,10 +225,15 @@ export function rewriteTagReferencesForRename(
     seenFilterTags.add(mappedTag);
     filterTags.push(mappedTag);
   }
-  filterChanged = !stringListsEqual(filterTags, refs.filterTags);
+  const filterTree = refs.filterTree && rewriteQueryTags(refs.filterTree, normalizedFrom, normalizedTo);
+  const filterChanged = !stringListsEqual(filterTags, refs.filterTags);
 
   let boxesChanged = false;
   const boxes = refs.boxes.map((box) => {
+    if (box.query) {
+      const query = rewriteQueryTags(box.query, normalizedFrom, normalizedTo);
+      return query === box.query ? box : { ...box, query };
+    }
     let boxTouched = false;
     const rules = box.rules.map((rule) => {
       if (!rule.tags.some((ruleTag) => tagPathIsOrUnder(ruleTag, normalizedFrom))) {
@@ -209,7 +250,8 @@ export function rewriteTagReferencesForRename(
     favorites: favoritesChanged ? dedupedFavorites : refs.favorites,
     favoritesChanged,
     filterTags: filterChanged ? filterTags : refs.filterTags,
-    filterChanged,
+    filterTree,
+    filterChanged: filterChanged || filterTree !== refs.filterTree,
     boxes: boxesChanged ? boxes : refs.boxes,
     boxesChanged,
   };
@@ -256,9 +298,14 @@ export function rewriteTagReferencesForDelete(
   );
 
   const filterTags = refs.filterTags.filter((filterTag) => !tagPathIsOrUnder(filterTag, normalizedTag));
+  const filterTree = refs.filterTree && rewriteQueryTags(refs.filterTree, normalizedTag, null);
 
   let boxesChanged = false;
   const boxes = refs.boxes.map((box) => {
+    if (box.query) {
+      const query = rewriteQueryTags(box.query, normalizedTag, null);
+      return query === box.query ? box : { ...box, query };
+    }
     let boxTouched = false;
     const rules = box.rules.map((rule) => {
       const nextTags = rule.tags.filter((ruleTag) => !tagPathIsOrUnder(ruleTag, normalizedTag));
@@ -276,7 +323,8 @@ export function rewriteTagReferencesForDelete(
     favorites: favorites.length === refs.favorites.length ? refs.favorites : favorites,
     favoritesChanged: favorites.length !== refs.favorites.length,
     filterTags: filterTags.length === refs.filterTags.length ? refs.filterTags : filterTags,
-    filterChanged: filterTags.length !== refs.filterTags.length,
+    filterTree,
+    filterChanged: filterTags.length !== refs.filterTags.length || filterTree !== refs.filterTree,
     boxes: boxesChanged ? boxes : refs.boxes,
     boxesChanged,
   };

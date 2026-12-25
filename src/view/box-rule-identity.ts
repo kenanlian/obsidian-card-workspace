@@ -6,6 +6,12 @@ import {
 } from "../property-filter-settings";
 import { buildPropertyScalarLabel } from "./property-metadata";
 import type { Rule } from "./types";
+import type { QueryGroup } from "../query-types";
+
+/** Projection only. A recursive query cannot be serialized as a legacy rule. */
+export interface BoxGroupingRule extends Rule {
+  query?: QueryGroup;
+}
 
 type RuleContent = Pick<Rule, "folder" | "includeSubfolders" | "tags" | "properties">;
 
@@ -47,7 +53,25 @@ export function describeBoxRule(strings: UiStrings, rule: RuleContent): string {
   return label;
 }
 
-export function resolveRuleLabel(strings: UiStrings, rule: Rule): string {
+/** Recognize the shape produced by fromRules so labels and cache keys
+ * survive the transition to a persisted tree. Never project a partial
+ * expression, such as the first branch of a nested OR. */
+export function legacyRuleContent(group: QueryGroup): RuleContent | undefined {
+  const [folder, ...conditions] = group.children;
+  if (group.operator !== "and" || folder?.kind !== "folder" || folder.operator !== "in") return;
+  const tags: string[] = [];
+  const properties: PropertyFilterClause[] = [];
+  for (const node of conditions) {
+    if (node.kind === "tag" && node.operator === "has") tags.push(node.tag);
+    else if (node.kind === "property" && node.operator === "any") properties.push({ key: node.key, values: node.values });
+    else return;
+  }
+  return { folder: folder.path, includeSubfolders: folder.includeSubfolders, tags, properties };
+}
+
+export function resolveRuleLabel(strings: UiStrings, rule: BoxGroupingRule): string {
   const name = rule.name.trim();
-  return name === "" ? describeBoxRule(strings, rule) : name;
+  if (name) return name;
+  const simple = rule.query ? legacyRuleContent(rule.query) : rule;
+  return simple ? describeBoxRule(strings, simple) : strings.box.queryMatches;
 }

@@ -3,10 +3,9 @@ import { CompatConfirmationModal } from "./compat-modal";
 import { ExtraButtonComponent, setIcon, type App, type Setting, type SettingGroup } from "obsidian";
 import { TIME_GROUP_GRANULARITIES, isTimeGroupDimension, isTimeGroupGranularity, normalizeGroupSpec, type GroupDimension, type GroupOrderBy } from "../../card-grouping-settings";
 import type { UiStrings } from "../../i18n";
-import { normalizePropertyFilterClauses } from "../../property-filter-settings";
 import type { SortDirection, SortField } from "../../settings";
-import type { CardBoxDefinition, CardBoxSortSpec, Rule } from "../types";
-import { removeRuleFromBox, restoreExcludedPaths } from "../card-boxes";
+import type { CardBoxDefinition, CardBoxSortSpec } from "../types";
+import { restoreExcludedPaths } from "../card-boxes";
 import { BOX_GROUP_DIMENSIONS } from "../source-capabilities";
 import { FormModal } from "./FormModal";
 import { addEmptyGroupRow, createModalGroup } from "./modal-layout";
@@ -15,8 +14,6 @@ export interface BoxConfigModalOptions {
   box: CardBoxDefinition;
   visiblePropertyKeys: readonly string[];
   strings: UiStrings;
-  describeRule: (rule: Rule) => string;
-  isRuleFolderMissing: (rule: Rule) => boolean;
   describeMemberPath: (path: string) => string;
   onResetDraw?: () => Promise<void>;
   drawPoolSize?: number;
@@ -38,7 +35,7 @@ const SORT_CHOICES: ReadonlyArray<{
   { value: "name:desc", field: "name", direction: "desc", labelKey: "nameDesc" },
 ];
 
-type BoxConfigSectionId = "rules" | "manual" | "excluded" | "sort" | "group" | "draw";
+type BoxConfigSectionId = "manual" | "excluded" | "sort" | "group" | "draw";
 
 interface BoxConfigSectionOptions {
   heading: string;
@@ -55,12 +52,12 @@ const LIST_PREVIEW_LIMIT = 5;
  * Draft-state configuration modal for a card box.
  *
  * Edits a local draft; nothing is persisted until "Done" is pressed.
- * This is the only place to edit rules, manual members, and removed members.
+ * Query edits are handled by the stream query editor.
  */
 export class BoxConfigModal extends FormModal {
   private readonly options: BoxConfigModalOptions;
   private draft: CardBoxDefinition;
-  private readonly expandedSections = new Set<BoxConfigSectionId>(["rules"]);
+  private readonly expandedSections = new Set<BoxConfigSectionId>(["manual"]);
   private readonly fullLists = new Set<BoxConfigSectionId>();
   private focusSectionAfterRender: BoxConfigSectionId | null = null;
 
@@ -75,11 +72,6 @@ export class BoxConfigModal extends FormModal {
     this.options = options;
     this.draft = {
       ...options.box,
-      rules: options.box.rules.map((rule) => ({
-        ...rule,
-        tags: [...rule.tags],
-        properties: normalizePropertyFilterClauses(rule.properties),
-      })),
       manualPaths: [...options.box.manualPaths],
       excludedPaths: [...options.box.excludedPaths],
       pinnedPaths: [...options.box.pinnedPaths],
@@ -151,7 +143,6 @@ export class BoxConfigModal extends FormModal {
     const strings = this.options.strings.box;
     this.setTitle(strings.configTitle(this.draft.name));
 
-    this.renderRulesGroup();
     this.renderManualGroup();
     this.renderExcludedGroup();
     this.renderSortGroup();
@@ -332,50 +323,6 @@ export class BoxConfigModal extends FormModal {
       });
     });
     refreshVisibility();
-  }
-
-  private renderRulesGroup(): void {
-    const strings = this.options.strings.box;
-    const group = this.renderSection("rules", { heading: strings.rulesHeading, count: this.draft.rules.length, compact: true });
-    if (group === null) return;
-    if (this.draft.rules.length === 0) {
-      addEmptyGroupRow(group, strings.noRules);
-      return;
-    }
-
-    this.visibleListItems("rules", this.draft.rules).forEach((rule, index) => {
-      group.addSetting((setting) => {
-        setting.setName(this.options.describeRule(rule));
-        if (this.options.isRuleFolderMissing(rule)) {
-          setting.setDesc(strings.ruleFolderMissing);
-          setting.setClass("fce-box-config__rule-missing");
-        }
-        setting.addText((text) => {
-          text.inputEl.setAttribute("aria-label", strings.ruleNameLabel);
-          text
-            .setPlaceholder(strings.ruleNamePlaceholder)
-            .setValue(rule.name)
-            .onChange((value) => {
-              this.draft = {
-                ...this.draft,
-                rules: this.draft.rules.map((entry, entryIndex) => (
-                  entryIndex === index ? { ...entry, name: value } : entry
-                )),
-              };
-            });
-        });
-        setting.addExtraButton((button) => {
-          button
-            .setIcon("x")
-            .setTooltip(strings.removeRule)
-            .onClick(() => {
-              this.draft = removeRuleFromBox(this.draft, index);
-              this.render();
-            });
-        });
-      });
-    });
-    this.addShowAllRow("rules", group, this.draft.rules.length);
   }
 
   private renderManualGroup(): void {

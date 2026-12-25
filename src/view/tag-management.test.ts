@@ -1,3 +1,4 @@
+import type { QueryGroup } from "../query-types";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("obsidian", () => ({
@@ -256,5 +257,38 @@ describe("rewriteTagReferencesForDelete", () => {
     expect(result.favoritesChanged).toBe(false);
     expect(result.filterChanged).toBe(false);
     expect(result.boxesChanged).toBe(false);
+  });
+});
+
+describe("recursive tag references", () => {
+  it("counts, renames and removes only tag conditions, preserving nested identities and empty groups", () => {
+    const tree: QueryGroup = {
+      kind: "group", id: "outer", operator: "not", children: [
+        { kind: "group", id: "inner", operator: "or", children: [
+          { kind: "tag", id: "a", tag: "topic/sub", operator: "has" },
+          { kind: "tag", id: "b", tag: "topic", operator: "lacks" },
+        ] },
+        { kind: "tag", id: "c", tag: "topic", operator: "empty" },
+        { kind: "property", id: "d", key: "status", value: "topic", operator: "contains" },
+      ],
+    };
+    const snapshot = refs({ filterTree: tree, boxes: [box({ query: tree })] });
+    expect(scanTagManagementTargets(appWithTagsByPath({}), "topic", snapshot)).toMatchObject({
+      boxRuleClauseCount: 2, affectedBoxCount: 1, filterTagCount: 2,
+    });
+    const renamed = rewriteTagReferencesForRename(snapshot, "topic", "idea");
+    expect(renamed.filterChanged).toBe(true);
+    expect(renamed.boxesChanged).toBe(true);
+    expect(renamed.filterTree).toMatchObject({ children: [
+      { id: "inner", children: [{ id: "a", tag: "idea/sub" }, { id: "b", tag: "idea" }] },
+      tree.children[1], tree.children[2],
+    ] });
+    expect(renamed.boxes[0].query).toEqual(renamed.filterTree);
+    const deleted = rewriteTagReferencesForDelete(renamed, "idea");
+    expect(deleted.filterTree).toMatchObject({ children: [
+      { id: "inner", children: [] }, tree.children[1], tree.children[2],
+    ] });
+    expect(deleted.boxes[0].query).toEqual(deleted.filterTree);
+    expect(rewriteTagReferencesForDelete(snapshot, "unknown").filterTree).toBe(tree);
   });
 });

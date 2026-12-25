@@ -12,7 +12,7 @@ describe("navigation sorting persistence and identities", () => {
       propertyValues: { status: { mode: "manual", order: ['["t","1"]', '["n",1]', '["b",true]'] } },
     } });
     const document = serializeSettings(settings);
-    expect(document.schemaVersion).toBe(2);
+    expect(document.schemaVersion).toBe(3);
     expect(document.userData.navigationSorting).toEqual(settings.navigationSorting);
     expect(migrateSettings(document)).toEqual(settings);
     document.userData.navigationSorting.propertyKeys.order.reverse();

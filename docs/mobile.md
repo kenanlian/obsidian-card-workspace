@@ -1,6 +1,6 @@
 # Mobile usage and validation
 
-Card Workspace 1.4.10 supports desktop, Android and iOS/iPadOS with Obsidian 1.11.4 or later.
+Card Workspace supports desktop, Android and iOS/iPadOS with Obsidian 1.11.4 or later.
 Mobile support is enabled in the manifest. Real-device acceptance of this candidate is
 pending; synthetic host tests establish implementation contracts, not device results.
 
@@ -14,13 +14,14 @@ again in the new leaf; open menus, gestures and bulk selection are not transferr
 
 Phones show one card column and display the current source inside the plugin toolbar.
 The toolbar stays visible even when the main editor uses Obsidian's Auto full screen.
-Phones use a single toolbar row with navigation, the current source, new note, search,
+Tap the current view icon to choose Card view, Task view or [Query view](query-view.md).
+Phones and tablets keep a single stream. In Card view, phones use a single toolbar row with navigation, the current source, new note, search,
 and More actions. Tablets use this compact row when the card pane is narrower than
 640px. More actions contains sorting/grouping, bulk selection and the commands for
 the current folder, card box or links view. During bulk selection, the new-note button
 becomes an explicit exit button; selected counts and bulk operations remain below.
 Navigation switches inside the sidebar, using the same mounted navigation tree; selecting
-a source or filter returns to cards. Tablets use two panes only when the plugin container
+a source or filter returns to the current view. Tablets use two panes only when the plugin container
 is at least 640px and fits the saved navigation width plus 320px for cards. Rotation, split
 view and keyboard resizing update layout without loading the scope again. Cards remain
 virtualized and hydrate on demand. A successful card open in the main workspace collapses
@@ -62,7 +63,7 @@ All workspace settings are vault-local device overrides. Local preferences inclu
 links sort, grouping, subfolders, view type, backlink snippet count, card radius/font/density/
 style, preview and search snippet counts, image mode/fit, navigation counts/order/visibility,
 visible property keys, hover preview size and quick-input size/color/global shortcut.
-The local record is versioned separately from the shared schema-2 document. Initial values
+The local record is versioned separately from the shared schema-3 document. Initial values
 come from existing shared settings; startup does not rewrite them. A real device change
 writes only the local record, and shared saves retain the shared document's initial device
 values. Other preferences and all user data remain shared: card boxes, favorites, pins,
@@ -129,6 +130,10 @@ unverified until separately tested.
 6. Create two equal-name vaults, restart and rename display names; verify cache isolation.
    On multiple devices, change appearance/workspace state and confirm it stays local,
    while card boxes/favorites/pins/templates continue to sync.
+7. Tap the view icon and switch among cards, tasks and queries. Edit a nested condition
+   with the keyboard open, undo and redo, then compare the count with unsearched cards.
+   Check that navigating in Query view keeps the editor open and changing sources clears
+   temporary box filters without changing saved rules.
 
 Automated validation is the complete lint/type/Svelte/production-bundle/Vitest chain.
 Node diagnostics compare the fixed baseline and candidate with the same dependencies,

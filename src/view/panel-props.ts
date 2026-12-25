@@ -136,6 +136,9 @@ export function buildPanelProps(view: PanelHost): PanelCallbackProps {
     onGroupCollapseCommand: (detail: { command?: unknown; key?: unknown }) => {
       view.modules.arrangementActions.onGroupCollapseCommand(detail);
     },
+    onQueryAction: (event: import("../query-types").QueryAction) => {
+      void view.modules.queryEditor.handle(event).catch((error: unknown) => console.warn("Card Workspace query edit failed", error));
+    },
     onViewModeChange: (detail: { mode?: unknown }) => {
       void view.modules.arrangementActions.onViewModeChange(detail);
     },

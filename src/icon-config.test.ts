@@ -46,13 +46,13 @@ describe("content icon identity and resolution", () => {
 });
 
 describe("icon persistence and patch isolation", () => {
-  it("round-trips v2 layers and clears the last override/default with empty maps", async () => {
+  it("round-trips v3 layers and clears the last override/default with empty maps", async () => {
     const save = vi.fn(async () => {});
     const store = new SettingsStore({ load: async () => null, save }); await store.init();
     expect(store.getFlat().iconDefaults).toEqual({});
     await store.updateFlat({ iconDefaults: { folder: heart }, iconOverrides: { [key("file", "a.md")]: sun } });
     const document = serializeSettings(store.getFlat());
-    expect(document.schemaVersion).toBe(2);
+    expect(document.schemaVersion).toBe(3);
     expect(document.preferences.iconDefaults).toEqual({ folder: heart });
     expect(document.userData.iconOverrides).toEqual({ [key("file", "a.md")]: sun });
     expect(migrateSettings(document)).toEqual(store.getFlat());
@@ -73,7 +73,7 @@ describe("icon persistence and patch isolation", () => {
     expect(save.mock.calls[1]![0].preferences.iconDefaults.folder).toEqual(heart);
   });
   it("never writes a future schema", async () => {
-    const save = vi.fn(); const store = new SettingsStore({ load: async () => ({ schemaVersion: 3 }), save });
+    const save = vi.fn(); const store = new SettingsStore({ load: async () => ({ schemaVersion: 4 }), save });
     expect(await store.init()).toBe("unsupported-schema");
     await expect(store.updateFlat({ iconDefaults: { folder: heart } })).rejects.toThrow("Unsupported");
     await store.flushPendingWrites(); expect(save).not.toHaveBeenCalled();

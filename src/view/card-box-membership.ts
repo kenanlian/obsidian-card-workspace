@@ -1,9 +1,8 @@
 import { TFile } from "obsidian";
 import { mapBoxDrawProgress } from "./box-draw";
 import type { App } from "obsidian";
-import { isMarkdownCardKind, resolveCardFileKind } from "./file-kind";
-import { matchesTagFilterFromCache } from "./metadata-utils";
-import { matchesPropertyClauses } from "./property-metadata";
+import { compileQuery, fromRules, queryEffective, queryFolders, queryNeedsMetadata } from "../query";
+import type { QueryGroup, QueryNode } from "../query-types";
 import type { CardBoxDefinition, Rule } from "./types";
 
 /**
@@ -39,70 +38,75 @@ export function inFolderScope(
   return !relative.includes("/");
 }
 
-/**
- * A path matches a rule when it is inside the folder scope AND matches every
- * tag and property clause (AND semantics, identical to the browse filters).
- *
- * Tags and frontmatter are evaluated from a single
- * `metadataCache.getFileCache` read; matching is never gated by the search
- * index readiness state.
- */
-export function matchesRule(app: App, path: string, rule: Rule): boolean {
-  if (!inFolderScope(path, rule.folder, rule.includeSubfolders)) {
-    return false;
-  }
-
-  // Normalized rules always carry `properties`; the fallback keeps stale
-  // unnormalized fixtures evaluating with tags-only semantics.
-  const properties = rule.properties ?? [];
-  if (rule.tags.length === 0 && properties.length === 0) {
-    return true;
-  }
-
-  const file = app.vault.getAbstractFileByPath(path) as TFile | null;
-  if (!file) {
-    return false;
-  }
-
-  // The one cache read, shared by tag and property matching.
-  const cache = app.metadataCache.getFileCache(file);
-  const fileKind = resolveCardFileKind(file);
-  return matchesTagFilterFromCache(cache, rule.tags)
-    && matchesPropertyClauses(
-      properties,
-      fileKind !== null && isMarkdownCardKind(fileKind),
-      cache?.frontmatter ?? null,
-    );
+export function boxQuery(box: CardBoxDefinition): QueryGroup {
+  return box.query ?? fromRules(box.rules);
 }
 
-/**
- * Whether a path is a member of a card box.
- *
- * Member ⟺ `path ∈ manualPaths` OR (`∃ rule: matchesRule` AND `path ∉ excludedPaths`).
- * Manual membership always wins over exclusion.
- */
+
+/** For draw history only, retain a possible member when its metadata cache
+ * is unavailable. A folder mismatch can still disprove membership even
+ * under NOT or when several folder bounds occur inside one AND. */
+function possibleWithoutMetadata(node: QueryNode, path: string, expected = true): boolean {
+  if (node.kind === "folder") {
+    const inside = inFolderScope(path, node.path, node.includeSubfolders);
+    return (inside === (node.operator === "in")) === expected;
+  }
+  if (node.kind !== "group") return true;
+  const children = node.children.filter(child => child.kind !== "group" || queryEffective(child));
+  // NOT means none of the children may match.
+  const target = node.operator === "not" ? !expected : expected;
+  const test = (child: QueryNode) => possibleWithoutMetadata(child, path, target);
+  return (node.operator === "and") === target ? children.every(test) : children.some(test);
+}
+
+/** Unlike a browse filter, a box with no conditions has no automatic members. */
+export function compileBoxQuery(app: App, tree: QueryGroup) {
+  if (!queryEffective(tree)) return { folders: [], matches: () => false };
+  const folders = queryFolders(tree) ?? [{ path: "", includeSubfolders: true }];
+  const needsMetadata = queryNeedsMetadata(tree);
+  const evaluate = compileQuery(tree);
+  return {
+    folders,
+    matches(file: TFile, preserveUnknown = false): boolean {
+      const cache = needsMetadata ? app.metadataCache.getFileCache(file) : null;
+      if (preserveUnknown && needsMetadata && !cache) {
+        return possibleWithoutMetadata(tree, file.path);
+      }
+      return evaluate(file, cache);
+    },
+  };
+}
+
+export function compileBoxPathMatcher(app: App, tree: QueryGroup): (path: string) => boolean {
+  const query = compileBoxQuery(app, tree);
+  if (!query.folders.length) return () => false;
+  return path => {
+    const file = app.vault.getAbstractFileByPath(path) as TFile | null;
+    return !!file && query.matches(file);
+  };
+}
+
+export function matchesRule(app: App, path: string, rule: Rule): boolean {
+  return compileBoxPathMatcher(app, fromRules([rule]))(path);
+}
+
 export function isBoxMember(app: App, path: string, box: CardBoxDefinition): boolean {
-  if (box.manualPaths.includes(path)) {
-    return true;
-  }
-
-  if (box.excludedPaths.includes(path)) {
-    return false;
-  }
-
-  return box.rules.some((rule) => matchesRule(app, path, rule));
+  return box.manualPaths.includes(path)
+    || (!box.excludedPaths.includes(path) && compileBoxPathMatcher(app, boxQuery(box))(path));
 }
 
 /** Prune only authoritative departures; hidden files retain their history. */
 export function reconcileBoxDrawMembership(app: App, box: CardBoxDefinition, changedPath?: string): CardBoxDefinition {
+  if (!box.drawProgress) return box;
+  let query: ReturnType<typeof compileBoxQuery> | undefined;
   const drawProgress = mapBoxDrawProgress(box.drawProgress, path => {
     if (changedPath !== undefined && path !== changedPath) return path;
     const file = app.vault.getAbstractFileByPath(path);
     if (!(file instanceof TFile)) return null;
-    if (!box.manualPaths.includes(path) && box.excludedPaths.includes(path)) return null;
-    if (!box.manualPaths.includes(path) && !app.metadataCache.getFileCache(file)
-      && box.rules.some(rule => inFolderScope(path, rule.folder, rule.includeSubfolders) && (rule.tags.length > 0 || rule.properties.length > 0))) return path;
-    return isBoxMember(app, path, box) ? path : null;
+    if (box.manualPaths.includes(path)) return path;
+    if (box.excludedPaths.includes(path)) return null;
+    query ??= compileBoxQuery(app, boxQuery(box));
+    return query.matches(file, true) ? path : null;
   });
   return drawProgress === box.drawProgress ? box : { ...box, drawProgress };
 }

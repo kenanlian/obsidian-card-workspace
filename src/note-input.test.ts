@@ -11,7 +11,7 @@ describe("note input settings", () => {
     const definition = { ...template, existingNoteInsertPosition: position };
     const settings = mergeSettings(DEFAULT_SETTINGS, { noteTemplates: [definition] });
     const document = serializeSettings(settings);
-    expect(document.schemaVersion).toBe(2);
+    expect(document.schemaVersion).toBe(3);
     expect(document.userData.noteTemplates).toEqual([definition]);
     expect(migrateSettings(document).noteTemplates).toEqual([definition]);
   });
@@ -45,7 +45,7 @@ describe("note input settings", () => {
     expect(migrateSettings({ schemaVersion: 2, preferences: { quickInputGlobalShortcut: 42 } }).quickInputGlobalShortcut).toBe("");
     const settings = mergeSettings(DEFAULT_SETTINGS, { quickInputGlobalShortcut: " Control+Shift+Q " });
     const document = serializeSettings(settings);
-    expect(document.schemaVersion).toBe(2);
+    expect(document.schemaVersion).toBe(3);
     expect(document.preferences.quickInputGlobalShortcut).toBe("Control+Shift+Q");
     expect(document.workspace).not.toHaveProperty("quickInputGlobalShortcut");
     expect(document.userData).not.toHaveProperty("quickInputGlobalShortcut");
@@ -83,7 +83,7 @@ describe("note input settings", () => {
       noteTemplates: [template], quickInput: { folderPath: "Inbox", insertPosition: "start", duplicateTitle: "append" }, sectionCollapsed: { templates: true },
     });
     const document = serializeSettings(settings);
-    expect(document.schemaVersion).toBe(2);
+    expect(document.schemaVersion).toBe(3);
     expect(document.userData.noteTemplates).toEqual([template]);
     expect(document.preferences.quickInput).toEqual(settings.quickInput);
     expect(document.workspace.sectionCollapsed.templates).toBe(true);
@@ -106,7 +106,7 @@ describe("note input settings", () => {
 
 
 describe("template names and storage", () => {
-  it("keeps authored navigation names separate from filenames across v2 persistence", () => {
+  it("keeps authored navigation names separate from filenames across v3 persistence", () => {
     const named = { ...template, name: "  每日记录  " };
     const settings = mergeSettings(DEFAULT_SETTINGS, { noteTemplates: [named], templateStorageFolder: "My Templates" });
     expect(settings.noteTemplates[0]!.name).toBe("每日记录");
@@ -141,7 +141,7 @@ describe("quick input default template", () => {
   it("round trips a stable template ID in preferences and retains temporarily missing registrations", () => {
     const settings = mergeSettings(DEFAULT_SETTINGS, { quickInputTemplateId: " daily " });
     const document = serializeSettings(settings);
-    expect(document.schemaVersion).toBe(2);
+    expect(document.schemaVersion).toBe(3);
     expect(document.preferences.quickInputTemplateId).toBe("daily");
     expect(document.workspace).not.toHaveProperty("quickInputTemplateId");
     expect(document.userData).not.toHaveProperty("quickInputTemplateId");

@@ -1,3 +1,4 @@
+import { rewriteQueryFolders } from "./card-boxes";
 import { taskTreeCount } from "./task-filters";
 import { navigationIconTarget } from "./content-icon-target";
 import { readHistoryScope, type ReadingPositionBridge } from "./scope-history";
@@ -15,13 +16,13 @@ import {
   isBoxScope, isLinksScope,
   resolveScopeFolderPath,
   scopeDisplayPath,
-  scopeIdentity,
+  scopeIdentity, scopesEqual,
   type CardScope,
 } from "./scope";
 import { resolveSourceCapabilities } from "./source-capabilities";
 import { buildBrowseFilterChips, buildBrowseFilterRemovalPatch, type BrowseFilterTarget } from "./browse-filters";
 import type { ViewUpdateIntent } from "./update-intent";
-import { createStreamBrowseState, getBrowseFilter, getBrowseIncludeSubfolders, getStreamViewConfig, type StreamBrowseState } from "./stream-browse-state";
+import { candidateFolders, queryConditionCount, setBrowseFilter, createStreamBrowseState, getBrowseFilter, getBrowseIncludeSubfolders, getStreamViewConfig, type StreamBrowseState } from "./stream-browse-state";
 import type { StreamSnapshot, StreamBrowsingSnapshot } from "./stream-state";
 import type { NavLayoutController } from "./controllers/NavLayoutController";
 import type { LeafPreviewResources } from "./leaf-preview-resources";
@@ -131,7 +132,7 @@ export class CardStreamRuntime implements HoverParent {
       ...(options.snapshot ? { browse: {
         get: () => this.browseState!,
         update: (patch: Partial<StreamBrowseState>) => { this.browseState = { ...this.browseState!, ...patch }; options.onBrowseChange?.(); },
-        reset: (scope: CardScope) => { this.browseState = { ...createStreamBrowseState(scope, this.plugin.getSettings()), filter: this.browseState!.filter }; },
+        reset: (scope: CardScope) => { this.browseState = { ...createStreamBrowseState(scope, this.plugin.getSettings()), viewMode: this.browseState!.viewMode, filter: this.browseState!.filter }; },
       } } : {}),
       onBrowseChange: options.onBrowseChange,
       onMissingScope: () => { this.missing = true; this.publishGroups("scope", "cards"); options.onBrowseChange?.(); },
@@ -224,6 +225,7 @@ export class CardStreamRuntime implements HoverParent {
       cards: this.buildCardsGroup(),
       search: this.buildSearchGroup(),
       projection: this.buildProjectionGroup(),
+      queryEditor: this.buildQueryEditorGroup(),
       bulk: this.buildBulkGroup(),
       nav: this.buildNavGroup(),
       appearance: this.buildAppearanceGroup(),
@@ -270,7 +272,7 @@ export class CardStreamRuntime implements HoverParent {
   async restoreSnapshot(snapshot: StreamSnapshot): Promise<void> {
     if (this.workGate.isClosed) return;
     this.store.setScope(snapshot.scope);
-    this.modules.search.onQueryChange({ query: snapshot.query }); this.modules.search.clearDebounce();
+    this.modules.search.restoreQueries(snapshot.query, snapshot.taskQuery ?? "");
     const result = await this.modules.scopeController.handleScopeSelection(this.modules.scopeController.createProgrammaticSelectionRequest(snapshot.scope, false, "restore"));
     await this.modules.scopeController.waitForIdle();
     if (this.workGate.isClosed) return;
@@ -281,6 +283,33 @@ export class CardStreamRuntime implements HoverParent {
     await this.modules.search.refreshProjection();
     if (!this.workGate.isClosed) this.restoreReadingAnchor();
   }
+  /** Receive only the group's shared choices. Each leaf serializes deliveries per stream. */
+  async applyLinkedBrowsing(snapshot: StreamSnapshot): Promise<void> {
+    if (!this.browseState || this.workGate.isClosed) return;
+    const { scopeController, search } = this.modules;
+    const current = this.cardScope;
+    const filter = snapshot.browse.filter;
+    const reload = !scopesEqual(current, snapshot.scope) || !scopeController.isScopeSettled()
+      || (current.kind === "folder" && JSON.stringify(candidateFolders(current, filter.tree))
+        !== JSON.stringify(candidateFolders(current, this.browseState.filter.tree)));
+    this.store.setLinksPinned(snapshot.linksPinned);
+    const changedSearch = search.getCardQuery() !== snapshot.query;
+    if (changedSearch) search.restoreQueries(snapshot.query, search.getTaskQuery());
+    if (reload) {
+      await scopeController.handleScopeSelection({
+        ...scopeController.createProgrammaticSelectionRequest(snapshot.scope, false, "restore"),
+        stagedFilter: filter,
+      });
+      await scopeController.waitForIdle();
+      return;
+    }
+    this.browseState = { ...this.browseState, filter };
+    if (changedSearch) await search.refreshProjection({ publish: false });
+    if (this.workGate.isClosed || !scopeController.isScopeSettled() || !scopesEqual(current, this.cardScope)) return;
+    this.projectVisibleCards();
+    this.publishGroups("scope", "cards", "search", "projection", "nav", "bulk");
+  }
+
   captureBrowsing(base: StreamSnapshot): StreamBrowsingSnapshot {
     const anchor = this.pendingAnchor ?? this.readingPosition?.capture() ?? null;
     const records = this.modules.projection.getStreamMode() === "tasks" ? this.store.getVisibleTaskCards() : this.store.getVisibleCards();
@@ -288,7 +317,7 @@ export class CardStreamRuntime implements HoverParent {
     const anchorIndex = anchor?.ref.kind === "card-index" ? anchor.ref.index : index >= 0 ? index : base.anchorIndex;
     this.pendingAnchorIndex = anchorIndex;
     return { scope: this.cardScope, browse: this.browseState ?? base.browse,
-      query: this.modules.search.getQuery(), searchFieldScope: this.modules.search.getFieldScope(),
+      query: this.modules.search.getCardQuery(), taskQuery: this.modules.search.getTaskQuery(), searchFieldScope: this.modules.search.getFieldScope(),
       searchSort: this.modules.search.getSort(), searchOpen: this.searchOpen,
       linksPinned: this.store.getLinksPinned(), taskFilters: this.store.getTaskFilters(),
       collapsedGroups: this.modules.groupCollapse.snapshot(), anchor, anchorIndex,
@@ -352,7 +381,7 @@ export class CardStreamRuntime implements HoverParent {
     if (!this.hasLoadedScope() || target.hasLoadedScope()) return true;
     const sourceVersion = this.modules.scopeController.getActiveSelectionVersion();
     const scope = this.getCardScope();
-    const query = this.modules.search.getQuery();
+    const query = this.modules.search.getCardQuery(), taskQuery = this.modules.search.getTaskQuery();
     const anchor = this.readingPosition?.capture();
     const anchors = [...this.historyAnchors];
     // Seed the initial scope before loading so relocating the same source cannot clear filters.
@@ -371,7 +400,7 @@ export class CardStreamRuntime implements HoverParent {
     if (!sourceCurrent()) return false;
     if (targetVersion !== target.modules.scopeController.getActiveSelectionVersion()) return true;
     if (result.action === "rejected_invalid" || !target.hasLoadedScope()) throw new Error("Sidebar scope transfer failed");
-    target.modules.search.onQueryChange({ query });
+    target.modules.search.restoreQueries(query, taskQuery);
     await target.modules.search.refreshProjection();
     if (!sourceCurrent()) return false;
     if (targetVersion !== target.modules.scopeController.getActiveSelectionVersion()) return true;
@@ -410,7 +439,7 @@ export class CardStreamRuntime implements HoverParent {
     return resolveEmptyStateMessage({
       strings: this.strings, query: this.modules.search.getQuery().trim(),
       // Dormant filters never narrow a non-filterable scope, so they must not shape its copy.
-      activeTagCount: capabilities.browseTagFilter ? getBrowseFilter(this.context).tags.length : 0,
+      activeTagCount: capabilities.browseTagFilter ? getBrowseFilter(this.context).tags.length + queryConditionCount(getBrowseFilter(this.context).tree) : 0,
       baseCardCount: this.baseCards.length,
       visibleCardCount: this.visibleRowCount(),
       propertyClauseCount: capabilities.browsePropertyFilter ? getBrowseFilter(this.context).properties.length : 0,
@@ -488,7 +517,7 @@ export class CardStreamRuntime implements HoverParent {
       props: buildPanelProps(this),
     });
 
-    this.stopActivity = this.plugin.runtimeActivity?.observeRegion(this.hostEl.querySelector<HTMLElement>(".fce-list") ?? this.hostEl, this.workGate) ?? null;
+    this.stopActivity = this.plugin.runtimeActivity?.observeRegion(this.hostEl.querySelector<HTMLElement>(".fce-main-pane") ?? this.hostEl, this.workGate) ?? null;
     this.modules.navLayout.refreshFolderTreeState();
     this.modules.hydration.hydrateVisibleCardsOnOpen();
     this.viewEventUnsubscribe?.();
@@ -551,7 +580,7 @@ export class CardStreamRuntime implements HoverParent {
     }
 
     // Bulk operations are unavailable in the task stream.
-    if (typeof action === "string" && action.startsWith("bulk") && this.modules.taskView.isTaskMode()) return;
+    if (typeof action === "string" && action.startsWith("bulk") && this.modules.projection.getStreamMode() !== "cards") return;
 
     if (action === "remove-browse-filter") {
       if (!detail.filter) return;
@@ -564,12 +593,13 @@ export class CardStreamRuntime implements HoverParent {
     if (action === "clear-browse-filters") {
       const capabilities = resolveSourceCapabilities(this.cardScope);
       const filter = getBrowseFilter(this.context);
-      if ((capabilities.browseTagFilter && filter.tags.length > 0)
+      if ((capabilities.browseTagFilter && (filter.tree || filter.tags.length > 0))
         || (capabilities.browsePropertyFilter && filter.properties.length > 0)) {
-        void this.saveViewSettings({ filter: {
+        void setBrowseFilter(this.context, {
+          ...(filter.tree && {tree: undefined}),
           ...(capabilities.browseTagFilter ? { tags: [] } : {}),
           ...(capabilities.browsePropertyFilter ? { properties: [] } : {}),
-        } });
+        });
       }
       return;
     }
@@ -673,6 +703,10 @@ export class CardStreamRuntime implements HoverParent {
     if (this.workGate.isClosed) return;
     if (reason === "settings-change" && this.suppressSettingsUpdate) return;
     this.modules.hoverPreview.applySize();
+    if (getStreamViewConfig(this.context).viewMode === "query" && this.modules.projection.getStreamMode() !== "query") {
+      this.modules.hydration.resetForLoad();
+      this.modules.images.beginLoad();
+    }
     this.modules.images.onSettingsChanged();
     this.modules.boxDraw.sync();
     const effective = !this.modules.scopeController.isScopeSettled() && (intent === "reproject" || intent === "rehydrate") ? "reload" : intent;
@@ -707,6 +741,13 @@ export class CardStreamRuntime implements HoverParent {
   }
 
   handleVaultMutation(event: VaultMutationEvent): VaultMutationResult {
+    if (event.eventType === "rename" && event.isFolder && event.oldPath) {
+      const tree = getBrowseFilter(this.context).tree;
+      if (tree) {
+        const next = rewriteQueryFolders(tree, event.oldPath, event.path);
+        if (next !== tree) void setBrowseFilter(this.context, { tree: next }, {skipViewUpdate: true});
+      }
+    }
     this.modules.boxDraw.reconcile(event);
     this.modules.images.handleVaultMutation(event);
     if (!this.options.navLayout && event.eventType === "rename" && event.isFolder && event.oldPath) {
@@ -747,6 +788,7 @@ export class CardStreamRuntime implements HoverParent {
         state.cards = this.buildCardsGroup();
       }
       state.projection = projectionGroup;
+      if (projectionGroup.viewMode === "query") state.queryEditor = this.buildQueryEditorGroup();
       state.nav = navGroup;
     });
   }
@@ -891,6 +933,7 @@ export class CardStreamRuntime implements HoverParent {
   private buildScopeGroup(): PanelModelState["scope"] {
     const box = this.modules.boxActions.getActiveBox();
     const capabilities = resolveSourceCapabilities(this.cardScope, this.modules.boxDraw.active);
+    const filter = getBrowseFilter(this.context);
     return {
       draw: this.modules.boxDraw.snapshot(),
       displayPath: this.getDisplayFolderPath(),
@@ -902,19 +945,19 @@ export class CardStreamRuntime implements HoverParent {
       sourceIdentity: scopeIdentity(this.cardScope),
       browseTagFilterEnabled: capabilities.browseTagFilter && !this.modules.boxDraw.active,
       browsePropertyFilterEnabled: capabilities.browsePropertyFilter && !this.modules.boxDraw.active,
-      browseFiltersPaused: resolveBrowseFiltersPaused(this.cardScope, getBrowseFilter(this.context)) || this.modules.boxDraw.active && (getBrowseFilter(this.context).tags.length > 0 || getBrowseFilter(this.context).properties.length > 0),
+      browseFiltersPaused: resolveBrowseFiltersPaused(this.cardScope, filter) || this.modules.boxDraw.active && (queryConditionCount(filter.tree) > 0 || filter.tags.length > 0 || filter.properties.length > 0),
       browseFilterState: {
-        items: buildBrowseFilterChips(getBrowseFilter(this.context), capabilities,
-          capabilities.browsePropertyFilter && getBrowseFilter(this.context).properties.length > 0
+        items: buildBrowseFilterChips(filter, capabilities,
+          capabilities.browsePropertyFilter && filter.properties.length > 0
             ? this.modules.property.derivePropertyFacets() : [], this.strings.property),
-        tagCount: capabilities.browseTagFilter ? getBrowseFilter(this.context).tags.length : 0,
+        tagCount: capabilities.browseTagFilter ? filter.tags.length : 0,
         propertyValueCount: capabilities.browsePropertyFilter
-          ? getBrowseFilter(this.context).properties.reduce((count, clause) => count + clause.values.length, 0) : 0,
+          ? filter.properties.reduce((count, clause) => count + clause.values.length, 0) : 0,
         canClearEmptyResult: this.baseCards.length > 0 && this.visibleRowCount() === 0
-          && ((capabilities.browseTagFilter && getBrowseFilter(this.context).tags.length > 0)
-            || (capabilities.browsePropertyFilter && getBrowseFilter(this.context).properties.length > 0)),
+          && ((capabilities.browseTagFilter && (queryConditionCount(filter.tree) > 0 || filter.tags.length > 0))
+            || (capabilities.browsePropertyFilter && filter.properties.length > 0)),
       },
-      supportsIncludeSubfolders: capabilities.supportsIncludeSubfolders,
+      supportsIncludeSubfolders: capabilities.supportsIncludeSubfolders && (!filter.tree || filter.tree.operator === "and" && filter.tree.children.some(n => n.kind === "folder" && n.operator === "in" && this.cardScope.kind === "folder" && this.cardScope.path === n.path)),
       supportsBoxRuleSeeding: capabilities.supportsBoxRuleSeeding,
       ...buildLinksScopeGroupFields(this.cardScope, this.store, this.strings),
     };
@@ -949,6 +992,12 @@ export class CardStreamRuntime implements HoverParent {
     };
   }
 
+  private buildQueryEditorGroup(): PanelModelState["queryEditor"] {
+    if (getStreamViewConfig(this.context).viewMode !== "query") return undefined;
+    return { ...this.modules.queryEditor.panel(this.plugin.navigationMetadataCatalog?.getSnapshot()),
+      language: this.plugin.getUiLanguage() };
+  }
+
   private buildProjectionGroup(): PanelModelState["projection"] {
     const scope = this.store.getScope();
     const { sort, pinnedPaths, group, viewMode, taskSort, taskGroup } = getStreamViewConfig(this.context, scope);
@@ -961,7 +1010,8 @@ export class CardStreamRuntime implements HoverParent {
       availableGroupDimensions: [...capabilities.groupDimensions],
       groupSegmentCount: projection.getGroupSegments().length,
       viewMode, taskSort, taskGroup, taskViewAvailable: capabilities.taskView,
-    }), taskFilters: this.store.getTaskFilters(), taskDateLabel: this.modules.taskFilters.getDateLabel(true), taskDateTooltip: this.modules.taskFilters.getDateLabel() };
+    }), queryConditionCount: capabilities.browseTagFilter ? queryConditionCount(getBrowseFilter(this.context).tree) : 0,
+      taskFilters: this.store.getTaskFilters(), taskDateLabel: this.modules.taskFilters.getDateLabel(true), taskDateTooltip: this.modules.taskFilters.getDateLabel() };
   }
 
   private buildBulkGroup(): PanelModelState["bulk"] {
@@ -1034,6 +1084,8 @@ export class CardStreamRuntime implements HoverParent {
     if (groups.includes("cards")) this.modules?.images.notifyTextReady();
     if (groups.includes("cards") || groups.includes("projection") || groups.includes("search")) this.modules?.timeGroup.sync();
     const uniqueGroups = new Set(groups);
+    if ((uniqueGroups.has("projection") || uniqueGroups.has("nav")) &&
+      (this.panelModel.getState().queryEditor || this.modules?.projection.getStreamMode() === "query")) uniqueGroups.add("queryEditor");
     this.panelModel.batch((state) => {
       for (const group of uniqueGroups) {
         switch (group) {
@@ -1051,6 +1103,9 @@ export class CardStreamRuntime implements HoverParent {
             break;
           case "search":
             state.search = this.buildSearchGroup();
+            break;
+          case "queryEditor":
+            state.queryEditor = this.buildQueryEditorGroup();
             break;
           case "projection":
             state.projection = this.buildProjectionGroup();
@@ -1102,7 +1157,9 @@ export class CardStreamRuntime implements HoverParent {
 
     // The scope load clears browse filters when the destination commits.
     if (this.context.browse) {
-      await this.modules.scopeController.moveScopeToFolder(path);
+      const controller = this.modules.scopeController;
+      await controller.handleScopeSelection(controller.createProgrammaticSelectionRequest(
+        createFolderScope(path, getBrowseIncludeSubfolders(this.context)), false, "panel-picker"));
     } else await this.plugin.selectFolderByPath(path, "panel-picker");
   }
 
@@ -1115,6 +1172,17 @@ export class CardStreamRuntime implements HoverParent {
       return;
     }
 
+    const tree = getBrowseFilter(this.context).tree;
+    const scope = this.cardScope;
+    if (tree && scope.kind === "folder") {
+      const includeSubfolders = detail.value;
+      const folder = tree.children.find(node => node.kind === "folder" && node.operator === "in" && node.path === scope.path);
+      if (tree.operator === "and" && folder?.kind === "folder" && folder.includeSubfolders !== includeSubfolders) {
+        await this.modules.queryEditor.handle({ action: "edit", section: "browse",
+          tree: { ...tree, children: tree.children.map(node => node === folder ? { ...folder, includeSubfolders } : node) } });
+      }
+      return;
+    }
     if ((this.context.browse && this.cardScope.kind === "folder" ? this.cardScope.includeSubfolders : this.plugin.getSettings().includeSubfolders) === detail.value) {
       return;
     }

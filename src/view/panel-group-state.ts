@@ -30,7 +30,7 @@ export function buildCardsPanelGroup(input: {
   pendingTaskStatuses?: Record<string, boolean>;
 }): PanelModelState["cards"] {
   const streamMode = input.streamMode ?? "cards";
-  const records = streamMode === "tasks" ? [] : [...input.records];
+  const records = streamMode !== "cards" ? [] : [...input.records];
   return {
     records,
     searchMatchCountsByPath: { ...input.searchMatchCountsByPath },
@@ -81,7 +81,7 @@ export function buildProjectionPanelGroup(input: {
     // Retained as a compatibility field; facets are only published with the
     // complete scope commit, so the panel has no pending metadata phase.
     metadataStatus: "ready",
-    viewMode: input.viewMode === "tasks" ? "tasks" : "cards",
+    viewMode: input.viewMode ?? "cards",
     taskSort: input.taskSort ? normalizeTaskSortSpec(input.taskSort) : { ...DEFAULT_TASK_SORT },
     taskGroup: input.taskGroup ? normalizeTaskGroupSpec(input.taskGroup) : { ...DEFAULT_TASK_GROUP },
     taskViewAvailable: input.taskViewAvailable ?? false,

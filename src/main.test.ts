@@ -3841,7 +3841,7 @@ describe("CardWorkspacePlugin metadata event bus", () => {
 
 describe("CardWorkspacePlugin unsupported settings schema (C4)", () => {
   const futureDocument = {
-    schemaVersion: 3,
+    schemaVersion: 4,
     preferences: { futureOnly: { nested: [1] } },
     workspace: { unknownWorkspace: true },
     userData: { boxes: "opaque-future-shape" },

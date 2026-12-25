@@ -6,6 +6,7 @@
   import type { CardImageState } from "../images/types";
   import { DEFAULT_GROUP_SPEC } from "../card-grouping-settings";
   import { getUiStrings } from "../i18n";
+  import QueryEditor from "./QueryEditor.svelte";
   import Toolbar from "./Toolbar.svelte";
   import type { AttachSearchHistorySuggest } from "./search-history-suggest";
   import NavigationPane from "./NavigationPane.svelte";
@@ -146,6 +147,7 @@
     onSortChange?: (payload: SortChangePayload) => void;
     onGroupChange?: (payload: GroupChangePayload) => void;
     onGroupCollapseCommand?: (payload: GroupCollapseCommandPayload) => void;
+    onQueryAction?: (event: import("../query-types").QueryAction) => void;
     onViewModeChange?: (payload: { mode: import("../settings").DefaultViewMode }) => void;
     onTaskSortChange?: (payload: Partial<import("../task-view-settings").TaskSortSpec>) => void;
     onTaskGroupChange?: (payload: Partial<import("../task-view-settings").TaskGroupSpec>) => void;
@@ -264,7 +266,7 @@
     onSortChange,
     onGroupChange,
     onGroupCollapseCommand,
-    onViewModeChange,
+    onQueryAction, onViewModeChange,
     onTaskSortChange,
     onTaskGroupChange,
     onTaskToggle,
@@ -322,6 +324,7 @@
   const cardRecords = $derived(cards.records);
   const groupSegments = $derived(cards.groupSegments);
   // Task mode publishes `records: []`; row indices and group segments address `taskRecords`.
+  const queryMode = $derived(projection.viewMode === "query");
   const taskMode = $derived(cards.streamMode === "tasks");
   const taskRecords = $derived(cards.taskRecords ?? []);
   const rowSource = $derived<readonly (NoteCardRecord | TaskCardRecord)[]>(taskMode ? taskRecords : cardRecords);
@@ -538,7 +541,7 @@
   const imagePaths = $derived(cardRecords.slice(imageBounds.start, imageBounds.end).map((card) => card.path));
   $effect(() => {
     // Task rows have no preview images; card requests resume on the way back.
-    if (taskMode) { lastImageRequestIdentity = null; return; }
+    if (taskMode || queryMode) { lastImageRequestIdentity = null; return; }
     const mode = appearance.previewLines > 0 ? appearance.cardImageMode ?? "off" : "off";
     if (!viewportActive || searchActive) {
       const identity = `empty:${cards.generation}:${cards.sequenceRevision}:${images.requestVersion}`;
@@ -698,9 +701,15 @@
     };
   }
 
+  // Keep the activity region alive while the editor replaces the virtual list.
+  function bindRegion(node: HTMLDivElement) {
+    onRegionReady?.(node);
+    return { destroy() { onRegionReady?.(null); } };
+  }
+
   function bindViewport(node: HTMLDivElement): { destroy: () => void } {
     viewportEl = node;
-    onRegionReady?.(node);
+
     syncViewportMetrics(node);
 
     const resizeObserver = new ResizeObserver(() => {
@@ -712,10 +721,7 @@
     return {
       destroy() {
         resizeObserver.disconnect();
-        if (viewportEl === node) {
-          onRegionReady?.(null);
-          viewportEl = null;
-        }
+        if (viewportEl === node) viewportEl = null;
       },
     };
   }
@@ -802,7 +808,7 @@
   });
 
   $effect(() => {
-    if (cards.loading || taskMode) {
+    if (cards.loading || taskMode || queryMode) {
       lastRequestIdentity = null;
       return;
     }
@@ -1097,7 +1103,7 @@
     onToggleNavPane={handleToggleNavPane}
   />
   {/if}
-  <div class="fce-main-pane {bulk.bulkMode ? 'is-bulk-mode' : ''}">
+  <div use:bindRegion class="fce-main-pane {bulk.bulkMode ? 'is-bulk-mode' : ''}">
   <Toolbar
     {initialSearchOpen} {onSearchOpenChange} {stream} {onStreamMenu} {onStreamClose}
     {runtimeDevice}
@@ -1126,6 +1132,14 @@
     {onSearchHistoryCommand}
     onBoxCommand={handleBoxCommand}
   />
+  {#if queryMode}
+    {#if panelState.queryEditor}
+      {#key scope.activeBoxId ?? "browse"}
+        <QueryEditor state={panelState.queryEditor} language={panelState.queryEditor.language}
+          onAction={event => onQueryAction?.(event)} />
+      {/key}
+    {/if}
+  {:else}
   <div class="fce-list-frame">
   <div
     class="fce-list {bulk.bulkMode ? 'is-bulk-mode' : ''}"
@@ -1286,5 +1300,6 @@
     {/if}
   {/if}
   </div>
+  {/if}
   </div>
 </div>

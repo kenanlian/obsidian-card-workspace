@@ -4,11 +4,9 @@ import {
   elementsIn,
   groupsIn,
   type MockEl,
-  type Setting,
   type SettingGroup,
 } from "../../__mocks__/obsidian-modal-mock";
 import { getUiStrings } from "../../i18n";
-import { describeBoxRule } from "../box-rule-identity";
 import type { CardBoxDefinition, Rule } from "../types";
 
 vi.mock("obsidian", async () => await import("../../__mocks__/obsidian-modal-mock"));
@@ -57,8 +55,6 @@ function openModal(box: CardBoxDefinition = createBox(), locale: "en" | "zh" = "
     box,
     visiblePropertyKeys,
     strings: getUiStrings(locale),
-    describeRule: (rule) => `${rule.folder} (${rule.tags.join(",")})`,
-    isRuleFolderMissing: () => false,
     describeMemberPath: (path) => path,
     onConfirm,
   });
@@ -92,10 +88,6 @@ function section(heading: string): SettingGroup {
   return group;
 }
 
-function ruleSettings(): Setting[] {
-  return section(strings.box.rulesHeading).settings.filter((setting) => setting.texts.length > 0);
-}
-
 async function clickButton(text: string): Promise<void> {
   await asMock(current).buttons.find((candidate) => candidate.text === text)?.click();
 }
@@ -104,56 +96,19 @@ async function flush(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-describe("BoxConfigModal rule names", () => {
-  it("renders one name input per rule seeded from the rule name", () => {
-    openModal();
-
-    const rules = ruleSettings();
-    expect(rules).toHaveLength(2);
-    expect(rules.map((setting) => setting.texts[0]?.value)).toEqual(["", "Todo notes"]);
-    expect(rules[0]?.texts[0]?.placeholder).toBe(strings.box.ruleNamePlaceholder);
-    expect(rules[0]?.texts[0]?.ariaLabel).toBe(strings.box.ruleNameLabel);
-  });
-
-  it("keeps the derived rule description as the setting name", () => {
-    openModal();
-
-    expect(ruleSettings().map((setting) => setting.name)).toEqual([
-      "Projects ()",
-      "Notes (#todo)",
-    ]);
-  });
-
-  it("does not re-render while a name input is edited", () => {
-    openModal();
-
-    const before = section(strings.box.rulesHeading);
-    ruleSettings()[1]?.texts[0]?.type("Inbox");
-    expect(section(strings.box.rulesHeading)).toBe(before);
-  });
-
-  it("confirms only the edited rule's name and preserves both rule ids", async () => {
-    const { onConfirm } = openModal();
-
-    ruleSettings()[1]?.texts[0]?.type("Inbox");
+describe("BoxConfigModal query ownership", () => {
+  it.each([false, true])("leaves legacy rules and query trees untouched (query = %s)", async hasQuery => {
+    const box = createBox();
+    if (hasQuery) box.query = { kind: "group", id: "tree", operator: "or", children: [] };
+    const { onConfirm } = openModal(box);
+    expect(elementsIn(contentOf(), el => el.text === "Rules")).toHaveLength(0);
+    section(strings.box.sortHeading).settings[0]?.dropdowns[0]?.select("name:asc");
     await clickButton(strings.box.done);
     await flush();
-
-    expect(onConfirm).toHaveBeenCalledTimes(1);
-    const confirmed = onConfirm.mock.calls[0]?.[0] as CardBoxDefinition;
-    expect(confirmed.rules.map((rule) => rule.id)).toEqual(["rule-1", "rule-2"]);
-    expect(confirmed.rules.map((rule) => rule.name)).toEqual(["", "Inbox"]);
-  });
-
-  it("passes an all-whitespace name through to the confirm handler", async () => {
-    const { onConfirm } = openModal();
-
-    ruleSettings()[0]?.texts[0]?.type("   ");
-    await clickButton(strings.box.done);
-    await flush();
-
-    const confirmed = onConfirm.mock.calls[0]?.[0] as CardBoxDefinition;
-    expect(confirmed.rules[0]?.name).toBe("   ");
+    const draft = onConfirm.mock.calls[0]?.[0];
+    expect(draft?.query).toBe(box.query);
+    expect(draft?.rules).toBe(box.rules);
+    expect(draft?.sort.field).toBe("name");
   });
 
   it("retains the box group on the confirmed draft", async () => {
@@ -167,76 +122,6 @@ describe("BoxConfigModal rule names", () => {
     expect(confirmed.group).not.toBe(box.group);
   });
 
-  it("does not confirm when cancel is pressed", async () => {
-    const { onConfirm } = openModal();
-
-    ruleSettings()[1]?.texts[0]?.type("Inbox");
-    await clickButton(strings.box.cancel);
-    await flush();
-
-    expect(onConfirm).not.toHaveBeenCalled();
-  });
-
-  it("removes the rule at the clicked index while another name field holds a draft edit", async () => {
-    const { onConfirm } = openModal();
-
-    ruleSettings()[1]?.texts[0]?.type("Inbox");
-    expect(() => ruleSettings()[0]?.extraButtons[0]?.click()).not.toThrow();
-
-    const remaining = ruleSettings();
-    expect(remaining).toHaveLength(1);
-    expect(remaining[0]?.texts[0]?.value).toBe("Inbox");
-
-    await clickButton(strings.box.done);
-    await flush();
-
-    const confirmed = onConfirm.mock.calls[0]?.[0] as CardBoxDefinition;
-    expect(confirmed.rules).toHaveLength(1);
-    expect(confirmed.rules[0]?.id).toBe("rule-2");
-    expect(confirmed.rules[0]?.name).toBe("Inbox");
-  });
-
-  it("shows the property summary in the rule row title via describeRule (S7/V-E)", () => {
-    const box = createBox();
-    box.rules = [
-      createRule({
-        properties: [{ key: "status", values: [{ kind: "text", value: "open" }] }],
-      }),
-    ];
-    const modal = new BoxConfigModal({} as never, {
-      box,
-      visiblePropertyKeys: [],
-      strings,
-      describeRule: (rule) => describeBoxRule(strings, rule),
-      isRuleFolderMissing: () => false,
-      describeMemberPath: (path) => path,
-      onConfirm: vi.fn(async () => {}),
-    });
-    modal.open();
-    current = modal;
-
-    expect(ruleSettings()[0]?.name).toBe(
-      `Projects (${strings.box.ruleSubfolderSuffix})${strings.box.rulePropertiesSeparator}status: open`,
-    );
-  });
-
-  it("isolates the draft's property clauses from the source box (V-E)", async () => {
-    const clause = { key: "status", values: [{ kind: "text" as const, value: "open" }] };
-    const box = createBox();
-    box.rules = [createRule({ properties: [clause] })];
-    const { onConfirm } = openModal(box);
-
-    ruleSettings()[0]?.texts[0]?.type("Renamed");
-    expect(() => ruleSettings()[0]?.extraButtons[0]?.click()).not.toThrow();
-    await clickButton(strings.box.done);
-    await flush();
-
-    expect(box.rules).toHaveLength(1);
-    expect(box.rules[0]?.name).toBe("");
-    expect(box.rules[0]?.properties).toEqual([clause]);
-    const confirmed = onConfirm.mock.calls[0]?.[0] as CardBoxDefinition;
-    expect(confirmed.rules).toHaveLength(0);
-  });
 });
 
 describe("BoxConfigModal grouping", () => {
@@ -346,13 +231,12 @@ describe("BoxConfigModal layout", () => {
     expect(asMock(modal).title).toBe(strings.box.configTitle("Reading"));
   });
 
-  it.each(["en", "zh"] as const)("renders rules, manual, removed, sort, and grouping headings in order in %s", (locale) => {
+  it.each(["en", "zh"] as const)("renders manual, removed, sort, and grouping headings in order in %s", (locale) => {
     openModal(createBox(), locale);
     const ui = getUiStrings(locale);
 
     const headings = elementsIn(contentOf(), (el) => el.hasClass("fce-box-config-section__title")).map((el) => el.text);
     expect(headings).toEqual([
-      ui.box.rulesHeading,
       ui.box.manualHeading,
       ui.box.excludedHeading,
       ui.box.sortHeading,
@@ -361,18 +245,17 @@ describe("BoxConfigModal layout", () => {
     ]);
   });
 
-  it.each(["en", "zh"] as const)("opens with only rules expanded and summarizes collapsed sections in %s", (locale) => {
+  it.each(["en", "zh"] as const)("opens with only manual members expanded and summarizes collapsed sections in %s", (locale) => {
     const box = { ...createPopulatedBox(), draw: { mode: "daily" as const, count: 3 } };
     openModal(box, locale);
     const ui = getUiStrings(locale);
 
     expect(groupsIn(contentOf())).toHaveLength(1);
-    expect(sectionPart(ui.box.rulesHeading, "fce-box-config-section__toggle").attrs["aria-expanded"]).toBe("true");
-    for (const heading of [ui.box.manualHeading, ui.box.excludedHeading, ui.box.sortHeading, ui.box.groupHeading, ui.box.drawTitle]) {
+    expect(sectionPart(ui.box.manualHeading, "fce-box-config-section__toggle").attrs["aria-expanded"]).toBe("true");
+    for (const heading of [ui.box.excludedHeading, ui.box.sortHeading, ui.box.groupHeading, ui.box.drawTitle]) {
       expect(sectionEl(heading).hasClass("is-collapsed")).toBe(true);
       expect(sectionPart(heading, "fce-box-config-section__toggle").attrs["aria-expanded"]).toBe("false");
     }
-    expect(sectionPart(ui.box.rulesHeading, "fce-box-config-section__count").text).toBe("2");
     expect(sectionPart(ui.box.manualHeading, "fce-box-config-section__count").text).toBe("2");
     expect(sectionPart(ui.box.sortHeading, "fce-box-config-section__summary").text).toBe(ui.toolbar.sortOptions.mtimeDesc);
     expect(sectionPart(ui.box.groupHeading, "fce-box-config-section__summary").text).toBe(ui.sortGroup.dimensionBoxRule);
@@ -439,7 +322,6 @@ describe("BoxConfigModal layout", () => {
     openModal(box);
 
     for (const [heading, message] of [
-      [strings.box.rulesHeading, strings.box.noRules],
       [strings.box.manualHeading, strings.box.noManualMembers],
       [strings.box.excludedHeading, strings.box.noExcludedMembers],
     ] as const) {
@@ -448,25 +330,6 @@ describe("BoxConfigModal layout", () => {
       expect(group.settings[0]?.classes).toContain("mod-empty-state");
     }
     expect(sectionPart(strings.box.excludedHeading, "fce-box-config-section__header").buttons).toHaveLength(0);
-  });
-
-  it("flags a rule whose folder is gone without changing its row structure", () => {
-    const modal = new BoxConfigModal({} as never, {
-      box: createBox(),
-      visiblePropertyKeys: [],
-      strings,
-      describeRule: (rule) => rule.folder,
-      isRuleFolderMissing: (rule) => rule.id === "rule-2",
-      describeMemberPath: (path) => path,
-      onConfirm: vi.fn(async () => {}),
-    });
-    modal.open();
-    current = modal;
-
-    const [first, second] = ruleSettings();
-    expect(first?.desc).toBe("");
-    expect(second?.desc).toBe(strings.box.ruleFolderMissing);
-    expect(second?.classes).toContain("fce-box-config__rule-missing");
   });
 
   it("removes a manual member from the draft with a close icon", async () => {
@@ -539,8 +402,6 @@ describe("BoxConfigModal layout", () => {
       box: createBox(),
       visiblePropertyKeys: [],
       strings,
-      describeRule: (rule) => rule.folder,
-      isRuleFolderMissing: () => false,
       describeMemberPath: (path) => path,
       onConfirm,
     });
