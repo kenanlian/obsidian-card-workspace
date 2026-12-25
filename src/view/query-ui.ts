@@ -1,4 +1,4 @@
-import { setIcon } from "obsidian";
+import { Menu, setIcon } from "obsidian";
 import { normalizePropertyKey, type PropertyScalarRef } from "../property-filter-settings";
 import type { QueryCondition } from "../query-types";
 import { normalizeTagPath } from "./tag-tree";
@@ -11,12 +11,14 @@ export function queryIcon(el: HTMLElement, icon: string) {
 export const operators = {
   folder: ["in", "outside"],
   tag: ["has", "lacks", "empty", "notEmpty"],
-  property: [
-    "exists", "absent", "empty", "notEmpty", "eq", "neq", "any", "all", "none",
-    "contains", "excludes", "starts", "ends", "gt", "gte", "lt", "lte",
-    "on", "before", "after", "onOrBefore", "onOrAfter",
-    "today", "yesterday", "tomorrow", "lastDays", "nextDays",
-  ],
+  property: ["eq", "neq", "exists", "absent", "empty", "notEmpty", "any", "all", "none"],
+} as const;
+
+export const comparisons = {
+  text: ["contains", "excludes", "starts", "ends"],
+  number: ["gt", "gte", "lt", "lte"],
+  date: ["on", "before", "after", "onOrBefore", "onOrAfter",
+    "today", "yesterday", "tomorrow", "lastDays", "nextDays"],
 } as const;
 
 type ScalarDraft = { kind: PropertyScalarRef["kind"]; value: string };
@@ -86,4 +88,13 @@ export function completeCondition(id: string, draft: ConditionDraft): QueryCondi
       return /^\d{4}-\d\d-\d\d$/.test(value) && Number.isFinite(Date.parse(value)) &&
         new Date(value).toISOString().startsWith(value) ? { id, kind, operator, key, value } : null;
   }
+}
+
+export function queryMenu(trigger: HTMLElement, entries: { title: string; icon: string; run: () => void }[]) {
+  const menu = new Menu();
+  for (const entry of entries) {
+    menu.addItem(item => item.setTitle(entry.title).setIcon(entry.icon).onClick(entry.run));
+  }
+  const rect = trigger.getBoundingClientRect();
+  menu.showAtPosition({ x: rect.left, y: rect.bottom });
 }

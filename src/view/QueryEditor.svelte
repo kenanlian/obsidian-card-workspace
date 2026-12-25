@@ -13,6 +13,8 @@
 
   const t = $derived(queryStrings[language]);
   const active = $derived(queryEffective(panel.browse));
+  let rulesOpen = $state(true);
+  let filtersOpen = $state(true);
   let reset = $state(0);
   function clear() {
     reset++;
@@ -24,7 +26,15 @@
   <Group {group} state={panel} {t} {change} {duplicate} {remove} {renderGroup} />
 {/snippet}
 
-<div class="fce-query-editor">
+{#snippet heading(label: string, count: number, expanded: boolean, toggle: () => void)}
+  <button type="button" class="fce-q-title" aria-expanded={expanded} onclick={toggle}>
+    <span use:queryIcon={expanded ? "chevron-down" : "chevron-right"}></span>
+    {label}
+    {#if count}<span class="fce-q-count">{count}</span>{/if}
+  </button>
+{/snippet}
+
+<div class="fce-query-editor" lang={language}>
   <div class="fce-q-row fce-q-header">
     <span class="fce-q-grow" aria-live="polite">{t.matched} <strong>{panel.count}</strong> / {panel.total}</span>
     {#if !panel.links}
@@ -46,47 +56,49 @@
     {#if panel.box}
       <section>
         <div class="fce-q-row">
-          <strong class="fce-q-grow">{t.box}</strong>
+          {@render heading(t.box, panel.box.children.length, rulesOpen, () => rulesOpen = !rulesOpen)}
           <small class:fce-q-warning={panel.saving === "error"} role="status">{t[panel.saving]}</small>
           {#if panel.saving === "error"}
             <button type="button" onclick={() => onAction({ action: "retry" })}>{t.retry}</button>
           {/if}
         </div>
-        {#if panel.manualCount}<small>{t.manual} · {panel.manualCount}</small>{/if}
-        {#if !queryEffective(panel.box)}
-          <div class="fce-q-empty">
-            <span use:queryIcon={"box"}></span>
-            <strong>{t.emptyTitle}</strong>
-            <small>{t.emptyHelp}</small>
-            <small>{t.emptyBox}</small>
-          </div>
-        {:else if !panel.total}
-          <small>{t.noMatches}</small>
-        {/if}
-        {#key panel.box.id}
-          <Group {renderGroup} group={panel.box} state={panel} {t} change={tree => onAction({ action: "edit", section: "box", tree })} />
-        {/key}
+        <div class="fce-q-body" hidden={!rulesOpen}>
+          {#if panel.manualCount}<small>{t.manual} · {panel.manualCount}</small>{/if}
+          {#if !queryEffective(panel.box)}
+            <div class="fce-q-empty">
+              <strong>{t.emptyTitle}</strong>
+              <small>{t.emptyBox}</small>
+            </div>
+          {:else if !panel.total}
+            <small>{t.noMatches}</small>
+          {/if}
+          {#key panel.box.id}
+            <Group {renderGroup} group={panel.box} state={panel} {t} change={tree => onAction({ action: "edit", section: "box", tree })} />
+          {/key}
+        </div>
       </section>
     {/if}
     <section>
       <div class="fce-q-row">
-        <strong class="fce-q-grow">{panel.box ? t.temporary : t.query}</strong>
-        <button type="button" onclick={clear}>{t.clear}</button>
+        {@render heading(panel.box ? t.temporary : t.query, panel.browse.children.length, filtersOpen, () => filtersOpen = !filtersOpen)}
+        <button type="button" onclick={clear}><span use:queryIcon={"list-x"}></span>{t.clear}</button>
       </div>
-      {#if panel.box && active && panel.total && !panel.count}
-        <small>{t.filtered}</small>
-      {:else if !active}
-        <small>{panel.box ? t.temporaryHelp : t.noFilters}</small>
-      {/if}
-      {#key JSON.stringify([panel.box?.id, panel.browse.id, reset])}
-        <Group {renderGroup} group={panel.browse} state={panel} {t} change={tree => onAction({ action: "edit", section: "browse", tree })} />
-      {/key}
-      {#if panel.box}
-        {#if active && panel.manualCount}<small>{t.manualHelp}</small>{/if}
-        <button type="button" disabled={!active || panel.saving === "pending"} onclick={() => onAction({ action: "merge" })}>{t.merge}</button>
-      {:else}
-        <button type="button" disabled={!active} onclick={() => onAction({ action: "saveAsBox" })}>{t.save}</button>
-      {/if}
+      <div class="fce-q-body" hidden={!filtersOpen}>
+        {#if panel.box && active && panel.total && !panel.count}
+          <small>{t.filtered}</small>
+        {:else if !active}
+          <small>{panel.box ? t.temporaryHelp : t.noFilters}</small>
+        {/if}
+        {#key JSON.stringify([panel.box?.id, panel.browse.id, reset])}
+          <Group {renderGroup} group={panel.browse} state={panel} {t} change={tree => onAction({ action: "edit", section: "browse", tree })} />
+        {/key}
+        {#if panel.box}
+          {#if active && panel.manualCount}<small>{t.manualHelp}</small>{/if}
+          <button type="button" disabled={!active || panel.saving === "pending"} onclick={() => onAction({ action: "merge" })}><span use:queryIcon={"merge"}></span>{t.merge}</button>
+        {:else}
+          <button type="button" disabled={!active} onclick={() => onAction({ action: "saveAsBox" })}><span use:queryIcon={"package-plus"}></span>{t.save}</button>
+        {/if}
+      </div>
     </section>
   {/if}
 </div>

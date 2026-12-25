@@ -11,6 +11,19 @@ const modelCode = fixture.slice(fixture.indexOf('  model = createPanelModel({'),
 const bundle = await build({ stdin: { resolveDir: root, sourcefile: 'sidebar-fixture.ts', loader: 'ts', contents: `
 import {mount,unmount,tick} from 'svelte';
 import Panel from './src/view/FolderCardPanel.svelte';
+import {Menu} from 'obsidian';
+// Capture the real condition menu commands in the synthetic host.
+window.queryCommands = new Map();
+Menu.prototype.addItem = function(configure) {
+ const item = {
+  setTitle(label) { this.label=label; return this; },
+  setIcon() { return this; },
+  onClick(run) { window.queryCommands.set(this.label,run); return this; }
+ };
+ configure(item);
+ return this;
+};
+Menu.prototype.showAtPosition = function() {};
 import {createPanelModel} from './src/view/panel-model';
 import {getUiStrings} from './src/i18n';
 import {DEFAULT_GROUP_SPEC} from './src/card-grouping-settings';
@@ -22,11 +35,20 @@ window.renderSidebar = async (device,width) => {
  const cardsGroup=()=>({records,searchMatchCountsByPath:{},sequenceRevision:1,groupRevision:0,extentCount:records.length,groupSegments:[],loading:false,generation:1,hydrationRevision:0,selectedPath:null});
  ${modelCode}
  window.sidebarDrops=[];
+ model.mutate(s=>{s.queryEditor={
+   language:'en',browse:{id:'root',kind:'group',operator:'and',children:[
+    {id:'inner',kind:'group',operator:'or',children:[
+      {id:'date',kind:'property',key:'Long property name',operator:'before',value:'2026-04-17'}
+    ]}
+   ]},folders:['Projects'],tags:['work'],properties:[{key:'status',values:[{kind:'text',value:'reading'}]}],
+   count:3,total:60,manualCount:0,canUndo:false,canRedo:false,saving:'saved'
+ };});
  model.mutate(s=>{s.projection={...s.projection,taskViewAvailable:true,viewMode:'cards'};});
  model.mutate(s=>{s.nav={...s.nav,projection:{...s.nav.projection,rows:[{id:'folder:',kind:'folder',section:'folders',folderPath:'',parentId:null,level:1,positionInSet:1,setSize:1,expandable:false,expanded:false,disabled:false,semanticState:'none',label:'Vault',fullPath:'',count:60,icon:null,directCount:60,recursiveCount:60,recursiveFolderCount:0,menuTarget:{section:'folders',scope:'item',itemId:''}}]}};s.scope={...s.scope,displayPath:'Very long folder name with 中文 and many more words'};s.nav={...s.nav,layoutMode:'single',visible:false,boxSummaries:[{id:'box-1',name:'Reading',cardCount:3}]};});
  const target=document.querySelector('#mount');target.style.width=width+'px';
  component=mount(Panel,{target,props:{panelModel:model,runtimeDevice:device,
  onViewModeChange:({mode})=>model.mutate(s=>{s.projection={...s.projection,viewMode:mode}}),
+ onQueryAction:event=>{if(event.action==='edit')model.mutate(s=>{s.queryEditor={...s.queryEditor,browse:event.tree}})},
  onDropCards:(target,paths)=>window.sidebarDrops.push({target,paths}),
  onToggleNavPane:()=>model.mutate(s=>{s.nav={...s.nav,visible:!s.nav.visible}}),
  onSearchQueryChange:({query})=>model.mutate(s=>{s.search={...s.search,query}}),
@@ -72,6 +94,14 @@ try {
    await page.waitForSelector('.fce-view-mode-switcher[data-mode="'+mode+'"]');
    assert(await page.locator(".fce-header").evaluate(node=>node.scrollWidth<=node.clientWidth), JSON.stringify({device,width,mode}));
    assert.equal(await slots.count(),0);
+   if(mode==='query') {
+    const editor=page.locator('.fce-query-editor');
+    await editor.locator('.fce-q-add button').first().tap();
+    await editor.getByRole('option',{name:'status'}).tap({timeout:2000});
+    await editor.getByRole('option',{name:'reading'}).tap({timeout:2000});
+    assert.equal(await page.evaluate(()=>window.sidebarModel.getState().queryEditor.browse.children[0].children[1].values[0].value),'reading');
+    assert(await editor.evaluate(node=>[node,...node.querySelectorAll('.fce-q-line')].every(el=>el.scrollWidth<=el.clientWidth+1)),JSON.stringify({device,width,mode}));
+   }
   }
   await page.locator('.fce-toolbar-button').first().click();
   await page.waitForSelector('.fce-shell.is-nav-visible');
@@ -119,19 +149,53 @@ try {
  }
  // A detached hover popup may disappear without receiving pointerleave.
  await page.evaluate(()=>window.renderSidebar('desktop',320));
+ // Simulate host button defaults that should not enlarge the query chip or center collapsed text.
+ await page.addStyleTag({content:`
+  button.fce-query-summary { height:32px; min-height:28px; border:1px solid; }
+  button.fce-q-summary { justify-content:center; text-align:center; }
+ `});
+ await page.evaluate(()=>window.sidebarModel.mutate(s=>{
+  s.projection={...s.projection,queryConditionCount:2};
+  s.scope={...s.scope,browseFilterState:{items:[
+   {id:'tag',label:'work'},
+   {id:'property',label:'Status: Open',property:{name:'Status',value:'Open'}}
+  ]}};
+ }));
+ await page.locator('.fce-query-summary').waitFor();
+ const heights=await page.locator('.fce-filter-chip').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().height));
+ assert.equal(heights.length,3);
+ assert(heights[0]>0 && heights.every(h=>h===heights[0]),JSON.stringify({heights}));
  const button=page.locator('.fce-view-mode-switcher');
  const options=page.locator('.fce-view-mode-option');
  const slotBounds=()=>options.evaluateAll(items=>items.map(b=>b.getBoundingClientRect().toJSON()));
  await button.hover();
  await options.first().waitFor();
  const before=await slotBounds();
- await options.last().hover();
- await page.waitForTimeout(340);
- assert.deepEqual(await slotBounds(),before);
- assert.equal(await button.getAttribute('data-mode'),'cards');
- assert.equal((await options.last().locator('.fce-view-mode-pill').boundingBox()).width,22);
+ const popup=await page.locator('.fce-view-mode-options').boundingBox();
+ assert.equal(popup.height,24);
+ assert.equal(popup.width,68);
+ const centers=before.map(rect=>rect.left+rect.width/2);
+ for (const index of [1,0,2]) {
+  await options.nth(index).hover();
+  await page.waitForTimeout(340);
+  assert.deepEqual(await slotBounds(),before);
+  assert.equal(await button.getAttribute('data-mode'),'cards');
+  const pills=await options.locator('.fce-view-mode-pill').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().toJSON()));
+  for (const [i,pill] of pills.entries()) {
+   assert.equal(pill.width,i===index?26:7);
+   assert(pill.left>=popup.x && pill.right<=popup.x+popup.width);
+   if(i!==index) assert.equal(Math.sign(pill.left+pill.width/2-centers[i]),Math.sign(i-index));
+  }
+ }
  await options.last().click();
  assert.equal(await button.getAttribute('data-mode'),'query');
+ await page.locator('.fce-q-condition button[aria-label="More options"]').click();
+ await page.evaluate(()=>window.queryCommands.get('Collapse')());
+ const alignment=await page.locator('.fce-q-summary').evaluate(node=>{
+  const style=getComputedStyle(node);
+  return [style.justifyContent,style.textAlign];
+ });
+ assert.deepEqual(alignment,['flex-start','start']);
  await page.mouse.move(800,700);
  await button.hover();
  await options.first().waitFor();

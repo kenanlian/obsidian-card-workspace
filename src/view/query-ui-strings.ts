@@ -1,4 +1,5 @@
 const en = {
+  where: "Where", joinAnd: "and", joinOr: "or", more: "More options", search: "Find a property",
   query: "Query", box: "Card box rules", temporary: "Temporary filters", matched: "Matching files",
   save: "Save as card box", merge: "Merge into rules", clear: "Clear", retry: "Retry",
   saved: "Saved", pending: "Saving…", error: "Save failed", undo: "Undo", redo: "Redo",
@@ -11,7 +12,7 @@ const en = {
   noFilters: "Add a condition to narrow this list.", incomplete: "Finish this condition to apply it.",
   group: "Group", condition: "Condition", name: "Group name", rule: "Rule name",
   addCondition: "Add condition", addGroup: "Add group", duplicate: "Duplicate", remove: "Delete",
-  collapse: "Collapse", expand: "Expand", operator: "Operator", and: "Match all", or: "Match any", not: "Match none",
+  collapse: "Collapse", expand: "Expand", operator: "Operator", and: "All of the following are true", or: "Any of the following are true", not: "None of the following are true",
   folder: "Folder", tag: "Tag", property: "Property", key: "Property name", value: "Value",
   in: "In", outside: "Outside", subfolders: "Include subfolders", missingFolder: "Folder not found",
   has: "Has", lacks: "Does not have", empty: "Is empty", notEmpty: "Is not empty",
@@ -27,6 +28,7 @@ const en = {
 export type QueryStrings = typeof en;
 
 const zh: QueryStrings = {
+  where: "当", joinAnd: "且", joinOr: "或", more: "更多选项", search: "搜索属性",
   query: "查询", box: "卡片盒规则", temporary: "临时筛选", matched: "匹配文件",
   save: "另存为卡片盒", merge: "合并到规则", clear: "清空", retry: "重试",
   saved: "已保存", pending: "保存中…", error: "保存失败", undo: "撤销", redo: "重做",
@@ -38,7 +40,7 @@ const zh: QueryStrings = {
   noFilters: "添加条件可缩小查询范围。", incomplete: "补全条件后生效。",
   group: "条件组", condition: "条件", name: "条件组名称", rule: "规则名称",
   addCondition: "添加条件", addGroup: "添加条件组", duplicate: "创建副本", remove: "删除",
-  collapse: "折叠", expand: "展开", operator: "运算符", and: "全部满足", or: "任一满足", not: "均不满足",
+  collapse: "折叠", expand: "展开", operator: "运算符", and: "满足以下所有条件", or: "满足以下任一条件", not: "不满足以下任何条件",
   folder: "文件夹", tag: "标签", property: "属性", key: "属性名", value: "属性值",
   in: "位于", outside: "不位于", subfolders: "包含子文件夹", missingFolder: "文件夹不存在",
   has: "包含", lacks: "不包含", empty: "为空", notEmpty: "非空",
@@ -52,6 +54,7 @@ const zh: QueryStrings = {
 };
 
 const ru: QueryStrings = {
+  where: "Где", joinAnd: "и", joinOr: "или", more: "Другие действия", search: "Найти свойство",
   query: "Запрос", box: "Правила картотеки", temporary: "Временные фильтры", matched: "Найдено файлов",
   save: "Сохранить как картотеку", merge: "Добавить к правилам", clear: "Очистить", retry: "Повторить",
   saved: "Сохранено", pending: "Сохранение…", error: "Ошибка сохранения", undo: "Отменить", redo: "Повторить",

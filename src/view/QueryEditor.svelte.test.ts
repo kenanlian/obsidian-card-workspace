@@ -3,6 +3,7 @@ import { mount, tick, unmount } from "svelte";
 import { fromStore, writable } from "svelte/store";
 import { emptyQuery, normalizeQuery } from "../query";
 import type { QueryAction, QueryPanelState } from "../query-types";
+import { getObsidianMenuInstances } from "../__mocks__/obsidian";
 import QueryEditor from "./QueryEditor.svelte";
 
 let component: ReturnType<typeof mount>;
@@ -83,17 +84,59 @@ describe("QueryEditor", () => {
     expect(source.current.browse.children).toHaveLength(0);
   });
 
+  it("searches fields, accepts keyboard suggestions and cancels a replacement without editing", async () => {
+    const { source, actions } = setup();
+    await click("Add condition");
+    const field = target.querySelector<HTMLInputElement>('[aria-label="Condition"]')!;
+    const press = async (key: string) => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      await tick();
+    };
+    expect(document.activeElement).toBe(field);
+    await edit("Condition", "stat");
+    await press("ArrowDown");
+    await press("Enter");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Value");
+    expect(target.querySelectorAll("optgroup")).toHaveLength(3);
+    await press("ArrowDown");
+    await press("Enter");
+    expect(source.current.browse.children).toMatchObject([{ key: "status", operator: "eq", values: [{ value: "new" }] }]);
+    field.focus();
+    await edit("Condition", "other");
+    await press("Escape");
+    expect(field.value).toBe("status");
+    expect(target.querySelector('[role="listbox"]')).toBeNull();
+    expect(actions).toHaveLength(1);
+  });
+
+  it("keeps drafts when a section is collapsed and exposes nested conjunctions", async () => {
+    const { actions } = setup({ box: emptyQuery() });
+    await click("Add condition");
+    await click("Add condition");
+    await edit("Group", "or");
+    const section = target.querySelector("section")!;
+    expect(section.querySelector(".fce-q-join")?.textContent).toBe("Where");
+    expect(section.querySelectorAll(".fce-q-join")[1].textContent).toBe("or");
+    await click("Card box rules");
+    expect(section.querySelector(".fce-q-body")!.hasAttribute("hidden")).toBe(true);
+    await click("Card box rules");
+    expect(section.querySelectorAll(".fce-q-condition")).toHaveLength(2);
+    expect(actions).toMatchObject([{ action: "edit", section: "box", tree: { operator: "or", children: [] } }]);
+  });
+
   it("creates nested groups, duplicates independent identities and removes a branch", async () => {
     const { source } = setup();
     await click("Add group");
     await edit("Group", "not", 1);
     const nested = target.querySelector(".fce-q-group .fce-q-group")!;
     await click("Add condition", nested);
-    await edit("Condition", "folder");
+    await click("Folder");
     await edit("Folder", "/");
     vi.advanceTimersByTime(250);
     await tick();
-    await click("Duplicate", nested);
+    await click("More options", nested);
+    getObsidianMenuInstances().at(-1)!.items.find(item => item.title === "Duplicate")!.onClick?.(new MouseEvent("click"));
+    await tick();
     expect(source.current.browse.children).toMatchObject(Array(2).fill({
       operator: "not", children: [{ path: "", includeSubfolders: true }],
     }));
@@ -106,18 +149,17 @@ describe("QueryEditor", () => {
   it("retains scalar types, validates relative days and edits dates", async () => {
     const { source, actions } = setup();
     await click("Add condition");
-    await edit("Condition", "property");
+    await click("status");
     await edit("Operator", "all");
-    await edit("Property name", "Status");
     await edit("Value", "1");
     vi.advanceTimersByTime(250);
     await tick();
-    await click("+ Add value");
+    await click("Add value");
     await edit("Value type", "number", 1);
     await edit("Value", "1", 1);
     vi.advanceTimersByTime(250);
     await tick();
-    await click("+ Add value");
+    await click("Add value");
     await edit("Value type", "boolean", 2);
     expect(source.current.browse.children).toMatchObject([{ operator: "all", key: "status",
       values: [{ kind: "text", value: "1" }, { kind: "number", value: 1 }, { kind: "boolean", value: true }] }]);

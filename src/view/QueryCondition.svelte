@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { onDestroy, untrack } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
   import type { QueryCondition, QueryPanelState } from "../query-types";
   import type { PropertyScalarRef } from "../property-filter-settings";
   import type { QueryStrings } from "./query-ui-strings";
-  import { completeCondition, draftFor, operators, queryIcon, type ConditionDraft } from "./query-ui";
+  import { comparisons, completeCondition, draftFor, operators, queryIcon, queryMenu, type ConditionDraft } from "./query-ui";
+  import QuerySelect from "./QuerySelect.svelte";
   import QueryInput from "./QueryInput.svelte";
 
   let { condition, state: panel, t, change, duplicate, remove }: {
@@ -47,8 +48,25 @@
     if (immediate) publish();
     else timer = setTimeout(publish, 250);
   }
-  function changeKind(kind: QueryCondition["kind"]) {
-    edit({ kind, key: "", value: "", operator: operators[kind][0], values: [{kind: "text", value: ""}] });
+  let row: HTMLDivElement;
+  const fieldIcon = $derived(draft.kind === "tag" ? "tags" : draft.kind === "folder" ? "folder" :
+    property?.values.some(v => v.kind === "number") ? "hash" :
+    property?.values.some(v => v.kind === "boolean") ? "check-square" : "text");
+  const operatorGroups = $derived(draft.kind !== "property" ? [] :
+    (["text", "number", "date"] as const).map(type => ({ label: t[type], items: comparisons[type] })));
+
+  function chooseField(kind: QueryCondition["kind"], key = "") {
+    if (draft.kind !== kind || draft.key !== key) {
+      const types = new Set(panel.properties.find(p => p.key === key)?.values.map(v => v.kind));
+      const type = types.size === 1 && types.has("number") ? "number" :
+        types.size === 1 && types.has("boolean") ? "boolean" : "text";
+      edit({ kind, key, value: "", operator: operators[kind][0],
+        values: [{ kind: type, value: type === "boolean" ? "true" : "" }] });
+    }
+    void tick().then(() => {
+      const control = row?.querySelector<HTMLElement>(".fce-q-value input, .fce-q-boolean select");
+      (control ?? row?.querySelector("select"))?.focus();
+    });
   }
   function choices(kind: PropertyScalarRef["kind"]) {
     return property?.values.flatMap(v => v.kind === kind && "value" in v ? [String(v.value)] : []) ?? [];
@@ -58,65 +76,45 @@
   }
 </script>
 
-<div class="fce-q-condition" onfocusout={e => {
+<div class="fce-q-condition" bind:this={row} onfocusout={e => {
   if (!e.currentTarget.contains(e.relatedTarget as Node | null)) publish();
 }}>
-  <div class="fce-q-row">
-    <button type="button" class="fce-q-icon" aria-expanded={!folded} aria-label={folded ? t.expand : t.collapse}
-      onclick={() => folded = !folded}><span use:queryIcon={folded ? "chevron-right" : "chevron-down"}></span></button>
+  <div class="fce-q-line">
     {#if folded}
-      <span class="fce-q-grow">{summary}</span>
+      <button type="button" class="fce-q-summary" aria-label={t.expand} title={summary} onclick={() => folded = false}>
+        <span use:queryIcon={"chevron-right"}></span>{summary}
+      </button>
     {:else}
-      <select aria-label={t.condition} value={draft.kind} onchange={e => changeKind(e.currentTarget.value as QueryCondition["kind"])}>
-        {#each ["tag", "folder", "property"] as kind}
-          <option value={kind}>{t[kind as QueryCondition["kind"]]}</option>
-        {/each}
-      </select>
-      <select aria-label={t.operator} value={draft.operator}
-        onchange={e => edit({ operator: e.currentTarget.value as QueryCondition["operator"] })}>
-        {#each operators[draft.kind] as op}
-          <option value={op}>{t[op]}</option>
-        {/each}
-      </select>
-    {/if}
-    <div class="fce-q-actions">
-      {#if duplicate}
-        <button type="button" class="fce-q-icon" aria-label={t.duplicate} title={t.duplicate} onclick={duplicate}><span use:queryIcon={"copy"}></span></button>
-      {/if}
-      <button type="button" class="fce-q-icon" aria-label={t.remove} title={t.remove} onclick={remove}><span use:queryIcon={"trash-2"}></span></button>
-    </div>
-  </div>
-  {#if !folded}
-    <div class="fce-q-row">
-      {#if draft.kind === "folder"}
-        <QueryInput label={t.folder} value={draft.value} choices={paths} onEdit={(value, now) => edit({ value }, now)} />
-        <label><input type="checkbox" checked={draft.includeSubfolders}
-          onchange={e => edit({ includeSubfolders: e.currentTarget.checked })} />{t.subfolders}</label>
-        {#if complete?.kind === "folder" && complete.path && !panel.folders.includes(complete.path)}
-          <span class="fce-q-warning">{t.missingFolder}</span>
-        {/if}
-      {:else if draft.kind === "tag"}
-        {#if draft.operator === "has" || draft.operator === "lacks"}
-          <QueryInput label={t.tag} value={draft.value} choices={panel.tags} onEdit={(value, now) => edit({ value }, now)} />
-        {/if}
-      {:else}
-        <QueryInput label={t.key} value={draft.key} choices={keys} onEdit={(key, now) => edit({ key }, now)} />
-        {#if ["eq", "neq", "any", "all", "none"].includes(draft.operator)}
+      <div class="fce-q-pair">
+        <QueryInput label={t.condition} icon={fieldIcon} focusOnMount={!duplicate}
+          value={draft.kind === "property" ? draft.key : t[draft.kind]} choices={keys}
+          field={{ tag: t.tag, folder: t.folder, placeholder: t.search, select: chooseField }}
+          onEdit={key => chooseField("property", key)} />
+        <div class="fce-q-operator">
+          <QuerySelect label={t.operator} value={draft.operator} options={operators[draft.kind]} groups={operatorGroups} names={t}
+            change={operator => edit({ operator })} />
+        </div>
+      </div>
+      <div class="fce-q-value">
+        {#if draft.kind === "folder"}
+          <QueryInput label={t.folder} value={draft.value} choices={paths} onEdit={(value, now) => edit({ value }, now)} />
+          <button type="button" class="fce-q-icon" title={t.subfolders} aria-label={t.subfolders} aria-pressed={draft.includeSubfolders}
+            onclick={() => edit({ includeSubfolders: !draft.includeSubfolders })}><span use:queryIcon={"folder-tree"}></span></button>
+        {:else if draft.kind === "tag"}
+          {#if draft.operator === "has" || draft.operator === "lacks"}
+            <QueryInput label={t.tag} value={draft.value} choices={panel.tags} onEdit={(value, now) => edit({ value }, now)} />
+          {/if}
+        {:else if ["eq", "neq", "any", "all", "none"].includes(draft.operator)}
           {#each draft.values as scalar, i}
-            <div class="fce-q-row fce-q-scalar">
-              <select aria-label={t.type} value={scalar.kind} onchange={e => {
-                const kind = e.currentTarget.value as PropertyScalarRef["kind"];
-                updateScalar(i, kind, kind === "boolean" ? "true" : "");
-              }}>
-                {#each ["text", "number", "boolean", "missing"] as type}
-                  <option value={type}>{t[type as PropertyScalarRef["kind"]]}</option>
-                {/each}
-              </select>
+            <div class="fce-q-scalar">
+              <QuerySelect label={t.type} value={scalar.kind} options={["text", "number", "boolean", "missing"] as const} names={t}
+                icon={scalar.kind === "missing" ? undefined : { text: "type", number: "hash", boolean: "check-square" }[scalar.kind]}
+                change={kind => updateScalar(i, kind, kind === "boolean" ? "true" : "")} />
               {#if scalar.kind === "boolean"}
-                <select aria-label={t.value} value={scalar.value} onchange={e => updateScalar(i, scalar.kind, e.currentTarget.value)}>
-                  <option value="true">{t.true}</option>
-                  <option value="false">{t.false}</option>
-                </select>
+                <div class="fce-q-boolean">
+                  <QuerySelect label={t.value} value={scalar.value as "true" | "false"} names={t} options={["true", "false"] as const}
+                    change={value => updateScalar(i, scalar.kind, value)} />
+                </div>
               {:else if scalar.kind !== "missing"}
                 <QueryInput label={t.value} value={scalar.value} choices={choices(scalar.kind)}
                   onEdit={(value, now) => updateScalar(i, scalar.kind, value, now)} />
@@ -125,9 +123,12 @@
                 <button type="button" class="fce-q-icon" aria-label={t.remove}
                   onclick={() => edit({ values: draft.values.filter((_, n) => n !== i) })}><span use:queryIcon={"minus"}></span></button>
               {/if}
+              {#if i === draft.values.length - 1}
+                <button type="button" aria-label={t.addValue} title={t.addValue} class="fce-q-icon"
+                  onclick={() => edit({ values: [...draft.values, { kind: "text", value: "" }] })}><span use:queryIcon={"plus"}></span></button>
+              {/if}
             </div>
           {/each}
-          <button type="button" onclick={() => edit({ values: [...draft.values, { kind: "text", value: "" }] })}>+ {t.addValue}</button>
         {:else if ["on", "before", "after", "onOrBefore", "onOrAfter"].includes(draft.operator)}
           <input type="date" aria-label={t.date} value={draft.value} onchange={e => edit({ value: e.currentTarget.value })} />
         {:else if ["lastDays", "nextDays"].includes(draft.operator)}
@@ -138,8 +139,22 @@
         {:else if ["contains", "excludes", "starts", "ends"].includes(draft.operator)}
           <QueryInput label={t.value} value={draft.value} choices={choices("text")} onEdit={(value, now) => edit({ value }, now)} />
         {/if}
+      </div>
+    {/if}
+    <div class="fce-q-actions">
+      {#if duplicate && !folded}
+        <button type="button" class="fce-q-icon" aria-label={t.more} title={t.more}
+          onclick={e => queryMenu(e.currentTarget, [
+            { title: t.duplicate, icon: "copy", run: duplicate },
+            { title: t.collapse, icon: "chevron-up", run: () => folded = true },
+          ])}><span use:queryIcon={"ellipsis"}></span></button>
       {/if}
+      <button type="button" class="fce-q-icon" aria-label={t.remove} title={t.remove} onclick={remove}><span use:queryIcon={"trash-2"}></span></button>
     </div>
-    {#if !complete}<small>{t.incomplete}</small>{/if}
+  </div>
+  {#if complete?.kind === "folder" && complete.path && !panel.folders.includes(complete.path)}
+    <small class="fce-q-warning">{t.missingFolder}</small>
+  {:else if !complete && duplicate}
+    <small>{t.incomplete}</small>
   {/if}
 </div>

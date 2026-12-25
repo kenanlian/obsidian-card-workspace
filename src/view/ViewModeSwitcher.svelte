@@ -13,6 +13,10 @@
 
   const modes: DefaultViewMode[] = ["cards", "tasks", "query"];
   const names = $derived({ cards: labels.cards, tasks: labels.toggle, query: labels.query });
+  // Keep the hit areas stationary while the badges move inside them.
+  const slot = $derived(mobile ? 44 : 20);
+  const insetX = 4;
+  const insetY = $derived(mobile ? 4 : 2);
   const menuId = $props.id();
   let trigger: HTMLButtonElement;
   let popup: HTMLDivElement | undefined = $state.raw();
@@ -68,10 +72,8 @@
     const top = (viewport?.offsetTop ?? 0) + 4;
     const right = Math.min(viewportLeft + (viewport?.width ?? win.innerWidth), bounds?.width ? bounds.right : Infinity) - 4;
     const bottom = top + (viewport?.height ?? win.innerHeight) - 8;
-    // Fixed slot widths and 4px padding per side keep the pointer targets stationary.
-    const slot = mobile ? 44 : 30;
-    const width = slot * modes.length + 8;
-    const height = slot + 8;
+    const width = slot * modes.length + insetX * 2;
+    const height = slot + insetY * 2;
     const y = rect.bottom + 4 + height <= bottom ? rect.bottom + 4 : rect.top - height - 4;
     if (right - left < width || y < top || y + height > bottom) {
       if (hover) return;
@@ -183,6 +185,7 @@
 {#if position}
   <div class="fce-view-mode-options" class:is-mobile={mobile} bind:this={popup} use:mountPopup
     id={menuId} tabindex="-1" role="menu" aria-orientation="horizontal" aria-label={labels.switcherLabel}
+    style:--fce-mode-slot={slot + "px"} style:--fce-mode-inset={insetY + "px " + insetX + "px"}
     style:--fce-mode-left={position.x + "px"} style:--fce-mode-top={position.y + "px"}
     onpointerenter={enter} onpointerleave={leave}>
     {#each modes as value, index}
