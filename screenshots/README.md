@@ -16,3 +16,7 @@ node scripts/render-readme-looks.mjs ../obsidian-card-workspace/screenshots
 The script starts its own local Vite server, waits for fonts, layout and image decoding, checks all eight windows contain cards and have no explanatory labels, rejects failed resource loads and untranslated English text, then captures both images. `HYPERFRAMES_BROWSER_PATH` can select a Chromium executable; otherwise it uses the local Playwright cache.
 
 For a comparison export with three columns and nine windows, pass an output directory and `3`: `node scripts/render-readme-looks.mjs /tmp/card-looks-nine 3`. This keeps the narrower editor and removes labels, but cards are only about 1.8 times their original size at the same display width.
+
+## Feature screenshots
+
+`card-view-en.png`, `drag-to-insert-en.png`, `card-boxes-en.png`, `card-streams-en.png`, and `task-view-en.png` are 2400 × 1600 exports of the community listing screenshots, with an English interface and sample vault. Both READMEs use them. They are rendered from the production Svelte components by `../card-workspace-promo/scripts/store-shots.mjs`, which writes numbered `@2x` files to `renders/store/` in that project.

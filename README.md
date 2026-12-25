@@ -1,16 +1,16 @@
 # Card Workspace
 
-Desktop supports independent card streams, shared per-pane navigation, nested horizontal and vertical splits for comparison, and move/copy to new Obsidian panes. See [Desktop card streams](docs/multi-card-stream.md).
+Browse folders, tags, and backlinks as readable note cards, save them as card boxes, and drag them into what you’re writing.
 
-[简体中文](README.zh-CN.md)
+[简体中文](README.zh-CN.md) · [Documentation](https://kenanlian.github.io/card-workspace/en/) · [Install from Community Plugins](https://community.obsidian.md/plugins/card-workspace)
 
-Card Workspace is an [Obsidian](https://obsidian.md/) plugin for **capturing, gathering, organizing, and reframing notes**. Capture ideas with quick input or templates, then browse folders, tags, properties, outgoing links, backlinks, and card boxes as a readable card stream. On desktop, it sits in the **left sidebar** beside the editor; on phones and tablets, it also opens in the left sidebar.
+![Card Workspace beside the Obsidian editor: a folder of notes shown as cards with titles, text previews, and thumbnails, with the selected note open on the right](screenshots/card-view-en.png)
 
-Each Markdown card shows a title and a lightweight content preview, so a set of notes stays readable without collapsing into filenames. Click a card to open its note. Card boxes bring notes together while keeping source files in their original folders; drag cards onto navigation items to move files, apply metadata, or add them to a card box.
+- **See what’s inside your notes without opening them.** Card Workspace is an [Obsidian](https://obsidian.md/) plugin that turns folders, tags, properties, and links into cards with text and image previews, right beside the editor. Click a card to open its note.
+- **Gather related notes without moving files.** Save a filtered view as a card box, and matching notes from across your vault stay together while the source files remain in their folders.
+- **Reuse notes while you write.** Drag a card into the editor to insert a link, an embed, or the note’s content.
 
-Documentation: [card-workspace](https://kenanlian.github.io/card-workspace/en/).
-
-![Eight Card Workspace appearance combinations in two columns: default cards, minimal outlines, accent bars, flat cards, and lists](screenshots/card-looks-en.png)
+To install, search for **Card Workspace** in **Settings → Community plugins → Browse**. It works on desktop and mobile, and makes no external network requests.
 
 ## Table of contents
 
@@ -82,16 +82,32 @@ Card Workspace restores the last **folder** you browsed. If it was the vault roo
 - **Time grouping.** Group by created or edited time, with day, week, two-week, month, year, and relative periods. Weeks start on Monday; two-week periods are continuous 14-day intervals anchored to January 5, 1970. Relative periods are Today, Yesterday, Past 7 days, Past 30 days, and Older; the 7/30-day windows include today and groups do not overlap. Boundaries use local calendar days. Card boxes can save their own time field and granularity.
 
 - **Card boxes.** A card box brings together cards that match any of its rules. Save the current folder scope and tag or property filters as the first rule, then use **Add current view as a rule** from the card box’s context menu to add another view. For example, one card box can show notes tagged `#to-read` from a reading folder alongside notes marked `status: in-progress` from a projects folder. The card box starts with the current grouping settings. Results update as your notes change, and files stay in their original folders. You can also add or exclude individual notes and save sort, grouping, and pins for each card box. Save a linked-note view to create a fixed snapshot.
+
+  ![A card box named Weekend ideas gathering notes from the Essays, Life, and Kitchen folders, grouped by folder](screenshots/card-boxes-en.png)
+
+- **Card streams (desktop).** Open several card streams side by side to compare sources, each with its own source, search, filters, sorting, and card or task view. Middle-click any navigation item, or Ctrl/Cmd-click a folder, card box, link, or favorite, to open it in a new stream. Maximize, collapse, or rearrange streams in horizontal and vertical splits, or move and copy a stream to a new Obsidian pane. See [Desktop card streams](docs/multi-card-stream.md).
+
+  ![Two card streams, Sources and Reading, open side by side next to the editor](screenshots/card-streams-en.png)
+
 - **Linked notes.** Switch between outgoing links and backlinks around the active note. Let the source follow the editor, or pin it while you inspect other notes. Both directions default to reference count, highest first, and remember their sort independently. Each file remains one card with a badge counting references between it and the current note. Backlinks show three reference contexts by default; choose 1, 2, 3, or all in settings, and expand the remaining contexts within a card. Repeated references in one paragraph share a context while retaining their occurrence count. Both directions use the ordinary card Markdown renderer. Outgoing heading and block links show the destination content; plain links show the linked note’s opening content with the ordinary preview line budget. Backlinks show the source reference context. Repeated links to the same destination location share one preview. Click a snippet to open the source reference or destination it displays.
 - **Local full-text search.** Search the current folder, card box, outgoing links, or backlinks. Markdown cards show highlighted snippets in source order, using the same lightweight list, read-only task, heading, code, and link cues as ordinary previews, with two display lines per snippet: an independent setting allows up to 1–5 snippets per card (default 2). Overlapping contexts are merged; short hit lines include following prose. Click a snippet or press Enter/Space to locate its hit while keeping the note's editing or reading mode. Each card retains its hit count; title-only matches highlight the title and keep the usual opening preview. Clearing search restores the usual preview. Chinese search uses characters and adjacent character pairs; pinyin is not indexed.
 - In **Cards and previews**, enable **Skip leading tags** to omit tag-only lines at the start of a note from its opening card preview. This is off by default; skipped tags use no preview lines or characters. Body text, search matches, and note files are unchanged.
 - **Arrange the stream.** Sort by edited time, created time, or filename, and group the cards. Pin notes to keep them at the top. Pins only reorder cards that already match the active filters and search.
 - **Task view.** Switch a folder or card box from note cards to one card per root task, with nested subtasks underneath. In the stream toolbar next to the source title, use the **Card view** / **Task view** switch. The same switch is available on phones. Check tasks, set created, completed, and due dates, and filter by task text; dates stay in the note as Tasks emoji syntax. See [Tasks / 任务](docs/tasks.md).
+
+  ![Task view of the whole vault, with one card per task grouped by due date: overdue, today, and tomorrow](screenshots/task-view-en.png)
+
 - **Drag into the editor.** Drop a Markdown card at the cursor to insert a wikilink, an embed, the note body, or its title and body. Choose each time, or set a default. Turn on **Enable section drag insertion** in Behavior settings to choose a heading section or the whole note. Section content includes its child headings and stops at the next heading of the same or higher level; copying preserves the original Markdown. This option is off by default.
+
+  ![The menu shown after dropping a card into a note: insert a wiki link, an embed link, the card content, or the card title and content](screenshots/drag-to-insert-en.png)
+
 - **Drag into a canvas.** Drag a card into Canvas or Excalidraw as a native Obsidian file. The target decides how to display it and handles modifier keys. Even in bulk mode, a drag contains only the card you started from.
 - **Drag to organize.** Drop cards onto a folder to move them, a tag to add it, a property value to set or append it, or a card box to add manual members. Dragging a selected card applies the operation to the visible selection. On touch screens, long press to start dragging; in a single-pane layout, navigation opens as a drop target.
 - **Custom content icons.** Click a navigation or card title icon to choose Lucide, a native emoji, or no icon (plain text), or use the context menu. Set category defaults, including no icon, in settings; favorites follow their original objects. Choosing an icon saves it and closes the picker; recently used icons and per-category suggestions come first. The complete bilingual emoji catalogue works offline. See [custom icons / 自定义图标](docs/content-icons.md).
 - **Look and density.** In Appearance settings, scale the panel's text (Small, Default, Large, Extra large), choose Compact, Default, or Comfortable spacing, adjust corner radii and preview length, and pick a card style: default cards, a minimal outline, list rows separated by lines, flat color blocks, or a left accent bar. List rows in the same line stay equal height, so separators align across columns. Set a default card background color, or use a card’s **Background color** context menu or the bulk toolbar to apply one of eight theme-adaptive colors. **Follow default** clears individual overrides.
+
+  ![Eight Card Workspace appearance combinations in two columns: default cards, minimal outlines, accent bars, flat cards, and lists](screenshots/card-looks-en.png)
+
 - **Card image previews.** Since 1.3.4, images default to a right thumbnail with Crop to fill. In plugin settings, switch to an image below the title, choose Show whole image, or turn images off. Local PNG, JPEG, WebP, and BMP body embeds load near the viewport. Thumbnails are cached across restarts. See [image previews](docs/card-images.md).
 - **Bulk actions.** Click to select individual cards, Shift-click a range, or select the whole view. Then move notes, add or remove tags, change card box membership, merge Markdown notes with a live preview, or delete the selection.
 - **Folder drag and drop.** In the Folders section, drop on the middle half of a row to move the folder into it; drop on the upper or lower quarter to reorder siblings. Changes run immediately on release. Hover for 600ms to expand a collapsed target; drag near the scroll edges to scroll. Root stays first and only accepts moves. Each sibling group gains its own saved manual order after its first effective reorder. New folders append to manual groups. Choose name sorting (A → Z or Z → A) or manual sorting in a separate group in a folder’s menu to sort its direct child folders, or from the Folders section or root row menu to sort top-level folders. A → Z clears that group's manual order and restores default name sorting; Z → A saves the current descending order, with new folders appended afterward. The menu checks the active choice. Selecting manual sorting keeps the current order; a valid reorder drop automatically selects manual sorting. Name conflicts are rejected without merging or overwriting. Folder and favorite dragging stay within their own sections.
