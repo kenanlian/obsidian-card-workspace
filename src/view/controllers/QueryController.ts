@@ -1,6 +1,7 @@
 import { TFolder } from "obsidian";
 import { emptyQuery, fromRules, newQueryId, normalizeQuery, queryEffective, queryFolders } from "../../query";
 import type { QueryAction, QueryGroup, QueryNode, QueryPanelState } from "../../query-types";
+import { queryProperties } from "../../services/query-property-types";
 import type { NavigationMetadataSnapshot } from "../../services/NavigationMetadataCatalog";
 import type { PluginSettings } from "../../settings";
 import type { BoxActions } from "../actions/box-actions";
@@ -43,7 +44,7 @@ export class QueryController {
   private readonly saves = new Map<string, {revision: number; status: QueryPanelState["saving"]}>();
   private folderRevision = -1;
   private folders: string[] = [];
-  private catalog?: NavigationMetadataSnapshot;
+  private catalog: NavigationMetadataSnapshot | null | undefined = null;
   private properties: QueryPanelState["properties"] = [];
 
   constructor(private readonly context: ViewContext, private readonly boxes: BoxActions,
@@ -75,7 +76,7 @@ export class QueryController {
     }
     if (this.catalog !== catalog) {
       this.catalog = catalog;
-      this.properties = (catalog?.properties ?? []).map(item => ({ key: item.key, values: [...item.values] }));
+      this.properties = queryProperties(this.context.getApp(), catalog?.properties ?? []);
     }
     return {
       browse: getQueryTree(this.context), box: current.box,

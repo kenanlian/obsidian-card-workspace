@@ -520,7 +520,14 @@ export class FolderCardView extends ItemView implements HoverParent {
     }
   }
   refreshNavState(): void { if (!this.desktop) { this.fallback.refreshNavState(); return; } this.navLayout.refreshNavState(); this.publishStreams(); }
-  refreshNavigationMetadata(): void { this.navigationRuntime.refreshNavigationMetadata(); this.publishStreams(); }
+  refreshNavigationMetadata(): void {
+    const current = this.navigationRuntime;
+    current.refreshNavigationMetadata();
+    for (const { runtime } of this.runtimes.values()) {
+      if (runtime !== current && runtime.panelModel.getState().queryEditor) runtime.context.publishGroups("queryEditor");
+    }
+    this.publishStreams();
+  }
   async transferToSidebar(target: FolderCardView, current: () => boolean): Promise<boolean> { return this.fallback.transferToSidebar(target.fallback, current); }
   registerReadingPosition(bridge: import("./scope-history").ReadingPositionBridge | null): void { this.navigationRuntime.registerReadingPosition(bridge); }
   handleToolbarAction(detail: Parameters<CardStreamRuntime["handleToolbarAction"]>[0]): void { this.navigationRuntime.handleToolbarAction(detail); }

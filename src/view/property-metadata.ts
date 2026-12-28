@@ -22,6 +22,7 @@ import type { NoteCardRecord } from "./types";
 export type PropertyFrontmatterAccessor = (file: TFile) => Record<string, unknown> | null;
 
 export interface PropertyKeyExtraction {
+  isList?: boolean;
   /** Normalized identity (trimmed, lowercase, never the `position` sentinel). */
   key: string;
   /** Lexicographically smallest observed raw spelling (trimmed). */
@@ -80,7 +81,7 @@ export function extractPropertyScalars(
   if (frontmatter === null) {
     return [];
   }
-  const byKey = new Map<string, { label: string; values: Map<string, PropertyScalarRef> }>();
+  const byKey = new Map<string, { label: string; values: Map<string, PropertyScalarRef>; isList?: boolean }>();
   for (const rawKey of Object.keys(frontmatter)) {
     const key = normalizePropertyKey(rawKey);
     if (key === null) {
@@ -94,11 +95,12 @@ export function extractPropertyScalars(
     } else if (spelling < entry.label) {
       entry.label = spelling;
     }
+    if (Array.isArray(frontmatter[rawKey])) entry.isList = true;
     collectScalarRefs(frontmatter[rawKey], entry.values);
   }
   return [...byKey.entries()]
     .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-    .map(([key, entry]) => ({ key, label: entry.label, values: [...entry.values.values()] }));
+    .map(([key, entry]) => ({ key, label: entry.label, isList: entry.isList, values: [...entry.values.values()] }));
 }
 
 /**

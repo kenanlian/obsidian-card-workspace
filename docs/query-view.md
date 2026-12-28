@@ -4,7 +4,7 @@
 
 在卡片流顶部悬停或点击当前视图图标，选择**查询视图**。手机和平板轻点图标即可。这里显示条件编辑器和实时匹配文件数。计数发生在全文搜索和任务筛选之前，一篇含有多个任务的笔记只计一次。切换到**卡片视图**或**任务视图**查看结果，三个视图共用文件条件。切换来源时保留当前视图。
 
-点击「添加条件」，在第一栏选择标签、文件夹，或输入属性名搜索。选择运算符后填写比较值。输入时可用方向键选择建议，按 Enter 确认，按 Esc 收起。点击值左侧的类型图标可切换文本、数字或布尔值。文件夹旁的树形图标控制是否包含子文件夹。
+点击「添加条件」，在第一栏选择标签、文件夹，或输入属性名搜索。选择运算符后填写比较值。输入时可用方向键选择建议，按 Enter 确认，按 Esc 收起。选择属性后，运算符和输入控件会随属性类型切换。文件夹旁的树形图标控制是否包含子文件夹。
 
 从导航中选择文件夹、标签或属性值开始。按住 Ctrl/Cmd 点击标签或属性值，或选择「添加到筛选」，要求文件同时满足新增条件和原查询。可撤销或重做编辑，也可选择「另存为卡片盒」。
 
@@ -14,7 +14,23 @@
 2. 嵌套「满足以下任一条件」组，包含标签 `#跟进` 或属性 `状态` 等于 `待回复`。
 3. 嵌套「不满足以下任何条件」组，排除带 `#归档` 或 `#取消` 的笔记。任一排除条件命中就会移除该笔记。
 
-文件夹条件可选范围内或范围外。标签可检查有无指定标签或标签列表是否为空。属性可检查字段有无、值是否为空、等于或不等于，以及是否匹配任一、全部或零个所选值。文本、数字和布尔值分别匹配。文本还支持包含、不包含、前缀和后缀，数字支持大小比较，日期支持指定日期、之前或之后（可含当天）、昨天、今天、明天、最近或未来 N 天。两个 N 天范围都包含今天。
+### 属性筛选
+
+查询视图优先使用 Obsidian 为属性指定的类型。如果无法读取类型，就根据缓存中的值推断。没有足够信息时按文本处理。
+
+| 属性类型 | 可用条件 |
+| --- | --- |
+| 文本 | 等于、不等于、包含文本、不包含文本、开头是、结尾是 |
+| 列表 | 包含、不包含、包含任一、包含全部、均不包含。按完整列表项匹配，混合类型列表可为每项选择已有的值类型 |
+| 数字 | 等于、不等于、大于、大于等于、小于、小于等于，支持负数和小数 |
+| 复选框 | 等于或不等于「已勾选」「未勾选」 |
+| 日期 | 指定日期或排除某天、早于、晚于、不早于、不晚于 |
+| 日期和时间 | 比较日期和具体时刻，可精确到秒 |
+| 标签属性 `tags` | 按列表项匹配笔记属性中的标签。要同时匹配正文标签和子标签，选择第一栏的「标签」 |
+
+日期和日期时间都可选昨天、今天、明天、最近 N 天或未来 N 天。范围按本地日历计算，包含今天。文件夹条件可选位于或不位于指定范围，并可包含子文件夹。
+
+所有属性均可检查存在、不存在、为空或非空。「为空」包括属性缺失，数字 `0` 和未勾选的复选框都是非空值。旧查询中仅匹配已有空字段的条件显示为「存在但为空」。如果旧条件的运算符与当前属性类型不符，编辑器会保留它，直到你改选其他运算符。
 
 ## 卡片盒与双链
 
@@ -28,7 +44,7 @@
 
 Hover over or tap the current view icon in the stream toolbar and choose **Query view**. The editor shows a live count of matching files before full-text search and task filters. A note with several tasks counts once. Switch to **Card view** or **Task view** to see results. All three views share file conditions, and navigating to another source keeps the current view.
 
-Choose **Add condition**, then pick a tag or folder field or search for a property by name. Choose an operator and enter a value. Use the arrow keys and Enter to pick a suggestion, or Escape to dismiss the list. The icon beside a value switches its type. The folder tree icon toggles subfolders.
+Choose **Add condition**, then pick a tag or folder field or search for a property by name. Choose an operator and enter a value. Use the arrow keys and Enter to pick a suggestion, or Escape to dismiss the list. The operators and input controls adapt to the selected property type. The folder tree icon toggles subfolders.
 
 Start with a folder, tag or property value in navigation. Ctrl/Cmd-click a tag or property value, or choose **Add to filter**, to require both the existing query and the new condition. Undo or redo edits as needed. Choose **Save as card box** to reuse the query.
 
@@ -38,7 +54,23 @@ For example, to find project notes that need follow-up, create a **All of the fo
 2. Nest a **Any of the following are true** group matching the tag `#follow-up` or the property `status` equal to `waiting`.
 3. Nest a **None of the following are true** group containing `#archived` and `#cancelled`. Either tag excludes the note.
 
-Folder conditions can include or exclude a location. Check for a particular tag, its absence, or an empty or populated tag list. Properties support presence, absence, empty or populated values, equality, inequality and matching any, all or none of a set. Text, numbers and booleans are distinct. Text supports contains, excludes, starts with and ends with. Numbers support ordered comparisons. Dates support an exact day, before or after with optional inclusion of the boundary, yesterday, today, tomorrow and the last or next N days. Both N-day ranges include today.
+### Property filters
+
+Query view uses the type assigned in Obsidian when available. Otherwise it infers a type from cached values and defaults to text if there is too little information.
+
+| Property type | Conditions |
+| --- | --- |
+| Text | Equals, does not equal, contains, does not contain, starts with, ends with |
+| List | Contains or excludes a whole item, or matches any, all or none of the selected items. Mixed lists let you choose among the observed item types |
+| Number | Equal, unequal, greater, less, at least or at most. Negative numbers and decimals are supported |
+| Checkbox | Equals or does not equal Checked or Unchecked |
+| Date | On, not on, before, after, on or before, on or after |
+| Date & time | Compare a date and a specific time down to the second |
+| Tags property (`tags`) | Matches whole list items in frontmatter. Choose the separate Tag field to include inline tags and nested tags |
+
+Both date types also support yesterday, today, tomorrow, the last N days and the next N days. Both ranges use local calendar days and include today. Folder conditions can include or exclude a folder, optionally including subfolders.
+
+Every property supports existence and emptiness checks. Empty includes absent properties. Zero and unchecked boxes count as populated. Older conditions that require a present but empty property appear as “Exists but is empty”. An existing operator that no longer fits the property type remains visible until you choose a different one.
 
 ## Card boxes and linked notes
 

@@ -1,6 +1,7 @@
 import { Menu, setIcon } from "obsidian";
 import { normalizePropertyKey, type PropertyScalarRef } from "../property-filter-settings";
-import type { QueryCondition } from "../query-types";
+import { queryTimestamp } from "../query-date";
+import type { QueryCondition, QueryPanelState, QueryPropertyType } from "../query-types";
 import { normalizeTagPath } from "./tag-tree";
 
 export function queryIcon(el: HTMLElement, icon: string) {
@@ -8,18 +9,45 @@ export function queryIcon(el: HTMLElement, icon: string) {
   return { update(next: string) { setIcon(el, next); } };
 }
 
+const presence = ["isEmpty", "notEmpty", "exists", "absent"] as const;
+const dates = ["on", "notOn", "before", "after", "onOrBefore", "onOrAfter",
+  "today", "yesterday", "tomorrow", "lastDays", "nextDays", ...presence] as const;
+const members = ["eq", "neq", "any", "all", "none", ...presence] as const;
+
 export const operators = {
   folder: ["in", "outside"],
   tag: ["has", "lacks", "empty", "notEmpty"],
-  property: ["eq", "neq", "exists", "absent", "empty", "notEmpty", "any", "all", "none"],
-} as const;
+  text: ["eq", "neq", "contains", "excludes", "starts", "ends", ...presence],
+  number: ["eq", "neq", "gt", "gte", "lt", "lte", ...presence],
+  checkbox: ["eq", "neq", ...presence],
+  date: dates,
+  datetime: dates,
+  list: members,
+  tags: members,
+} as const satisfies Record<QueryPropertyType | "folder" | "tag", readonly QueryCondition["operator"][]>;
 
-export const comparisons = {
-  text: ["contains", "excludes", "starts", "ends"],
-  number: ["gt", "gte", "lt", "lte"],
-  date: ["on", "before", "after", "onOrBefore", "onOrAfter",
-    "today", "yesterday", "tomorrow", "lastDays", "nextDays"],
-} as const;
+export const propertyIcons = {
+  text: "text", number: "hash", list: "list", checkbox: "check-square",
+  date: "calendar", datetime: "calendar-clock", tags: "tags",
+};
+
+type Property = QueryPanelState["properties"][number];
+
+export function fieldType(property: Property | undefined, key: string): QueryPropertyType {
+  if (key === "tags") return "tags";
+  return property?.type ?? (key === "aliases" || key === "cssclasses" ? "list" : "text");
+}
+
+export function initialScalar(type: QueryPropertyType, property?: Property): ScalarDraft {
+  if (type === "list" && property?.values.length) {
+    const first = property.values[0].kind;
+    if (first !== "missing" && !property.values.some(v => v.kind === "text")) {
+      return { kind: first, value: first === "boolean" ? "true" : "" };
+    }
+  }
+  if (type === "checkbox") return { kind: "boolean", value: "true" };
+  return { kind: type === "number" ? "number" : "text", value: "" };
+}
 
 type ScalarDraft = { kind: PropertyScalarRef["kind"]; value: string };
 export interface ConditionDraft {
@@ -42,6 +70,34 @@ export function draftFor(condition: QueryCondition): ConditionDraft {
       kind: v.kind, value: "value" in v ? String(v.value) : "",
     })) : [{ kind: "text", value: "" }],
   };
+}
+
+export function operandKind(operator: QueryCondition["operator"]) {
+  switch (operator) {
+    case "eq": case "neq": return "single";
+    case "any": case "all": case "none": return "multiple";
+    case "contains": case "excludes": case "starts": case "ends": return "text";
+    case "gt": case "gte": case "lt": case "lte": return "number";
+    case "lastDays": case "nextDays": return "days";
+    case "on": case "notOn": case "before": case "after": case "onOrBefore": case "onOrAfter": return "calendar";
+    default: return "none";
+  }
+}
+
+/** Carry over a compatible operand, without reusing a hidden value from an earlier edit. */
+export function changeOperator(draft: ConditionDraft, operator: QueryCondition["operator"],
+  type: QueryPropertyType, property?: Property): Partial<ConditionDraft> {
+  const from = operandKind(draft.operator);
+  const to = operandKind(operator);
+  if (draft.kind !== "property" || from === to) return { operator };
+  if (to === "single" || to === "multiple") {
+    if (from === "single" || from === "multiple") return { operator, values: draft.values.slice(0, 1) };
+    const item = initialScalar(type, property);
+    if (from === item.kind) item.value = draft.value;
+    return { operator, values: [item] };
+  }
+  const item = draft.values[0];
+  return { operator, value: from === "single" && to === item.kind ? item.value : "" };
 }
 
 function scalar({kind, value}: ScalarDraft): PropertyScalarRef | null {
@@ -72,7 +128,7 @@ export function completeCondition(id: string, draft: ConditionDraft): QueryCondi
   if (!key) return null;
   const kind = "property";
   switch (operator) {
-    case "empty": case "notEmpty": case "exists": case "absent": case "today": case "tomorrow": case "yesterday":
+    case "empty": case "notEmpty": case "exists": case "absent": case "isEmpty": case "today": case "tomorrow": case "yesterday":
       return { id, kind, operator, key };
     case "eq": case "neq": case "any": case "all": case "none": {
       const values = draft.values.map(scalar);
@@ -84,9 +140,8 @@ export function completeCondition(id: string, draft: ConditionDraft): QueryCondi
       return value && Number.isFinite(Number(value)) ? { id, kind, operator, key, value: Number(value) } : null;
     case "lastDays": case "nextDays":
       return Number.isSafeInteger(Number(value)) && Number(value) > 0 ? { id, kind, operator, key, value: Number(value) } : null;
-    case "on": case "before": case "after": case "onOrBefore": case "onOrAfter":
-      return /^\d{4}-\d\d-\d\d$/.test(value) && Number.isFinite(Date.parse(value)) &&
-        new Date(value).toISOString().startsWith(value) ? { id, kind, operator, key, value } : null;
+    case "on": case "notOn": case "before": case "after": case "onOrBefore": case "onOrAfter":
+      return queryTimestamp(value) !== undefined ? { id, kind, operator, key, value } : null;
   }
 }
 

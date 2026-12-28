@@ -110,6 +110,35 @@ describe("property semantics", () => {
     for (const k of [false, 0]) expect(query("notEmpty")(file(), cache({ k }))).toBe(true);
   });
 
+  it("includes absent fields in new empty filters, preserving the old present-only operator", () => {
+    const empty = compileQuery(group("and", { ...property, operator: "isEmpty" }));
+    expect(empty(file(), null)).toBe(true);
+    expect(empty(file(), cache({ k: [] }))).toBe(true);
+    expect(empty(file(), cache({ k: false }))).toBe(false);
+    expect(empty(file(), cache({ k: 0 }))).toBe(false);
+    expect(compileQuery(group("and", { ...property, operator: "empty" }))(file(), null)).toBe(false);
+  });
+
+  it("compares local timestamps, including seconds, and uses calendar days for relative filters", () => {
+    const value = "2024-03-01T09:30";
+    const at = { ...property, operator: "on", value } as const;
+    const saved = group("and", at);
+    expect(normalizeQuery(saved)).toEqual(saved);
+    expect(matches(at, value + ":00")).toBe(true);
+    expect(matches(at, value + ":01")).toBe(false);
+    expect(matches({ ...at, operator: "notOn" }, value + ":01")).toBe(true);
+    expect(matches({ ...at, operator: "after" }, value + ":01")).toBe(true);
+    expect(matches({ ...at, operator: "before" }, "2024-03-01T09:29:59")).toBe(true);
+    expect(matches({ ...at, operator: "onOrAfter" }, value + ":00.000")).toBe(true);
+    expect(matches({ ...at, operator: "onOrBefore" }, value + ":01")).toBe(false);
+    expect(matches({ ...property, operator: "today" }, "2024-03-01T23:59:59")).toBe(true);
+    expect(matches({ ...property, operator: "lastDays", value: 2 }, "2024-02-29T00:00:00")).toBe(true);
+    for (const invalid of ["2024-02-30T10:00", "2024-03-01T24:00", "2024-03-01T20:60", "2024-03-01T09:30:70"]) {
+      expect(normalizeQuery(group("and", { ...at, value: invalid }))).toBeUndefined();
+      expect(matches({ ...at, operator: "notOn" }, invalid)).toBe(false);
+    }
+  });
+
   it("checks exact typed membership across lists and rejects missing for negative operators", () => {
     const values = [{ kind: "number" as const, value: 1 }, { kind: "boolean" as const, value: false }];
     expect(matches({ ...property, operator: "all", values }, [1, false, 2])).toBe(true);

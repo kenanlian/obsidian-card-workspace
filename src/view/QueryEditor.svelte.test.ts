@@ -21,7 +21,7 @@ afterEach(async () => {
 function setup(overrides: Partial<QueryPanelState> = {}, language: "en" | "zh" | "ru" = "en") {
   const model = writable<QueryPanelState>({
     browse: emptyQuery(), folders: ["Projects"], tags: ["work", "home"],
-    properties: [{ key: "status", values: [{ kind: "text", value: "new" }] }],
+    properties: [{ key: "status", type: "text", values: [{ kind: "text", value: "new" }] }],
     count: 2, total: 4, manualCount: 0, canUndo: true, canRedo: false, saving: "saved",
     ...overrides,
   });
@@ -50,10 +50,20 @@ async function click(label: string, root: Element = target) {
 }
 
 async function edit(label: string, value: string, index = 0) {
-  const field = target.querySelectorAll<HTMLInputElement | HTMLSelectElement>(`[aria-label="${label}"]`)[index];
+  const field = target.querySelectorAll<HTMLInputElement | HTMLSelectElement>(`:is(input,select)[aria-label="${label}"]`)[index];
   field.value = value;
-  field.dispatchEvent(new Event(field.tagName === "SELECT" || field.type === "date" ? "change" : "input", { bubbles: true }));
+  field.dispatchEvent(new Event(field.tagName === "SELECT" || field.type.startsWith("date") ? "change" : "input", { bubbles: true }));
   await tick();
+}
+
+function operatorOptions() {
+  return Array.from(target.querySelectorAll<HTMLOptionElement>('[aria-label="Operator"] option'), item => item.value);
+}
+
+async function chooseProperty(key: string) {
+  target.querySelector<HTMLInputElement>('[aria-label="Condition"]')!.focus();
+  await tick();
+  await click(key);
 }
 
 describe("QueryEditor", () => {
@@ -97,7 +107,9 @@ describe("QueryEditor", () => {
     await press("ArrowDown");
     await press("Enter");
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Value");
-    expect(target.querySelectorAll("optgroup")).toHaveLength(3);
+    expect(operatorOptions()).toEqual(["eq", "neq", "contains", "excludes", "starts", "ends",
+      "isEmpty", "notEmpty", "exists", "absent"]);
+    expect(target.querySelector('[aria-label="Value type"]')).toBeNull();
     await press("ArrowDown");
     await press("Enter");
     expect(source.current.browse.children).toMatchObject([{ key: "status", operator: "eq", values: [{ value: "new" }] }]);
@@ -147,9 +159,13 @@ describe("QueryEditor", () => {
   });
 
   it("retains scalar types, validates relative days and edits dates", async () => {
-    const { source, actions } = setup();
+    const { source, actions } = setup({ properties: [
+      { key: "status", type: "list", values: [{ kind: "number", value: 1 }, { kind: "text", value: "1" }, { kind: "boolean", value: true }] },
+      { key: "due", type: "date", values: [] },
+    ] });
     await click("Add condition");
     await click("status");
+    expect(operatorOptions()).toEqual(["eq", "neq", "any", "all", "none", "isEmpty", "notEmpty", "exists", "absent"]);
     await edit("Operator", "all");
     await edit("Value", "1");
     vi.advanceTimersByTime(250);
@@ -163,6 +179,9 @@ describe("QueryEditor", () => {
     await edit("Value type", "boolean", 2);
     expect(source.current.browse.children).toMatchObject([{ operator: "all", key: "status",
       values: [{ kind: "text", value: "1" }, { kind: "number", value: 1 }, { kind: "boolean", value: true }] }]);
+    await chooseProperty("due");
+    expect(operatorOptions()).toContain("on");
+    expect(operatorOptions()).not.toContain("all");
     const count = actions.length;
     await edit("Operator", "lastDays");
     await edit("Days", "0");
@@ -175,6 +194,73 @@ describe("QueryEditor", () => {
     await edit("Operator", "on");
     await edit("Date", "2026-10-01");
     expect(source.current.browse.children).toMatchObject([{ operator: "on", value: "2026-10-01" }]);
+  });
+
+  it("switches operators and inputs with the vault type and clears incompatible values", async () => {
+    const { source } = setup({ properties: [
+      { key: "rating", type: "number", values: [] },
+      { key: "done", type: "checkbox", values: [] },
+      { key: "meeting", type: "datetime", values: [] },
+      { key: "tags", type: "tags", values: [{ kind: "text", value: "work" }] },
+    ] });
+    await click("Add condition");
+    await click("rating");
+    expect(operatorOptions()).toEqual(["eq", "neq", "gt", "gte", "lt", "lte", "isEmpty", "notEmpty", "exists", "absent"]);
+    expect(target.querySelector('input[type="number"]')).not.toBeNull();
+    await edit("Value", "-1.5");
+    await edit("Operator", "gte");
+    expect(source.current.browse.children).toMatchObject([{ key: "rating", operator: "gte", value: -1.5 }]);
+    await chooseProperty("done");
+    expect(operatorOptions()).toEqual(["eq", "neq", "isEmpty", "notEmpty", "exists", "absent"]);
+    await edit("Value", "false");
+    expect(source.current.browse.children).toMatchObject([{ key: "done", values: [{ kind: "boolean", value: false }] }]);
+    await chooseProperty("meeting");
+    expect(operatorOptions()).not.toContain("gt");
+    expect(target.querySelector('input[type="datetime-local"]')).not.toBeNull();
+    await edit("Operator", "before");
+    await edit("Date & time", "2026-01-02T13:15:27");
+    expect(source.current.browse.children).toMatchObject([{ key: "meeting", operator: "before", value: "2026-01-02T13:15:27" }]);
+    await chooseProperty("tags");
+    expect(operatorOptions()).toContain("all");
+    expect(operatorOptions()).not.toContain("contains");
+    expect(target.querySelector('[aria-label="Value type"]')).toBeNull();
+    await edit("Operator", "all");
+    await edit("Value", "work");
+    vi.advanceTimersByTime(250);
+    await tick();
+    expect(source.current.browse.children).toMatchObject([{ key: "tags", operator: "all", values: [{ kind: "text", value: "work" }] }]);
+  });
+
+  it("reuses compatible text and initializes typed members after a saved empty check", async () => {
+    const { source } = setup({
+      properties: [{ key: "codes", type: "list", values: [{ kind: "number", value: 5 }] },
+        { key: "title", type: "text", values: [] }],
+      browse: { ...emptyQuery(), children: [{ id: "old", kind: "property", key: "codes", operator: "isEmpty" }] },
+    });
+    await tick();
+    await edit("Operator", "any");
+    expect(target.querySelector('input[type="number"]')).not.toBeNull();
+    await edit("Value", "5");
+    vi.advanceTimersByTime(250);
+    await tick();
+    expect(source.current.browse.children).toMatchObject([{ operator: "any", values: [{ kind: "number", value: 5 }] }]);
+    await chooseProperty("title");
+    await edit("Value", "project");
+    await edit("Operator", "starts");
+    expect(source.current.browse.children).toMatchObject([{ operator: "starts", value: "project" }]);
+  });
+
+  it("keeps the current legacy comparison without enabling unrelated operations", async () => {
+    const { actions, source } = setup({
+      browse: { ...emptyQuery(), children: [{ id: "old", kind: "property", key: "status", operator: "gt", value: 3 }] },
+    });
+    await tick();
+    expect(operatorOptions()).toContain("gt");
+    expect(operatorOptions()).not.toContain("lte");
+    expect(actions).toHaveLength(0);
+    await edit("Operator", "isEmpty");
+    expect(operatorOptions()).not.toContain("gt");
+    expect(source.current.browse.children).toMatchObject([{ key: "status", operator: "isEmpty" }]);
   });
 
   it("separates empty rules, temporary filtering and retry", async () => {

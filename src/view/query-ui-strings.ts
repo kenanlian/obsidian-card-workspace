@@ -1,4 +1,6 @@
 const en = {
+  isEmpty: "Is empty", presentEmpty: "Exists but is empty", notOn: "Is not on", datetime: "Date & time",
+  checked: "Checked", unchecked: "Unchecked", includes: "Contains", omits: "Does not contain",
   where: "Where", joinAnd: "and", joinOr: "or", more: "More options", search: "Find a property",
   query: "Query", box: "Card box rules", temporary: "Temporary filters", matched: "Matching files",
   save: "Save as card box", merge: "Merge into rules", clear: "Clear", retry: "Retry",
@@ -28,6 +30,8 @@ const en = {
 export type QueryStrings = typeof en;
 
 const zh: QueryStrings = {
+  isEmpty: "为空", presentEmpty: "存在但为空", notOn: "日期不为", datetime: "日期和时间",
+  checked: "已勾选", unchecked: "未勾选", includes: "包含", omits: "不包含",
   where: "当", joinAnd: "且", joinOr: "或", more: "更多选项", search: "搜索属性",
   query: "查询", box: "卡片盒规则", temporary: "临时筛选", matched: "匹配文件",
   save: "另存为卡片盒", merge: "合并到规则", clear: "清空", retry: "重试",
@@ -54,6 +58,8 @@ const zh: QueryStrings = {
 };
 
 const ru: QueryStrings = {
+  isEmpty: "Пусто", presentEmpty: "Есть, но пусто", notOn: "Не в дату", datetime: "Дата и время",
+  checked: "Отмечено", unchecked: "Не отмечено", includes: "Содержит", omits: "Не содержит",
   where: "Где", joinAnd: "и", joinOr: "или", more: "Другие действия", search: "Найти свойство",
   query: "Запрос", box: "Правила картотеки", temporary: "Временные фильтры", matched: "Найдено файлов",
   save: "Сохранить как картотеку", merge: "Добавить к правилам", clear: "Очистить", retry: "Повторить",

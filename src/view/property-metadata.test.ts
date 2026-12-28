@@ -108,8 +108,8 @@ describe("extractPropertyScalars", () => {
       nums: [1, [2, 1]],
     });
     expect(result).toEqual([
-      { key: "nums", label: "nums", values: [num(1), num(2)] },
-      { key: "tags", label: "tags", values: [text("a"), text("b"), text("c")] },
+      { key: "nums", label: "nums", isList: true, values: [num(1), num(2)] },
+      { key: "tags", label: "tags", isList: true, values: [text("a"), text("b"), text("c")] },
     ]);
   });
 

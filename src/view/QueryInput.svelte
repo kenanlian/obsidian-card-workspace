@@ -8,7 +8,7 @@
     label: string;
     choices?: string[];
     onEdit: (text: string, immediate: boolean) => void;
-    field?: { tag: string; folder: string; placeholder: string; select: (kind: "folder" | "tag") => void };
+    field?: { tag: string; folder: string; placeholder: string; iconFor: (key: string) => string; select: (kind: "folder" | "tag") => void };
     icon?: string;
     focusOnMount?: boolean;
   } = $props();
@@ -28,8 +28,8 @@
       }
     }
     for (const item of choices) {
-      if (item.toLowerCase() === needle && needle) result.unshift({ text: item, icon: field ? "text" : undefined });
-      else if (item.toLowerCase().includes(needle)) result.push({ text: item, icon: field ? "text" : undefined });
+      if (item.toLowerCase() === needle && needle) result.unshift({ text: item, icon: field?.iconFor(item) });
+      else if (item.toLowerCase().includes(needle)) result.push({ text: item, icon: field?.iconFor(item) });
       if (result.length === 60) break;
     }
     if (field && needle && !result.some(item => !item.kind && item.text.toLowerCase() === needle)) {

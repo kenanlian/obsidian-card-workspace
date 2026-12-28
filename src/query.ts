@@ -3,6 +3,7 @@ import {
   normalizePropertyFilterClauses, normalizePropertyKey, normalizePropertyScalarRef, serializePropertyScalarRef,
   type PropertyFilterClause, type PropertyScalarRef,
 } from "./property-filter-settings";
+import { DAY, queryTimestamp } from "./query-date";
 import type { QueryCondition, QueryGroup, QueryNode } from "./query-types";
 import { resolveCardFileKind } from "./view/file-kind";
 import { getTagEntriesFromCache } from "./view/metadata-utils";
@@ -57,15 +58,6 @@ export function fromRules(rules: readonly Rule[]): QueryGroup {
   return { kind: "group", id: unique("rules"), operator: "or", children };
 }
 
-// Compare calendar days as UTC day numbers. Only the supplied clock is read
-// in local time, so a daylight saving transition never changes a window size.
-const DAY = 86400000;
-function isoDay(value: string): number | undefined {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
-  const date = new Date(value);
-  if (Number.isFinite(date.getTime()) && date.toISOString().startsWith(value)) return date.getTime() / DAY;
-}
-
 /** Reject the entire tree on invalid input. Dropping one AND or NOT child
  * could unexpectedly add files to a saved box. */
 export function normalizeQuery(raw: unknown): QueryGroup | undefined {
@@ -112,7 +104,7 @@ export function normalizeQuery(raw: unknown): QueryGroup | undefined {
     const key = normalizePropertyKey(data.key);
     if (kind !== "property" || !key) return;
     switch (operator) {
-      case "exists": case "absent": case "empty": case "notEmpty":
+      case "exists": case "absent": case "isEmpty": case "empty": case "notEmpty":
       case "today": case "yesterday": case "tomorrow":
         return { kind, id, key, operator };
       case "eq": case "neq": case "any": case "all": case "none": {
@@ -134,8 +126,8 @@ export function normalizeQuery(raw: unknown): QueryGroup | undefined {
       case "lastDays": case "nextDays":
         if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) return { kind, id, key, operator, value };
         return;
-      case "on": case "before": case "after": case "onOrBefore": case "onOrAfter":
-        if (typeof value === "string" && isoDay(value) !== undefined) return { kind, id, key, operator, value };
+      case "on": case "notOn": case "before": case "after": case "onOrBefore": case "onOrAfter":
+        if (typeof value === "string" && queryTimestamp(value) !== undefined) return { kind, id, key, operator, value };
         return;
     }
   }
@@ -200,7 +192,9 @@ function compileProperty(condition: Property, today: number): Predicate {
   switch (operator) {
     case "exists": return file => file.values(key) !== undefined;
     case "absent": return file => file.values(key) === undefined;
+    // Older saved queries distinguished an empty, present key from a missing one.
     case "empty": return file => file.values(key)?.length === 0;
+    case "isEmpty": return file => !file.values(key)?.length;
     case "notEmpty": return file => !!file.values(key)?.length;
     case "eq": case "neq": case "any": case "none": case "all": {
       const expected = new Set(condition.values.map(serializePropertyScalarRef));
@@ -234,21 +228,32 @@ function compileProperty(condition: Property, today: number): Predicate {
       ));
     }
   }
-  const target = "value" in condition && typeof condition.value === "string" ? isoDay(condition.value) : today;
+  const absolute = "value" in condition && typeof condition.value === "string" ? condition.value : undefined;
+  const target = absolute === undefined ? undefined : queryTimestamp(absolute);
   return file => !!file.values(key)?.some(ref => {
-    if (ref.kind !== "text" || target === undefined) return false;
-    const day = isoDay(ref.value);
-    if (day === undefined) return false;
+    if (ref.kind !== "text") return false;
+    const timestamp = queryTimestamp(ref.value);
+    if (timestamp === undefined) return false;
+    const day = Math.floor(timestamp / DAY);
+    if (absolute !== undefined && target !== undefined) {
+      // A date-only boundary compares whole days. A datetime compares clock time too.
+      const actual = absolute.length === 10 ? day * DAY : timestamp;
+      switch (operator) {
+        case "before": return actual < target;
+        case "after": return actual > target;
+        case "onOrBefore": return actual <= target;
+        case "onOrAfter": return actual >= target;
+        case "notOn": return actual !== target;
+        case "on": return actual === target;
+      }
+    }
     switch (operator) {
-      case "before": return day < target;
-      case "after": return day > target;
-      case "onOrBefore": return day <= target;
-      case "onOrAfter": return day >= target;
+      case "today": return day === today;
       case "yesterday": return day === today - 1;
       case "tomorrow": return day === today + 1;
       case "lastDays": return day <= today && day > today - condition.value;
       case "nextDays": return day >= today && day < today + condition.value;
-      default: return day === target;
+      default: return false;
     }
   });
 }
