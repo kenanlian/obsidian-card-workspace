@@ -676,6 +676,7 @@ describe("box row menu", () => {
     expect(getSignature(menu)).toEqual([
       { title: "Open card box", icon: "box" },
       { title: "Draw cards", icon: "dices" },
+      { title: "Edit query", icon: "list-filter" },
       { title: "Configure card box…", icon: "settings-2" },
       { title: "Add current view as a rule", icon: "list-plus" },
       { title: "Add to favorites", icon: "star" },
@@ -694,6 +695,8 @@ describe("box row menu", () => {
       deps,
     );
 
+    findItem(menu, "Edit query")?.clickHandler?.();
+    expect(deps.actions.boxCommand).toHaveBeenCalledWith("edit-query", "box-1");
     const exit = findItem(menu, "Exit card box");
     expect(exit?.icon).toBe("log-out");
     exit?.clickHandler?.();

@@ -10,6 +10,7 @@ import {
   registerFolderCardView,
   setLatestModalTextInput,
 } from "../../__mocks__/folder-card-view-harness";
+import type { QueryGroup } from "../../query-types";
 import { DEFAULT_SETTINGS } from "../../settings";
 import { DEFAULT_GROUP_SPEC, type GroupSpec } from "../../card-grouping-settings";
 import { getUiStrings } from "../../i18n";
@@ -255,6 +256,67 @@ describe("BoxActions", () => {
     expect(modal.contentEl.isConnected).toBe(true);
   });
 
+  it("captures an entire recursive browse query and shortcut before waiting for the box name", async () => {
+    const tree: QueryGroup = { kind: "group", id: "or", operator: "or", children: [
+      { kind: "tag", id: "tag-0", operator: "has", tag: "one" },
+      { kind: "folder", id: "folder", operator: "in", path: "other", includeSubfolders: false },
+    ] };
+    const files = [
+      { path: "outside/a.md", tags: ["one", "two"] },
+      { path: "other/b.md", tags: ["two"] },
+      { path: "other/c.md" },
+      { path: "notes/d.md", tags: ["two"] },
+    ];
+    const saveSettings = vi.fn(async (_patch: Record<string, any>) => undefined);
+    const actions = createModalActions({
+      files, saveSettings, settings: createSettings({ boxes: [], filter: { tree, tags: ["two"], properties: [] } }),
+    });
+    actions.openSaveScopeAsBoxModal();
+    expect(mockState.modalInstances.at(-1)?.messages).toEqual([getUiStrings("en").box.hitCountPreview(2)]);
+    tree.children.length = 0;
+    clickLatestModalButton("Create");
+    await flushAsyncWork();
+    const created = saveSettings.mock.calls[0]?.[0].boxes[0];
+    expect(actions.collectBoxFiles(created).map(file => file.path)).toEqual(["outside/a.md", "other/b.md"]);
+    expect(actions.collectBoxFiles({ ...created, manualPaths: ["other/c.md"], excludedPaths: ["other/b.md"] })
+      .map(file => file.path)).toEqual(["outside/a.md", "other/c.md"]);
+  });
+
+  it("distinguishes a cleared full-vault browse filter from an empty manual-only box", async () => {
+    const tree: QueryGroup = { kind: "group", id: "empty", operator: "or", children: [] };
+    const files = [{ path: "notes/a.md" }, { path: "other/b.md" }];
+    const saveSettings = vi.fn(async (_patch: Record<string, any>) => undefined);
+    const actions = createModalActions({
+      files, saveSettings, settings: createSettings({ boxes: [], filter: { tree, tags: [], properties: [] } }),
+    });
+    expect(actions.collectBoxFiles({ ...box, query: tree, manualPaths: ["other/b.md"] })
+      .map(file => file.path)).toEqual(["other/b.md"]);
+    actions.openSaveScopeAsBoxModal();
+    clickLatestModalButton("Create");
+    await flushAsyncWork();
+    const created = saveSettings.mock.calls[0]?.[0].boxes[0];
+    expect(created.query.children).toMatchObject([{ kind: "folder", path: "", includeSubfolders: true }]);
+    expect(actions.collectBoxFiles(created)).toHaveLength(2);
+  });
+
+  it("opens the editor only after the requested box has become active", async () => {
+    const openBoxQuery = vi.fn();
+    let scope = createFolderScope("notes", true);
+    const actions = new BoxActions({
+      context: { store: { getScope: () => scope }, getSettings: () => createSettings() },
+      openBoxQuery,
+      createProgrammaticSelectionRequest: vi.fn(),
+      handleScopeSelection: vi.fn(async () => ({ action: "rejected_invalid" })),
+      returnToCardsViewIfSinglePane: vi.fn(),
+    } as never);
+    actions.handleBoxCommand({ command: "edit-query", boxId: box.id });
+    await flushAsyncWork();
+    expect(openBoxQuery).not.toHaveBeenCalled();
+    scope = createBoxScope(box.id);
+    actions.handleBoxCommand({ command: "edit-query", boxId: box.id });
+    expect(openBoxQuery).toHaveBeenCalledOnce();
+  });
+
   it("saves a rule from one committed folder-scope snapshot, then enters the persisted box", async () => {
     const order: string[] = [];
     const saveSettings = vi.fn(async (_patch: Record<string, any>) => {
@@ -275,16 +337,12 @@ describe("BoxActions", () => {
 
     const patch = saveSettings.mock.calls[0]?.[0];
     const created = patch.boxes[0];
-    expect(created.rules).toEqual([
-      {
-        folder: "screened",
-        includeSubfolders: false,
-        tags: ["project"],
-        properties: [],
-        id: "r:screened|false|project",
-        name: "",
-      },
-    ]);
+    expect(created.query).toMatchObject({
+      operator: "and", children: [
+        { kind: "folder", operator: "in", path: "screened", includeSubfolders: false },
+        { kind: "tag", operator: "has", tag: "project" },
+      ],
+    });
     expect(order).toEqual(["persist", `enter:${created.id}`]);
     expect(patch).not.toHaveProperty("activeBoxId");
   });
@@ -344,16 +402,12 @@ describe("BoxActions", () => {
 
     const patch = saveSettings.mock.calls[0]?.[0];
     const created = patch.boxes[0];
-    expect(created.rules).toEqual([
-      {
-        folder: "screened",
-        includeSubfolders: false,
-        tags: [],
-        properties: [{ key: "status", values: [{ kind: "text", value: "open" }] }],
-        id: 'r:screened|false||[["status",["[\\"t\\",\\"open\\"]"]]]',
-        name: "",
-      },
-    ]);
+    expect(created.query).toMatchObject({
+      operator: "and", children: [
+        { kind: "folder", operator: "in", path: "screened", includeSubfolders: false },
+        { kind: "property", operator: "any", key: "status", values: [{ kind: "text", value: "open" }] },
+      ],
+    });
     expect(patch).not.toHaveProperty("filter");
   });
 
@@ -368,7 +422,7 @@ describe("BoxActions", () => {
     actions.openSaveScopeAsBoxModal();
 
     expect(mockState.modalInstances.at(-1)?.messages).toEqual([
-      "The first rule uses the current folder scope and any tag or property filters. 3 notes currently match.",
+      "The card box will use the current query. 3 notes currently match.",
     ]);
   });
 
@@ -392,7 +446,7 @@ describe("BoxActions", () => {
     actions.openSaveScopeAsBoxModal();
 
     expect(mockState.modalInstances.at(-1)?.messages).toEqual([
-      "The first rule uses the current folder scope and any tag or property filters. 2 notes currently match.",
+      "The card box will use the current query. 2 notes currently match.",
     ]);
 
     clickLatestModalButton("Create");
@@ -433,15 +487,16 @@ describe("BoxActions", () => {
     appended.handleBoxCommand({ command: "add-scope-to-box", boxId: box.id });
     await flushAsyncWork();
 
-    const appendedRules = appendedSave.mock.calls[0]?.[0].boxes[0].rules;
-    expect(appendedRules).toHaveLength(2);
-    expect(appendedRules[1]).toEqual({
-      folder: "notes",
-      includeSubfolders: true,
-      tags: ["project"],
-      properties: [doneClause],
-      id: 'r:notes|true|project|[["status",["[\\"t\\",\\"done\\"]"]]]',
-      name: "",
+    const appendedQuery = appendedSave.mock.calls[0]?.[0].boxes[0].query;
+    expect(appendedQuery).toMatchObject({
+      operator: "or", children: [
+        { id: existingRule.id, rule: true },
+        { operator: "and", rule: true, children: [
+          { kind: "folder", path: "notes", includeSubfolders: true },
+          { kind: "tag", tag: "project" },
+          { kind: "property", key: "status", values: doneClause.values },
+        ] },
+      ],
     });
     expect(appendedSave.mock.calls[0]?.[0]).not.toHaveProperty("filter");
 
@@ -678,6 +733,7 @@ describe("card box context menus", () => {
       expect(getMenuTitles()).toEqual([
         "Open card box",
         "Draw cards",
+        "Edit query",
         "Configure card box…",
         "Add current view as a rule",
         "Add to favorites",

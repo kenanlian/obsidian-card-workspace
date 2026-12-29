@@ -11,6 +11,7 @@ export interface StreamPanelEntry {
   ordinal: number | null;
   display: "stream" | "spine" | "hidden";
   current: boolean;
+  linkedLabel?: string;
   pending: boolean;
   error?: string;
   panelModel: PanelModel | null;
@@ -36,9 +37,10 @@ export interface StreamToolbarState {
   closable: boolean;
   showNavToggle: boolean;
   switcherLabel: string;
+  linkedLabel?: string;
   closeLabel: string;
 }
-export type StreamCommand = "menu" | "maximize" | "collapse" | "duplicate" | "rename" | "close"
+export type StreamCommand = "menu" | "maximize" | "collapse" | "link" | "unlink" | "duplicate" | "rename" | "close"
   | "move-left" | "move-right" | "move-to-pane" | "copy-to-pane";
 export interface StreamPanelModel {
   getState(): StreamPanelState;

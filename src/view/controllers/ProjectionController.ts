@@ -1,10 +1,10 @@
 import { hasPathAncestor } from "../../navigation-visibility";
-import { getStreamViewConfig, getBrowseFilter } from "../stream-browse-state";
+import { getStreamViewConfig, getBrowseFilter, getQueryTree } from "../stream-browse-state";
 import { moment } from "obsidian";
 import type { GroupDimension, GroupSpec } from "../../card-grouping-settings";
 import { normalizeTaskGroupSpec, normalizeTaskSortSpec } from "../../task-view-settings";
 import type { TaskFileEntry } from "../../tasks";
-import { findCardBox } from "../card-boxes";
+import { boxGroupingRules, findCardBox } from "../card-boxes";
 import {
   buildGroupBuckets,
   type CardGroupSegment,
@@ -14,7 +14,7 @@ import {
 } from "../card-grouping";
 import type { UiStrings } from "../../i18n";
 import { collectScopeTagIndex, collectVaultTagIndex } from "../metadata-utils";
-import { runPipeline, runTaskPipeline, stepsForScope, type PipelineContext, type TaskPipelineResult } from "../pipeline";
+import { queryFiles, runPipeline, runTaskPipeline, stepsForScope, type PipelineContext, type TaskPipelineResult } from "../pipeline";
 import { resolveSourceCapabilities } from "../source-capabilities";
 import type { CardStreamMode, NoteCardRecord, PipelineSearchInput, Rule, TaskViewStatus } from "../types";
 import type { ViewContext } from "../view-context";
@@ -125,6 +125,7 @@ export class ProjectionController {
    */
   private arrangedSegments: CardGroupSegment[] = [];
   /** Stream represented by the store's current visible rows. */
+  queryCount = 0;
   private streamMode: CardStreamMode = "cards";
   private taskSnapshot: TaskPipelineResult = EMPTY_TASK_RESULT;
   getTaskSnapshot(): TaskPipelineResult { return this.taskSnapshot; }
@@ -161,15 +162,20 @@ export class ProjectionController {
     return result;
   }
 
+  /** Compile a mixed navigation/editor query as one predicate. This also
+   * prevents a second metadata lookup for every shortcut added to a tree. */
+  private fileFilters() {
+    const filter = getBrowseFilter(this.context);
+    if (filter.tree) return { tree: getQueryTree(this.context), filterTags: [], propertyFilters: [] };
+    return { filterTags: filter.tags, propertyFilters: filter.properties };
+  }
+
   private computeArrangement(cards: readonly NoteCardRecord[], search: PipelineSearchInput): GroupArrangement {
     const spec = this.resolveGroupSpec();
     const pipelineContext: PipelineContext = {
       drawPaths: resolveSourceCapabilities(this.context.store.getScope()).supportsCardDraw ? this.context.store.getDrawPaths() : null,
       app: this.context.getApp(),
-      filterTags: getBrowseFilter(this.context).tags,
-      propertyFilters: resolveSourceCapabilities(this.context.store.getScope()).browsePropertyFilter
-        ? getBrowseFilter(this.context).properties
-        : [],
+      ...this.fileFilters(),
       search,
       pinnedPaths: this.deps.getEffectivePinnedPaths(),
       group: { spec, buckets: this.resolveGroupBuckets(spec, cards) },
@@ -193,6 +199,18 @@ export class ProjectionController {
    */
   reprojectCards(): void {
     this.deps.syncTaskView?.();
+    if (this.resolveViewMode() === "query") {
+      const store = this.context.store;
+      this.queryCount = queryFiles([...store.getBaseCards()], {
+        app: this.context.getApp(), scope: store.getScope(), ...this.fileFilters(),
+      }).length;
+      this.taskSnapshot = EMPTY_TASK_RESULT;
+      this.streamMode = "query";
+      store.replaceVisibleCards([]);
+      store.replaceVisibleTaskCards([]);
+      this.storeGroupSegments([]);
+      return;
+    }
     if (this.resolveViewMode() === "tasks") {
       const result = this.deriveTaskArrangement();
       this.taskSnapshot = result;
@@ -216,9 +234,7 @@ export class ProjectionController {
   }
 
   private resolveViewMode(): CardStreamMode {
-    return getStreamViewConfig(this.context).viewMode === "tasks"
-      ? "tasks"
-      : "cards";
+    return getStreamViewConfig(this.context).viewMode;
   }
 
   /** No task list is derived until the scope's task entries are complete. */
@@ -231,8 +247,7 @@ export class ProjectionController {
     return runTaskPipeline([...this.context.store.getBaseCards()], {
       app: this.context.getApp(),
       scope,
-      filterTags: getBrowseFilter(this.context).tags,
-      propertyFilters: resolveSourceCapabilities(scope).browsePropertyFilter ? getBrowseFilter(this.context).properties : [],
+      ...this.fileFilters(),
       query: this.deps.getTaskQuery?.() ?? "",
       taskFilters: this.context.store.getTaskFilters(),
       sort: normalizeTaskSortSpec(config.taskSort),
@@ -384,7 +399,8 @@ export class ProjectionController {
     if (arrangementOwner.kind !== "box") {
       return [];
     }
-    return findCardBox(this.context.getSettings().boxes ?? [], arrangementOwner.boxId)?.rules ?? [];
+    const box = findCardBox(this.context.getSettings().boxes ?? [], arrangementOwner.boxId);
+    return box ? boxGroupingRules(box) : [];
   }
 
   private resolveGroupBuckets(

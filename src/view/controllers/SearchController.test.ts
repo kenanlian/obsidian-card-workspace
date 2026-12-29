@@ -811,9 +811,9 @@ describe("SearchController task mode", () => {
     vi.useRealTimers();
   });
 
-  function createTaskHarness(initialTaskMode = true) {
-    const context = createContext();
-    const state = { taskMode: initialTaskMode };
+  function createTaskHarness(initialTaskMode = true, prepareSearchProjection?: () => Promise<() => void>) {
+    const context = { ...createContext(), onBrowseChange: vi.fn() };
+    const state = { taskMode: initialTaskMode, queryMode: false };
     const query = vi.fn(async (request: { query: string }) => ({
       mode: "indexed" as const,
       status: "ready" as const,
@@ -828,6 +828,8 @@ describe("SearchController task mode", () => {
       subscribeSearchSnapshots: () => () => undefined,
       publishSearchProjection,
       isTaskMode: () => state.taskMode,
+      isQueryMode: () => state.queryMode,
+      prepareSearchProjection,
     });
     controller.initializeSnapshotState();
     controller.syncViewMode();
@@ -881,7 +883,7 @@ describe("SearchController task mode", () => {
     expect(h.controller.buildPipelineSearchInput().orderedPaths).toBeUndefined();
   });
 
-  it("commits the draft locally on entering task mode and drops an in-flight indexed request", async () => {
+  it("restores an independent draft on entering task mode and drops an in-flight indexed request", async () => {
     vi.useFakeTimers();
     const h = createTaskHarness(false);
     h.controller.onQueryChange({ query: "alpha" });
@@ -891,7 +893,8 @@ describe("SearchController task mode", () => {
     h.state.taskMode = true;
     h.controller.syncViewMode();
     await settle();
-    expect(h.controller.getCommittedQuery()).toBe("alpha");
+    expect(h.controller.getCommittedQuery()).toBe("");
+    expect(h.controller.getCardQuery()).toBe("alpha");
     expect(h.controller.buildPipelineSearchInput().orderedPaths).toBeUndefined();
     expect(h.publishSearchProjection).not.toHaveBeenCalled();
   });
@@ -899,9 +902,11 @@ describe("SearchController task mode", () => {
   it("re-runs the indexed query on returning to cards with a ready index", async () => {
     vi.useFakeTimers();
     const h = createTaskHarness();
-    h.controller.onQueryChange({ query: "alpha" });
+    h.controller.restoreQueries("alpha", "");
+    h.controller.onQueryChange({ query: "plan" });
     vi.advanceTimersByTime(120);
     await settle();
+    expect(h.controller.getTaskQuery()).toBe("plan");
     expect(h.query).not.toHaveBeenCalled();
 
     h.state.taskMode = false;
@@ -911,5 +916,74 @@ describe("SearchController task mode", () => {
     expect(h.query).toHaveBeenCalledWith(expect.objectContaining({ query: "alpha" }));
     expect(h.controller.getCommittedQuery()).toBe("alpha");
     expect(h.controller.buildPipelineSearchInput().orderedPaths).toEqual(["notes/alpha.md"]);
+  });
+
+  it("suspends searches in the query editor and ignores stale card results", async () => {
+    vi.useFakeTimers();
+    const h = createTaskHarness(false);
+    h.controller.onQueryChange({ query: "alpha" });
+    expect(h.context.onBrowseChange).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(120);
+    expect(h.query).toHaveBeenCalledTimes(1);
+    h.state.queryMode = true;
+    h.controller.syncViewMode();
+    h.controller.onSearchSnapshot(createSnapshot({ contentRevision: 2 }));
+    h.controller.onQueryChange({ query: "ignored" });
+    h.controller.resetQuery();
+    await h.controller.refreshProjection();
+    await settle();
+    expect(h.query).toHaveBeenCalledTimes(1);
+    expect(h.controller.getQuery()).toBe("");
+    expect(h.controller.getCommittedQuery()).toBe("");
+    expect(h.controller.getCardQuery()).toBe("alpha");
+    expect(h.controller.getStatus()).toBe("idle");
+    expect(h.publishSearchProjection).not.toHaveBeenCalled();
+    expect(h.context.onBrowseChange).toHaveBeenCalledTimes(1);
+
+    h.state.queryMode = false;
+    h.controller.syncViewMode();
+    await settle();
+    expect(h.query).toHaveBeenCalledTimes(2);
+    expect(h.controller.buildPipelineSearchInput().orderedPaths).toEqual(["notes/alpha.md"]);
+  });
+
+  it("discards a prepared preview if the editor opens before installation", async () => {
+    const install = vi.fn();
+    let complete!: () => void;
+    const prepare = vi.fn(() => new Promise<() => void>((resolve) => {
+      complete = () => resolve(install);
+    }));
+    const h = createTaskHarness(false, prepare);
+    h.controller.restoreQueries("alpha", "task");
+    const refresh = h.controller.refreshProjection();
+    await settle();
+    expect(prepare).toHaveBeenCalledTimes(1);
+
+    h.state.queryMode = true;
+    h.controller.syncViewMode();
+    complete();
+    await refresh;
+    expect(install).not.toHaveBeenCalled();
+    expect(h.publishSearchProjection).not.toHaveBeenCalled();
+    expect(h.controller.getCommittedQuery()).toBe("");
+  });
+
+  it("restores drafts silently and clears only the active task text", () => {
+    const h = createTaskHarness();
+    h.state.queryMode = true;
+    h.controller.restoreQueries("alpha", " plan ");
+    expect(h.controller.getQuery()).toBe("");
+    expect(h.context.publishGroups).not.toHaveBeenCalled();
+    expect(h.context.onBrowseChange).not.toHaveBeenCalled();
+    expect(h.publishSearchProjection).not.toHaveBeenCalled();
+    h.state.queryMode = false;
+    h.controller.syncViewMode();
+    expect(h.controller.getQuery()).toBe(" plan ");
+    expect(h.controller.getCommittedQuery()).toBe("plan");
+    h.controller.resetQuery();
+    expect(h.controller.getTaskQuery()).toBe("");
+    expect(h.controller.getCardQuery()).toBe("alpha");
+    expect(h.context.onBrowseChange).toHaveBeenCalledTimes(1);
+    expect(h.query).not.toHaveBeenCalled();
   });
 });

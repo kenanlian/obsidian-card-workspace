@@ -10,7 +10,7 @@ import { collectLinksFiles, isPathRelevantToLinksScope, readLinkReferenceCount }
 import { createFolderScope, scopeDisplayPath, scopesEqual,
   serializeScopeKey, validateScope, type CardScope } from "../scope";
 import { resolveViewConfig } from "../view-config";
-import { getBrowseIncludeSubfolders, getStreamViewConfig, isSameBrowseSource } from "../stream-browse-state";
+import { candidateFolders, getBrowseFilter, getBrowseIncludeSubfolders, getStreamViewConfig, isSameBrowseSource } from "../stream-browse-state";
 import { collectSupportedFiles, isPathInFolderScope, rewritePathAfterRename } from "../scope-files";
 import type {
   CardLoadKey,
@@ -111,9 +111,12 @@ export class ScopeController implements DisposableController {
     return { scope, sort: getStreamViewConfig(this.context, scope).sort };
   }
 
-  serializeLoadKey(loadKey: CardLoadKey): string {
+  serializeLoadKey(loadKey: CardLoadKey, filter?: FolderSelectionRequest["stagedFilter"]): string {
     const policyKey = createFileVisibilityPolicy(this.context.getApp(), this.context.getSettings().fileVisibility).key;
-    return `${policyKey}:${this.serializeSourceLoadKey(loadKey)}`;
+    const scope = loadKey.scope;
+    const tree = filter ? filter.tree : isSameBrowseSource(this.context.store.getScope(), scope) ? getBrowseFilter(this.context).tree : undefined;
+    const bounds = tree && scope.kind === "folder" ? JSON.stringify(candidateFolders(scope, tree)) : "";
+    return `${policyKey}:${this.serializeSourceLoadKey(loadKey)}${bounds}`;
   }
 
   private serializeSourceLoadKey(loadKey: CardLoadKey): string {
@@ -171,20 +174,34 @@ export class ScopeController implements DisposableController {
       };
     }
 
+    // Re-selecting the current navigation folder also leaves an advanced query
+    // (for example a multi-folder union whose effective source is the root).
+    if (request.source === "panel-picker" && request.scope.kind === "folder"
+      && isSameBrowseSource(this.context.store.getScope(), request.scope) && getBrowseFilter(this.context).tree) {
+      request = { ...request, stagedFilter: { tags: [], properties: [] } };
+    }
+    if (!this.context.browse && this.loadKey === null && request.source === "restore" && request.scope.kind === "folder") {
+      const settings = this.context.getSettings();
+      if (settings.lastFolderPath === request.scope.path && settings.filter.tree) {
+        const bounds = candidateFolders(request.scope, settings.filter.tree);
+        const includeSubfolders = bounds.length === 1 ? bounds[0].includeSubfolders : true;
+        request = { ...request, scope: { ...request.scope, includeSubfolders }, stagedFilter: settings.filter };
+      }
+    }
     if (request.source !== "links-follow") this.activeSelectionVersion += 1;
     const forceRefresh = request.forceRefresh ?? false;
     const sourceChanged = request.source !== "links-follow" && !isSameBrowseSource(this.context.store.getScope(), request.scope);
-    const nextLoadScope = this.context.browse && sourceChanged
+    const nextLoadScope = this.context.browse && sourceChanged && !request.stagedFilter
       ? { scope: request.scope, sort: resolveViewConfig(request.scope, this.context.getSettings()).sort }
       : this.buildLoadKey(request.scope);
-    const nextKey = this.serializeLoadKey(nextLoadScope);
+    const nextKey = this.serializeLoadKey(nextLoadScope, request.stagedFilter);
     const clearedBulkSelection = this.reconcileBulkSelectionBeforeLoad(nextLoadScope);
 
     if (this.inFlight) {
       if (clearedBulkSelection) {
         this.context.publishGroups("cards", "bulk");
       }
-      if (!forceRefresh && this.inFlightKey === nextKey) {
+      if (!request.stagedFilter && !forceRefresh && this.inFlightKey === nextKey) {
         return {
           action: "reused_inflight",
           scope: request.scope,
@@ -201,7 +218,7 @@ export class ScopeController implements DisposableController {
       };
     }
 
-    if (!forceRefresh && this.loadKey === nextKey) {
+    if (!request.stagedFilter && !forceRefresh && this.loadKey === nextKey) {
       return {
         action: "noop",
         scope: request.scope,
@@ -212,7 +229,7 @@ export class ScopeController implements DisposableController {
 
     const hadCommittedScope = this.loadKey !== null;
     const scopeBeforeRequest = this.context.store.getScope();
-    const committed = await this.runLoad(nextLoadScope, nextKey, forceRefresh, request.source === "links-follow");
+    const committed = await this.runLoad(nextLoadScope, nextKey, forceRefresh, request.source === "links-follow" || !!request.stagedFilter, request.stagedFilter);
     if (committed && this.queuedRequest === null) {
       const recordHistory = shouldRecordScopeHistory(request.source, hadCommittedScope && !scopesEqual(scopeBeforeRequest, this.context.store.getScope()), committed, false);
       this.deps.onScopeCommitted?.(this.context.store.getScope(), recordHistory);
@@ -271,8 +288,8 @@ export class ScopeController implements DisposableController {
     return !scopesEqual(current, nextLoadScope.scope);
   }
 
-  private async runLoad(loadScope: CardLoadKey, loadKey: string, forceRefresh: boolean, preserveBrowseConfig = false): Promise<boolean> {
-    const task = this.loadScope(loadScope, loadKey, forceRefresh, preserveBrowseConfig);
+  private async runLoad(loadScope: CardLoadKey, loadKey: string, forceRefresh: boolean, preserveBrowseConfig = false, stagedFilter?: FolderSelectionRequest["stagedFilter"]): Promise<boolean> {
+    const task = this.loadScope(loadScope, loadKey, forceRefresh, preserveBrowseConfig, stagedFilter);
     this.inFlight = task;
     this.inFlightKey = loadKey;
     this.inFlightLoadScope = loadScope;
@@ -287,9 +304,9 @@ export class ScopeController implements DisposableController {
     }
   }
 
-  private loadScope(loadScope: CardLoadKey, loadKey: string, forceRefresh: boolean, preserveBrowseConfig = false): Promise<boolean> {
+  private loadScope(loadScope: CardLoadKey, loadKey: string, forceRefresh: boolean, preserveBrowseConfig = false, stagedFilter?: FolderSelectionRequest["stagedFilter"]): Promise<boolean> {
     return runScopeLoad({
-      preserveBrowseConfig,
+      preserveBrowseConfig, stagedFilter,
       context: this.context, loadScope, loadKey, forceRefresh,
       startupCardCount: this.deps.startupCardCount,
       folderCandidateCache: this.folderCandidateCache,
@@ -409,7 +426,8 @@ export class ScopeController implements DisposableController {
       case "box":
         return this.deps.isPathInBox(path, scope.boxId);
       case "folder":
-        return isPathInFolderScope(path, scope.path, scope.includeSubfolders);
+        return candidateFolders(scope, isSameBrowseSource(this.context.store.getScope(), scope) ? getBrowseFilter(this.context).tree : undefined)
+          .some(folder => isPathInFolderScope(path, folder.path, folder.includeSubfolders));
       case "links":
         return isPathRelevantToLinksScope(scope, path);
       default: {

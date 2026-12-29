@@ -168,9 +168,11 @@ export class TagManagementActions {
 
   private readTagReferences(): TagReferenceSnapshot {
     const settings = this.deps.context.getSettings();
+    const filter = getBrowseFilter(this.deps.context);
     return {
       favorites: settings.favorites ?? [],
-      filterTags: getBrowseFilter(this.deps.context).tags,
+      filterTags: filter.tags,
+      filterTree: filter.tree,
       boxes: settings.boxes ?? [],
     };
   }
@@ -191,8 +193,9 @@ export class TagManagementActions {
     const patch: PartialPluginSettings = { ...extraPatch };
     if (result.favoritesChanged) patch.favorites = result.favorites;
     if (result.filterChanged) {
-      if (this.deps.context.browse) await setBrowseFilter(this.deps.context, { tags: result.filterTags });
-      else patch.filter = { tags: result.filterTags };
+      const filter = { tags: result.filterTags, ...(result.filterTree ? { tree: result.filterTree } : {}) };
+      if (this.deps.context.browse) await setBrowseFilter(this.deps.context, filter);
+      else patch.filter = filter;
     }
     if (result.boxesChanged) patch.boxes = result.boxes;
     if (Object.keys(patch).length === 0) {

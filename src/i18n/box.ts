@@ -23,6 +23,8 @@ export interface BoxStrings {
   rename: string;
   duplicate: string;
   delete: string;
+  editQuery: string;
+  queryMatches: string;
   configure: string;
   configureTitle: string;
   sortTitle: string;
@@ -48,16 +50,10 @@ export interface BoxStrings {
   removedFromBox: (name: string) => string;
   removedFromBoxCount: (count: number, name: string) => string;
   configTitle: (name: string) => string;
-  rulesHeading: string;
   ruleRootLabel: string;
   ruleSubfolderSuffix: string;
   ruleTagsSeparator: string;
   rulePropertiesSeparator: string;
-  ruleFolderMissing: string;
-  ruleNameLabel: string;
-  ruleNamePlaceholder: string;
-  removeRule: string;
-  noRules: string;
   sortHeading: string;
   groupHeading: string;
   groupPropertyLabel: string;
@@ -98,6 +94,8 @@ export const boxStrings: Record<UiLanguage, BoxStrings> = {
     rename: "Rename…",
     duplicate: "Make a copy",
     delete: "Delete",
+    editQuery: "Edit query",
+    queryMatches: "Query matches",
     configure: "Configure card box…",
     configureTitle: "Configure card box",
     sortTitle: "Sort cards",
@@ -111,7 +109,7 @@ export const boxStrings: Record<UiLanguage, BoxStrings> = {
     emptyNameError: "Enter a name for the card box.",
     saveScopeTitle: "Save current view as a card box",
     hitCountPreview: (count: number) =>
-      `The first rule uses the current folder scope and any tag or property filters. ${count === 1 ? "1 note currently matches." : `${count} notes currently match.`}`,
+      `The card box will use the current query. ${count === 1 ? "1 note currently matches." : `${count} notes currently match.`}`,
     deleteConfirmTitle: "Delete card box",
     deleteConfirmBody: (name: string) =>
       `Delete “${name}”? The card box and its rules are removed. Your notes are not affected.`,
@@ -127,17 +125,10 @@ export const boxStrings: Record<UiLanguage, BoxStrings> = {
     removedFromBoxCount: (count: number, name: string) =>
       `Removed ${count} notes from “${name}”`,
     configTitle: (name: string) => `Configure “${name}”`,
-    rulesHeading: "Rules",
     ruleRootLabel: "Vault root",
     ruleSubfolderSuffix: "incl. subfolders",
     ruleTagsSeparator: " · ",
     rulePropertiesSeparator: " · ",
-    ruleFolderMissing: "Folder no longer exists",
-    ruleNameLabel: "Rule name",
-    ruleNamePlaceholder: "Leave empty to use the rule description",
-    removeRule: "Remove rule",
-    noRules:
-      "No rules yet. While browsing a folder, right-click this card box and choose “Add current view as a rule”.",
     sortHeading: "Sort",
     groupHeading: "Grouping",
     groupPropertyLabel: "Group property",
@@ -176,6 +167,8 @@ export const boxStrings: Record<UiLanguage, BoxStrings> = {
     rename: "重命名…",
     duplicate: "创建副本",
     delete: "删除",
+    editQuery: "编辑查询",
+    queryMatches: "匹配查询",
     configure: "配置卡片盒…",
     configureTitle: "配置卡片盒",
     sortTitle: "排序卡片",
@@ -188,7 +181,7 @@ export const boxStrings: Record<UiLanguage, BoxStrings> = {
     save: "保存",
     emptyNameError: "请输入卡片盒名称。",
     saveScopeTitle: "将当前视图存为卡片盒",
-    hitCountPreview: (count: number) => `当前文件夹范围、标签和属性筛选将保存为第一条规则。目前匹配 ${count} 篇笔记。`,
+    hitCountPreview: (count: number) => `卡片盒将使用当前查询。目前匹配 ${count} 篇笔记。`,
     deleteConfirmTitle: "删除卡片盒",
     deleteConfirmBody: (name: string) =>
       `确定删除“${name}”？将移除该卡片盒及其规则，你的笔记不受影响。`,
@@ -202,16 +195,10 @@ export const boxStrings: Record<UiLanguage, BoxStrings> = {
     removedFromBox: (name: string) => `已从“${name}”移出。`,
     removedFromBoxCount: (count: number, name: string) => `已从「${name}」移出 ${count} 篇`,
     configTitle: (name: string) => `配置“${name}”`,
-    rulesHeading: "规则",
     ruleRootLabel: "库根目录",
     ruleSubfolderSuffix: "含子文件夹",
     ruleTagsSeparator: " · ",
     rulePropertiesSeparator: " · ",
-    ruleFolderMissing: "文件夹已不存在",
-    ruleNameLabel: "规则名称",
-    ruleNamePlaceholder: "留空则使用规则描述",
-    removeRule: "删除规则",
-    noRules: "还没有规则。浏览文件夹时，右键点击此卡片盒，选择「将当前视图添加为规则」。",
     sortHeading: "排序",
     groupHeading: "分组",
     groupPropertyLabel: "分组属性",
@@ -250,6 +237,8 @@ export const boxStrings: Record<UiLanguage, BoxStrings> = {
     rename: "Переименовать…",
     duplicate: "Создать копию",
     delete: "Удалить",
+    editQuery: "Изменить запрос",
+    queryMatches: "Результаты запроса",
     configure: "Настроить колоду…",
     configureTitle: "Настройка колоды",
     sortTitle: "Сортировка карточек",
@@ -263,7 +252,7 @@ export const boxStrings: Record<UiLanguage, BoxStrings> = {
     emptyNameError: "Введите название колоды.",
     saveScopeTitle: "Сохранить текущий вид как колоду",
     hitCountPreview: (count: number) =>
-      `Первое правило берёт текущую папку и выбранные фильтры по тегам и свойствам. Сейчас подходит заметок: ${count}.`,
+      `Колода будет использовать текущий запрос. Сейчас подходит заметок: ${count}.`,
     deleteConfirmTitle: "Удалить колоду",
     deleteConfirmBody: (name: string) => `Удалить «${name}»? Колода и её правила будут удалены. Заметки не пострадают.`,
     deleteConfirm: "Удалить",
@@ -276,16 +265,10 @@ export const boxStrings: Record<UiLanguage, BoxStrings> = {
     removedFromBox: (name: string) => `Убрано из «${name}».`,
     removedFromBoxCount: (count: number, name: string) => `Убрано из «${name}»: ${notesRu(count)}`,
     configTitle: (name: string) => `Настройка «${name}»`,
-    rulesHeading: "Правила",
     ruleRootLabel: "Все заметки",
     ruleSubfolderSuffix: "с вложенными папками",
     ruleTagsSeparator: " · ",
     rulePropertiesSeparator: " · ",
-    ruleFolderMissing: "Папка больше не существует",
-    ruleNameLabel: "Название правила",
-    ruleNamePlaceholder: "Если пусто, используется описание правила",
-    removeRule: "Удалить правило",
-    noRules: "Правил пока нет. Находясь в папке, щёлкните эту колоду правой кнопкой и выберите «Добавить текущий вид как правило».",
     sortHeading: "Сортировка",
     groupHeading: "Группировка",
     groupPropertyLabel: "Свойство для группировки",

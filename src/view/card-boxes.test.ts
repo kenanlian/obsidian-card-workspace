@@ -1,16 +1,21 @@
+import { fromRules, normalizeQuery } from "../query";
+import type { QueryGroup } from "../query-types";
 import { describe, expect, it } from "vitest";
 import type { App, TFile } from "obsidian";
 import type { PropertyFilterClause } from "../property-filter-settings";
 import {
   addManualPaths,
+  addQueryToBox,
   addRuleToBox,
   createCardBox,
   deleteCardBox,
   duplicateCardBox,
   ensureUniqueBoxName,
   getBoxMembershipSignature,
+  mergeBoxConfiguration,
   reconcileBoxForVaultMutation,
   removeMemberFromBox,
+  removeMembersFromBox,
   removeRuleFromBox,
   renameCardBox,
   restoreExcludedPaths,
@@ -131,6 +136,12 @@ describe("rule + membership helpers", () => {
     );
     expect(getBoxMembershipSignature({ ...box, name: "Renamed", pinnedPaths: [] }))
       .toBe(getBoxMembershipSignature(box));
+  });
+
+  it("keeps the cached membership when a migrated rule receives its first query label edit", () => {
+    const box = makeBox({ rules: [makeRule({ folder: "Projects", properties: [statusClause], tags: ["work"] })] });
+    const query = normalizeQuery(fromRules([{ ...box.rules[0], name: "New label" }]));
+    expect(getBoxMembershipSignature({ ...box, rules: [], query })).toBe(getBoxMembershipSignature(box));
   });
 
   it("ignores rule renames but not rule folder changes in the signature", () => {
@@ -436,5 +447,82 @@ describe("reconcileBoxForVaultMutation", () => {
     );
     expect(fileCollision.manualPaths).toEqual(["B.md"]);
     expect(fileCollision.excludedPaths).toEqual(["B.md"]);
+  });
+});
+
+describe("recursive box queries", () => {
+  const query: QueryGroup = {
+    kind: "group", id: "all", operator: "and", children: [
+      { kind: "group", id: "either", operator: "or", children: [
+        { kind: "folder", id: "folder", operator: "in", path: "Projects/Alpha", includeSubfolders: true },
+        { kind: "tag", id: "tag", operator: "has", tag: "active" },
+      ] },
+      { kind: "folder", id: "hidden", operator: "outside", path: "Projects/Hidden", includeSubfolders: false },
+    ],
+  };
+
+  it("applies modal edits without reverting concurrent queries, members, pins or draw history", () => {
+    const original = createCardBox("Test", [], { manualPaths: ["a", "b"], excludedPaths: ["c"] });
+    const live = {
+      ...original, query, manualPaths: ["a", "d"], excludedPaths: ["c", "e"], pinnedPaths: ["d"],
+      drawProgress: { round: 2, drawnPaths: ["d"] }, sort: { field: "name" as const, direction: "asc" as const },
+    };
+    const draft = {
+      ...original, manualPaths: ["b"], excludedPaths: [], draw: { mode: "daily" as const, count: 3 },
+    };
+    expect(mergeBoxConfiguration(original, draft, live)).toEqual({
+      ...live, manualPaths: ["d"], excludedPaths: ["e"], draw: draft.draw,
+    });
+  });
+
+  it("copies the authored tree independently and excludes a rule hit even when also manual", () => {
+    const box = createCardBox("Test", [], { query, manualPaths: ["note.md"] });
+    const copy = duplicateCardBox([box], box.id)[1];
+    expect(copy.query).toEqual(query);
+    expect(copy.query?.children[0]).not.toBe(box.query?.children[0]);
+    expect(box.query?.children[0]).not.toBe(query.children[0]);
+    const removed = removeMemberFromBox(createApp({ "note.md": ["active"] }), copy, "note.md");
+    expect(removed.manualPaths).toEqual([]);
+    expect(removed.excludedPaths).toEqual(["note.md"]);
+  });
+
+  it("bulk removal only excludes automatic matches and retains unrelated history", () => {
+    const box = createCardBox("Test", [], {
+      query, manualPaths: ["first.md", "second.md", "other.md"], excludedPaths: ["earlier.md"],
+    });
+    const app = createApp({ "first.md": ["active"], "second.md": [], "Projects/Alpha/file.md": [] });
+    expect(removeMembersFromBox(app, box, ["first.md", "second.md", "Projects/Alpha/file.md"])).toMatchObject({
+      manualPaths: ["other.md"], excludedPaths: ["earlier.md", "first.md", "Projects/Alpha/file.md"],
+    });
+  });
+
+  it("keeps membership stable on label edits and invalidates it on logic edits", () => {
+    const box = createCardBox("Test", [], { query });
+    const signature = getBoxMembershipSignature(box);
+    expect(getBoxMembershipSignature({ ...box, query: { ...query, id: "other", name: "New", rule: true } })).toBe(signature);
+    expect(getBoxMembershipSignature({ ...box, query: { ...query, operator: "not" } })).not.toBe(signature);
+  });
+
+  it("migrates folder references throughout the tree while leaving deletions dangling", () => {
+    const box = createCardBox("Test", [], { query });
+    const event = { eventType: "rename" as const, oldPath: "Projects", path: "Work", isFolder: true };
+    const moved = reconcileBoxForVaultMutation(box, event);
+    expect(moved.query).toMatchObject({ children: [
+      { children: [{ path: "Work/Alpha" }, { tag: "active" }] }, { path: "Work/Hidden" },
+    ] });
+    expect(query.children[1]).toMatchObject({ path: "Projects/Hidden" });
+    expect(reconcileBoxForVaultMutation(moved, event)).toBe(moved);
+    expect(reconcileBoxForVaultMutation(moved, { ...event, eventType: "delete", oldPath: null })).toBe(moved);
+  });
+
+  it("unions complete trees with unique ids and ignores a duplicate even after a settings round trip", () => {
+    const box = createCardBox("Test", [], { query });
+    const other: QueryGroup = { ...query, operator: "not" };
+    const appended = addQueryToBox(box, other);
+    expect(appended.query).toMatchObject({ operator: "or", children: [query, { rule: true, operator: "not" }] });
+    const normalized = normalizeQuery(appended.query);
+    expect(normalized).toEqual(appended.query);
+    const restored = { ...appended, query: normalized };
+    expect(addQueryToBox(restored, other)).toBe(restored);
   });
 });

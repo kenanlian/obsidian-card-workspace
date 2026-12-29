@@ -29,6 +29,7 @@ export interface PropertyValueFacet {
 }
 
 export interface PropertyFacet {
+  isList?: boolean;
   /** Normalized key identity. */
   key: string;
   /** Lexicographically smallest observed raw key spelling; falls back to the key. */
@@ -42,6 +43,7 @@ export interface PropertyFacet {
 }
 
 interface PropertyKeyAggregate {
+  isList?: boolean;
   label: string | null;
   valuedCount: number;
   missingCount: number;
@@ -70,6 +72,7 @@ function collectAggregates(
         continue;
       }
       const extraction = byKey.get(key);
+      if (extraction?.isList) aggregate.isList = true;
       if (
         extraction !== undefined &&
         (aggregate.label === null || extraction.label < aggregate.label)
@@ -192,6 +195,7 @@ export function buildPropertyFacets(
     return {
       key,
       label: aggregate?.label ?? key,
+      isList: aggregate?.isList,
       valuedCount: aggregate?.valuedCount ?? 0,
       missingCount,
       values,

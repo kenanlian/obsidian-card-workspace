@@ -122,6 +122,7 @@ export function resolveBoxesUpdateIntent(
     || !stringArraysEqual(previousBox.pinnedPaths, nextBox.pinnedPaths)
     || !groupsEqual(previousBox.group, nextBox.group)
     || taskViewChanged
+    || JSON.stringify(previousBox.query) !== JSON.stringify(nextBox.query)
     || !ruleIdentitiesEqual(previousBox.rules, nextBox.rules)
     ? "reproject"
     : "patch";
@@ -181,7 +182,8 @@ export function resolveSettingsUpdateIntent(
     intent = mergeIntent(intent, "reload");
   }
 
-  if (!stringArraysEqual(previous.filter.tags, next.filter.tags)) {
+  if (JSON.stringify(previous.filter.tree) !== JSON.stringify(next.filter.tree)
+    || !stringArraysEqual(previous.filter.tags, next.filter.tags)) {
     intent = mergeIntent(intent, "reproject");
   }
   if (!propertyFilterClausesEqual(previous.filter.properties, next.filter.properties)) {
@@ -222,6 +224,7 @@ export function resolveSettingsUpdateIntent(
   if (previous.taskDateButtonStyle !== next.taskDateButtonStyle) intent = mergeIntent(intent, "patch");
   if (previous.taskDateHideSource !== next.taskDateHideSource) intent = mergeIntent(intent, "patch");
   if (JSON.stringify(previous.taskDateColors) !== JSON.stringify(next.taskDateColors)) intent = mergeIntent(intent, "patch");
+  if (JSON.stringify(previous.viewModeColors) !== JSON.stringify(next.viewModeColors)) intent = mergeIntent(intent, "patch");
   if (previous.taskReportWeekEndDay !== next.taskReportWeekEndDay || previous.taskCopyPreserveOriginal !== next.taskCopyPreserveOriginal) intent = mergeIntent(intent, "patch");
   if (previous.taskCompletedStyle !== next.taskCompletedStyle) intent = mergeIntent(intent, "patch");
   if (previous.taskCardShowFile !== next.taskCardShowFile) intent = mergeIntent(intent, "patch");

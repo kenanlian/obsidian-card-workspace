@@ -106,9 +106,9 @@ export function normalizeTaskDateButtonStyle(value: unknown): TaskDateButtonStyl
   return value === "chips" || value === "dots" ? value : "chips";
 }
 
-/** Accepts `"cards"` and `"tasks"`. Anything else falls back to `"cards"`. */
+/** Unknown modes fall back to cards. */
 export function normalizeDefaultViewMode(value: unknown): DefaultViewMode {
-  return value === "cards" || value === "tasks" ? value : "cards";
+  return value === "cards" || value === "tasks" || value === "query" ? value : "cards";
 }
 
 /**

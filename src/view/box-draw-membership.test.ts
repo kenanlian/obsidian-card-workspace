@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TFile, type App } from "obsidian";
+import type { QueryGroup } from "../query-types";
 import { createCardBox } from "./card-boxes";
 import { reconcileBoxDrawMembership } from "./card-box-membership";
 
@@ -36,6 +37,25 @@ describe("draw membership reconciliation", () => {
     h.box.rules[0]!.folder = "elsewhere";
     expect(reconcileBoxDrawMembership(h.app, h.box).drawProgress?.drawnPaths).toEqual([]);
   });
+  it("keeps uncertain query hits but drops known folder exclusions inside a negated group", () => {
+    const h = fixture();
+    h.setMetadata(null);
+    const query: QueryGroup = {
+      kind: "group", id: "and", operator: "and", children: [
+        { kind: "tag", id: "tag", operator: "has", tag: "active" },
+        { kind: "group", id: "not", operator: "not", children: [
+          { kind: "folder", operator: "in", id: "excluded", path: "notes", includeSubfolders: true },
+        ] },
+      ],
+    };
+    const box = { ...h.box, query };
+    expect(reconcileBoxDrawMembership(h.app, box).drawProgress?.drawnPaths).toEqual([]);
+    query.children.pop();
+    expect(reconcileBoxDrawMembership(h.app, box)).toBe(box);
+    h.setMetadata({});
+    expect(reconcileBoxDrawMembership(h.app, box).drawProgress?.drawnPaths).toEqual([]);
+  });
+
   it("retains manual-member precedence over exclusions without consulting metadata", () => {
     const h = fixture(); h.setMetadata(null);
     const box = { ...h.box, manualPaths: [h.file.path], excludedPaths: [h.file.path] };

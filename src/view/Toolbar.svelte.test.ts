@@ -136,6 +136,7 @@ function mountToolbar(
     target,
     props: {
       strings: values.strings ?? getUiStrings("en"),
+      stream: values.stream,
       runtimeDevice: values.runtimeDevice ?? "desktop",
       scope: {
         draw: values.draw,
@@ -182,6 +183,7 @@ function mountToolbar(
         groupSegmentCount: values.groupSegmentCount ?? 0,
         metadataStatus: "ready",
         viewMode: values.viewMode,
+        queryConditionCount: values.queryConditionCount,
         taskViewAvailable: values.taskViewAvailable,
         taskSort: values.taskSort,
         taskGroup: values.taskGroup,
@@ -307,6 +309,37 @@ describe("Toolbar.svelte", () => {
     expect(menu).toBeDefined();
     return menu!;
   }
+
+  it("keeps search visible and moves note creation to More in a narrow card stream", async () => {
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(280);
+    const captured = createCapturedCallbacks();
+    mountToolbar({ runtimeDevice: "phone", taskViewAvailable: true }, captured.callbacks);
+    const menu = await openMoreMenu();
+    expect(Array.from(document.querySelectorAll(".fce-toolbar-actions button"), b => b.getAttribute("aria-label")))
+      .toEqual(["Toggle search", "More actions"]);
+    clickMenuItem(menu, "Create note");
+    expect(captured.toolbarActionEvents.at(-1)).toEqual({ action: "new-note" });
+  });
+
+  it.each([["phone", 280], ["tablet", 240]] as const)("retains task filters and search through More on %s", async (runtimeDevice, width) => {
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(width);
+    const captured = createCapturedCallbacks();
+    const tools = getUiStrings("en").tasks.tools;
+    mountToolbar({ runtimeDevice, taskViewAvailable: true, viewMode: "tasks" }, captured.callbacks);
+    const menu = await openMoreMenu();
+    const anchor = document.querySelector(".fce-toolbar-more");
+    expect(document.querySelector(".fce-toolbar-actions button")?.getAttribute("aria-label"))
+      .toBe(width === 280 ? tools.status : "More actions");
+    clickMenuItem(menu, tools.date);
+    expect(captured.toolbarActionEvents.at(-1)).toEqual({ action: "task-date-filter", anchor });
+    if (width === 240) {
+      clickMenuItem(await openMoreMenu(), tools.status);
+      expect(captured.toolbarActionEvents.at(-1)).toEqual({ action: "task-status", anchor });
+    }
+    clickMenuItem(await openMoreMenu(), "Toggle search");
+    await tick();
+    expect(document.activeElement).toBe(document.querySelector(".fce-search-input"));
+  });
 
   it("keeps phone primary actions accessible and routes secondary folder actions through More", async () => {
     const captured = createCapturedCallbacks();
@@ -1458,8 +1491,8 @@ describe("Toolbar.svelte task view", () => {
     return document.querySelector<HTMLElement>(".fce-view-mode-switcher");
   }
 
-  function getModeOption(mode: "cards" | "tasks"): HTMLButtonElement | null {
-    return document.querySelector<HTMLButtonElement>(`.fce-view-mode-pill[data-mode="${mode}"]`);
+  function getModeOption(mode: "cards" | "tasks" | "query"): HTMLButtonElement | null {
+    return document.querySelector<HTMLButtonElement>(`.fce-view-mode-option[data-mode="${mode}"]`);
   }
 
   function getBulkButton(): HTMLButtonElement | null {
@@ -1487,53 +1520,80 @@ describe("Toolbar.svelte task view", () => {
     expect(getBulkButton()).not.toBeNull();
   });
 
-  it("renders the elastic pill-dot switcher beside the title and emits mode changes", async () => {
+  it("shows all three views inline and only dispatches changes", async () => {
     const captured = taskCallbacks();
     mountToolbar({ taskViewAvailable: true, viewMode: "cards" }, captured.callbacks);
     await tick();
-    const switcher = getModeSwitcher();
-    expect(switcher).not.toBeNull();
-    expect(switcher?.getAttribute("role")).toBe("radiogroup");
-    expect(switcher?.previousElementSibling?.classList.contains("fce-toolbar-scope")).toBe(true);
-    expect(switcher?.nextElementSibling?.classList.contains("fce-toolbar-actions")).toBe(true);
-    const cardsOption = getModeOption("cards")!;
-    const tasksOption = getModeOption("tasks")!;
-    expect(cardsOption.classList.contains("is-active")).toBe(true);
-    expect(cardsOption.getAttribute("aria-checked")).toBe("true");
-    expect(tasksOption.classList.contains("is-active")).toBe(false);
-    expect(tasksOption.getAttribute("aria-checked")).toBe("false");
-    expect(getBulkButton()).not.toBeNull();
-
-    tasksOption.click();
-    cardsOption.click();
-    expect(captured.modes).toEqual(["tasks", "cards"]);
+    const group = getModeSwitcher()!;
+    expect(group.previousElementSibling?.hasAttribute("data-fce-nav-toggle")).toBe(true);
+    expect(group.nextElementSibling?.classList.contains("fce-toolbar-scope")).toBe(true);
+    expect(group.querySelectorAll("button")).toHaveLength(3);
+    expect(getModeOption("cards")?.getAttribute("aria-pressed")).toBe("true");
+    expect(getModeOption("tasks")?.getAttribute("aria-pressed")).toBe("false");
+    getModeOption("cards")!.click();
+    getModeOption("tasks")!.click();
+    expect(captured.modes).toEqual(["tasks"]);
   });
 
-  it.each([
-    ["phone", "cards"], ["phone", "tasks"], ["tablet", "cards"], ["tablet", "tasks"],
-  ] as const)("renders one task switch on %s in %s mode", async (runtimeDevice, viewMode) => {
-    const captured = taskCallbacks();
-    vi.stubGlobal("ResizeObserver", class {
-      observe() {}
-      disconnect() {}
-    });
-    mountToolbar({ runtimeDevice, viewMode, taskViewAvailable: true }, captured.callbacks);
+  it("keeps the view switcher before the stream title when navigation is hidden", async () => {
+    mountToolbar({ taskViewAvailable: true, viewMode: "query",
+      stream: { title: "Inbox", closable: true, showNavToggle: false, switcherLabel: "Stream", closeLabel: "Close" } });
     await tick();
-    const toggle = document.querySelector<HTMLButtonElement>('.fce-header button[role="switch"]')!;
-    expect(getModeSwitcher()).toBeNull();
-    expect(toggle.getAttribute("aria-label")).toBe(taskStrings.toggle);
-    expect(toggle.getAttribute("aria-checked")).toBe(String(viewMode === "tasks"));
-    toggle.click();
-    expect(captured.modes).toEqual([viewMode === "tasks" ? "cards" : "tasks"]);
+    const group = getModeSwitcher()!;
+    expect(group.previousElementSibling).toBeNull();
+    expect(group.nextElementSibling?.classList.contains("fce-stream-switcher")).toBe(true);
+  });
+
+  it("wraps focus with arrow keys without changing the view", async () => {
+    const captured = taskCallbacks();
+    mountToolbar({ taskViewAvailable: true, viewMode: "cards" }, captured.callbacks);
+    await tick();
+    getModeOption("cards")!.focus();
+    getModeOption("cards")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    expect(document.activeElement).toBe(getModeOption("query"));
+    expect(captured.modes).toEqual([]);
+  });
+
+  it.each(["phone", "tablet"] as const)("switches views in one tap on %s", async runtimeDevice => {
+    const captured = taskCallbacks();
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    mountToolbar({ runtimeDevice, viewMode: "tasks", taskViewAvailable: true }, captured.callbacks);
+    await tick();
+    expect(getModeOption("tasks")?.getAttribute("aria-pressed")).toBe("true");
+    expect(getModeOption("cards")?.getAttribute("aria-label")).toBe(taskStrings.cards);
+    getModeOption("query")!.click();
+    expect(captured.modes).toEqual(["query"]);
+  });
+
+  it("opens query conditions from a complex filter summary", async () => {
+    const captured = taskCallbacks();
+    mountToolbar({ taskViewAvailable: true, queryConditionCount: 3 }, captured.callbacks);
+    await tick();
+    const summary = document.querySelector<HTMLButtonElement>(".fce-query-summary")!;
+    expect(summary.textContent?.trim()).toBe("Query conditions · 3");
+    summary.click();
+    expect(captured.modes).toEqual(["query"]);
+  });
+
+  it("retains stream identity, navigation, view selector and close button while editing conditions", async () => {
+    mountToolbar({ viewMode: "query", taskViewAvailable: true, queryConditionCount: 3, searchStatus: "building",
+      bulkMode: true, searchFocusToken: 1, filtersPaused: true,
+      stream: { title: "Inbox", linkedLabel: "Linked", closable: true, showNavToggle: true, switcherLabel: "Stream", closeLabel: "Close" } });
+    await tick();
+    expect(getModeSwitcher()?.dataset.mode).toBe("query");
+    expect(document.querySelector('[aria-label="Linked"]')).not.toBeNull();
+    expect(document.querySelector("[data-fce-nav-toggle]")).not.toBeNull();
+    expect(document.querySelectorAll(".fce-toolbar-actions button")).toHaveLength(1);
+    expect(document.querySelector(".fce-stream-close")).not.toBeNull();
+    expect(document.querySelector(".fce-search-input, .fce-toolbar-content-row, .fce-toolbar-bulk-strip")).toBeNull();
   });
 
   it("shows only task actions and relabels search in task mode", async () => {
     const captured = taskCallbacks();
     mountToolbar({ taskViewAvailable: true, viewMode: "tasks", searchStatus: "building" }, captured.callbacks);
     await tick();
-    expect(getModeOption("tasks")?.classList.contains("is-active")).toBe(true);
-    expect(getModeOption("tasks")?.getAttribute("aria-checked")).toBe("true");
-    expect(getModeOption("cards")?.classList.contains("is-active")).toBe(false);
+    expect(getModeSwitcher()?.dataset.mode).toBe("tasks");
+    expect(getModeOption("cards")).not.toBeNull();
     expect(getBulkButton()).toBeNull();
     expect(Array.from(document.querySelectorAll(".fce-toolbar-actions > button"), button => button.getAttribute("aria-label"))).toEqual([
       strings.tasks.tools.status, strings.tasks.tools.date, strings.tasks.tools.copy, sortGroup.title, strings.toolbar.actions.toggleSearch,
@@ -1592,7 +1652,7 @@ describe("Toolbar.svelte task view", () => {
     const actions = createCapturedCallbacks();
     mountToolbar({ runtimeDevice: "phone", taskViewAvailable: true, viewMode: "tasks" }, { ...captured.callbacks, ...actions.callbacks });
     await tick();
-    expect(document.querySelector('.fce-header button[role="switch"]')).not.toBeNull();
+    expect(getModeSwitcher()).not.toBeNull();
     document.querySelector<HTMLButtonElement>(".fce-toolbar-more")?.click();
     await tick();
     const menu = getObsidianMenuInstances().at(-1)!;
@@ -1610,7 +1670,7 @@ describe("Toolbar.svelte task view", () => {
     mountToolbar({ taskViewAvailable: true, viewMode: "tasks", activeBoxId: "box-1", activeBoxName: "Reading",
       availableGroupDimensions: AVAILABLE_BOX_DIMENSIONS });
     await tick();
-    expect(getModeOption("tasks")?.classList.contains("is-active")).toBe(true);
+    expect(getModeSwitcher()?.dataset.mode).toBe("tasks");
     expect(getBulkButton()).toBeNull();
     expect(document.querySelector(`button[aria-label="${strings.box.configureTitle}"]`)).toBeNull();
   });

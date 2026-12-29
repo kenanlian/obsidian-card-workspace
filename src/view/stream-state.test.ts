@@ -28,6 +28,105 @@ function persisted(streams = [stream("a")]): DesktopLeafStateV1 {
 }
 
 describe("LeafStreamController", () => {
+  it("propagates only linked fields, including nested queries, with one revision per origin edit", () => {
+    const controller = new LeafStreamController([stream("a")]);
+    controller.addLinked("a", "b");
+    controller.addLinked("a", "c");
+    expect(controller.getState().streams.map(s => s.id)).toEqual(["a", "c", "b"]);
+    const b = controller.getStream("b")!;
+    b.browse.viewMode = "tasks";
+    b.browse.sort.field = "name";
+    b.taskQuery = "today";
+    b.taskFilters.status = "completed";
+    b.anchorIndex = 37;
+    b.searchFieldScope = "title";
+    const publish = vi.fn();
+    controller.updateBrowsing("b", b, publish);
+    controller.setExpanded("b", false);
+    expect(publish).not.toHaveBeenCalled();
+    const a = controller.getStream("a")!;
+    a.scope = { kind: "folder", path: "changed", includeSubfolders: false };
+    a.query = "indexed";
+    a.browse.filter.tree = { kind: "group", id: "q", operator: "not",
+      children: [{ kind: "tag", id: "tag", operator: "has", tag: "archived" }] };
+    controller.updateBrowsing("a", a, publish);
+    expect(publish).toHaveBeenCalledExactlyOnceWith({ origin: "a", revision: 1, targets: ["c", "b"] });
+    expect(controller.getStream("b")).toMatchObject({ scope: a.scope, query: a.query, taskQuery: "today", searchFieldScope: "title",
+      browse: { filter: a.browse.filter, viewMode: "tasks", sort: { field: "name" } },
+      taskFilters: { status: "completed" }, anchorIndex: 37, desiredExpanded: false });
+    a.browse.filter.tree.children.length = 0;
+    const c = controller.getStream("c")!;
+    expect(c.browse.filter.tree?.children).toHaveLength(1);
+    c.browse.filter.tree!.children.length = 0;
+    expect(controller.getStream("b")!.browse.filter.tree?.children).toHaveLength(1);
+    c.query = "updated";
+    controller.updateBrowsing("c", c, publish);
+    expect(publish).toHaveBeenLastCalledWith({ origin: "c", revision: 2, targets: ["a", "b"] });
+    expect(controller.getStream("a")?.query).toBe("updated");
+  });
+
+  it("reopens into a surviving group at its latest query and dissolves singleton groups", () => {
+    const controller = new LeafStreamController([stream("a")]);
+    controller.addLinked("a", "b");
+    controller.addLinked("b", "c");
+    controller.remove("a");
+    controller.updateBrowsing("b", { ...controller.getStream("b")!, query: "latest" });
+    expect(controller.reopen()).toMatchObject({ query: "latest", linkGroupId: controller.getStream("b")!.linkGroupId });
+    controller.unlink("b");
+    expect(controller.getStream("b")?.linkGroupId).toBeUndefined();
+    controller.remove("c");
+    expect(controller.getStream("a")?.linkGroupId).toBeUndefined();
+    expect(controller.reopen()?.linkGroupId).toBeUndefined();
+    expect(controller.getState().streams.map(item => item.query)).toEqual(["latest", "latest", "latest"]);
+  });
+
+  it("persists linked groups and local modes in v3 and repairs inconsistent or orphaned groups", () => {
+    const controller = new LeafStreamController([stream("a"), stream("unlinked")]);
+    controller.addLinked("a", "b");
+    controller.setSize(800, 600);
+    const b = controller.getStream("b")!;
+    b.browse.viewMode = "query";
+    b.browse.filter.tree = { id: "query", kind: "group", operator: "or", children: [
+      { id: "child", kind: "tag", operator: "has", tag: "work" }] };
+    controller.updateBrowsing("b", b);
+    const saved = controller.toJSON(navigation());
+    expect(saved.version).toBe(3);
+    expect(decodeDesktopLeafState(saved, DEFAULT_SETTINGS)).toEqual({ kind: "ready", state: saved });
+    saved.streams[0].query = "stale";
+    saved.streams[1].query = "current";
+    saved.streams[2].linkGroupId = "orphan";
+    const decoded = decodeDesktopLeafState(saved, DEFAULT_SETTINGS);
+    expect(decoded.kind).toBe("ready");
+    if (decoded.kind !== "ready") return;
+    expect(decoded.state.streams.map(s => s.query)).toEqual(["current", "current", ""]);
+    expect(decoded.state.streams[2].linkGroupId).toBeUndefined();
+    expect(decoded.state.streams.map(s => s.browse.viewMode)).toEqual(["cards", "query", "cards"]);
+  });
+
+  it.each([1, 2])("migrates v%i task text separately and preserves layout when saved before measurement", version => {
+    const task = stream("tasks");
+    task.browse.viewMode = "tasks";
+    task.query = "local";
+    task.width = 300;
+    const old = persisted([task, stream("cards")]);
+    const layout = new LeafStreamController(old.streams).getState().layout;
+    const decoded = decodeDesktopLeafState({ ...old, version, layout }, DEFAULT_SETTINGS);
+    expect(decoded.kind).toBe("ready");
+    if (decoded.kind !== "ready") return;
+    const controller = new LeafStreamController();
+    controller.restore(decoded.state);
+    const saved = controller.toJSON(navigation());
+    expect(saved.version).toBe(3);
+    expect(saved.streams[0]).toMatchObject({ query: "", taskQuery: "local" });
+    const restored = new LeafStreamController();
+    restored.restore(saved);
+    controller.setSize(1006, 600);
+    restored.setSize(1006, 600);
+    const widths = (state: LeafStreamController) => tileGeometry(state.getState().layout, new Set(), 1006, 600)
+      .regions.map(region => region.width);
+    expect(widths(restored)).toEqual(widths(controller));
+  });
+
   it("keeps every expanded stream visible at any size and maximizes one stream at a time", () => {
     const controller = new LeafStreamController([stream("a", 1), stream("b", 2), stream("c", 3)]);
     controller.setSize(300, 800);
@@ -70,7 +169,7 @@ describe("LeafStreamController", () => {
     controller.select("c");
     const saved = controller.toJSON(navigation());
     controller.remove("c"); controller.reopen();
-    expect(controller.getState().layout).toEqual(saved.version === 2 && saved.layout);
+    expect(controller.getState().layout).toEqual(saved.layout);
     controller.place("c",{target:"stream:b",side:"top"});
     expect(region("a")?.height).toBe(800);
     expect(region("b")?.y).toBe(400);

@@ -53,7 +53,7 @@ describe("global file visibility", () => {
     for (const visibility of ["documents", "supported", "all"] as const) {
       const settings = normalizeSettings({ fileVisibility: visibility });
       const serialized = serializeSettings(settings);
-      expect(serialized.schemaVersion).toBe(2);
+      expect(serialized.schemaVersion).toBe(3);
       expect(serialized.preferences.fileVisibility).toBe(visibility);
     }
   });

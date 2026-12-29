@@ -30,12 +30,12 @@ describe("recent search history", () => {
     expect(deleteSearchHistory(history, " ALPHABET ")).toEqual(history.filter((q) => q !== "alphabet"));
   });
 
-  it("defaults old settings to empty history and round-trips the normalized collection through schema v2", () => {
+  it("defaults old settings to empty history and round-trips the normalized collection through schema v3", () => {
     expect(migrateSettings({ schemaVersion: 2, userData: {} }).searchHistory).toEqual([]);
     expect(migrateSettings({}).searchHistory).toEqual([]);
     const settings = mergeSettings(normalizeSettings({}), { searchHistory: [" one ", "ONE", "two"] });
     const doc = serializeSettings(settings);
-    expect(doc.schemaVersion).toBe(2);
+    expect(doc.schemaVersion).toBe(3);
     expect(doc.userData.searchHistory).toEqual(["one", "two"]);
     expect(doc.preferences).not.toHaveProperty("searchHistory");
     expect(doc.workspace).not.toHaveProperty("searchHistory");

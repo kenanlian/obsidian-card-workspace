@@ -136,9 +136,10 @@ describe("normalizeTaskDateButtonStyle", () => {
 });
 
 describe("normalizeDefaultViewMode", () => {
-  it("accepts cards and tasks and defaults everything else to cards", () => {
+  it("accepts cards, tasks and query and defaults everything else to cards", () => {
     expect(normalizeDefaultViewMode("cards")).toBe("cards");
     expect(normalizeDefaultViewMode("tasks")).toBe("tasks");
+    expect(normalizeDefaultViewMode("query")).toBe("query");
     for (const value of [undefined, null, "task", "Tasks", 1, true]) {
       expect(normalizeDefaultViewMode(value)).toBe("cards");
     }

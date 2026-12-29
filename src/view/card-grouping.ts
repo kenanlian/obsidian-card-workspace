@@ -2,8 +2,8 @@ import { resolveTimeBucket } from "./time-grouping";
 import type { App } from "obsidian";
 import type { GroupOrderBy, GroupSpec } from "../card-grouping-settings";
 import type { UiStrings } from "../i18n";
-import { resolveRuleLabel } from "./box-rule-identity";
-import { matchesRule } from "./card-box-membership";
+import { resolveRuleLabel, type BoxGroupingRule } from "./box-rule-identity";
+import { compileQuery, fromRules, queryNeedsMetadata } from "../query";
 import type { GroupHeaderContent } from "./group-header-content";
 import { getFileTagEntries } from "./metadata-utils";
 import { buildPropertyGroupBuckets } from "./property-grouping";
@@ -128,21 +128,29 @@ function resolveTagBucket(app: App, card: NoteCardRecord, labels: GroupLabels): 
   };
 }
 
-function resolveBoxRuleBucket(
+/** Compile once per projection and use one cache read across all branches. */
+function createBoxRuleResolver(
   app: App,
-  card: NoteCardRecord,
-  rules: readonly Rule[],
+  rules: readonly BoxGroupingRule[],
   labels: GroupLabels,
   strings: UiStrings,
-): GroupBucket {
-  for (let index = 0; index < rules.length; index += 1) {
-    const rule = rules[index];
-    if (!matchesRule(app, card.path, rule)) {
-      continue;
-    }
-
+  now: number,
+): (card: NoteCardRecord) => GroupBucket {
+  const manual: GroupBucket = {
+    key: MANUAL_RULE_BUCKET_KEY,
+    label: labels.manual,
+    detail: "",
+    header: { kind: "box-rule", text: labels.manual },
+    sortKey: "",
+    isMissing: false,
+  };
+  const date = new Date(now);
+  let needsMetadata = false;
+  const buckets = rules.map((rule, index) => {
+    const tree = rule.query ?? fromRules([rule]);
+    needsMetadata ||= queryNeedsMetadata(tree);
     const label = resolveRuleLabel(strings, rule);
-    return {
+    const bucket: GroupBucket = {
       key: `rule:${rule.id}`,
       label,
       detail: "",
@@ -150,16 +158,14 @@ function resolveBoxRuleBucket(
       sortKey: String(index).padStart(6, "0"),
       isMissing: false,
     };
-  }
-
-  // Manual-only membership: real content, not a missing bucket, but still last.
-  return {
-    key: MANUAL_RULE_BUCKET_KEY,
-    label: labels.manual,
-    detail: "",
-    header: { kind: "box-rule", text: labels.manual },
-    sortKey: "",
-    isMissing: false,
+    return { bucket, matches: compileQuery(tree, date) };
+  });
+  // A manual member may match a subgroup while failing the enclosing AND.
+  const whole = rules.at(-1)?.query ? buckets.pop() : undefined;
+  return ({ file }) => {
+    const cache = needsMetadata ? app.metadataCache.getFileCache(file) : null;
+    if (whole && !whole.matches(file, cache)) return manual;
+    return buckets.find(entry => entry.matches(file, cache))?.bucket ?? whole?.bucket ?? manual;
   };
 }
 
@@ -248,6 +254,7 @@ export function buildGroupBuckets(
     return buildPropertyGroupBuckets(app, cards, spec.propertyKey ?? "", strings);
   }
 
+  const resolveBoxRule = spec.dimension === "box-rule" ? createBoxRuleResolver(app, rules, labels, strings, now) : null;
   for (const card of cards) {
     switch (spec.dimension) {
       case "ctime":
@@ -261,7 +268,7 @@ export function buildGroupBuckets(
         buckets.set(card.path, resolveTagBucket(app, card, labels));
         break;
       case "box-rule":
-        buckets.set(card.path, resolveBoxRuleBucket(app, card, rules, labels, strings));
+        buckets.set(card.path, resolveBoxRule!(card));
         break;
       case "task":
         buckets.set(card.path, resolveTaskBucket(card, labels, strings));

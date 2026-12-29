@@ -27,6 +27,7 @@ export default defineConfig({
             electron: electronAlias,
             "./FolderCardPanel.svelte": folderCardPanelMockAlias,
             "./StreamWorkspacePanel.svelte": path.resolve(__dirname, "src/__mocks__/StreamWorkspacePanel.svelte.ts"),
+            "./view/ViewModePreview.svelte": path.resolve(__dirname, "src/__mocks__/ViewModePreview.svelte.ts"),
           },
         },
       }),

@@ -49,7 +49,7 @@ describe("device overlays", () => {
     expect(f.store.getFlat().previewLines).toBe(7); expect(f.shared).toEqual([]); expect(f.local).toEqual([]);
     await f.store.updateFlat({ previewLines: 3, skipLeadingTags: true, pinnedPaths: ["a.md"] });
     expect(f.shared).toHaveLength(1); expect(f.local).toHaveLength(1);
-    expect(f.shared[0]).toMatchObject({ schemaVersion: 2, preferences: { previewLines: 7, skipLeadingTags: false }, workspace: { lastFolderPath: "old" }, userData: { pinnedPaths: ["a.md"] } });
+    expect(f.shared[0]).toMatchObject({ schemaVersion: 3, preferences: { previewLines: 7, skipLeadingTags: false }, workspace: { lastFolderPath: "old" }, userData: { pinnedPaths: ["a.md"] } });
     expect(f.local[0]).toMatchObject({ version: 1, preferences: { previewLines: 3, skipLeadingTags: true }, workspace: { lastFolderPath: "old" } });
     const restarted = fixture(f.shared[0], f.local[0]); await restarted.store.init();
     expect(restarted.store.getFlat()).toMatchObject({ previewLines: 3, skipLeadingTags: true, pinnedPaths: ["a.md"] });
@@ -70,7 +70,7 @@ describe("device overlays", () => {
     await f.store.flushPendingWrites(); expect(f.save).toHaveBeenCalledOnce(); expect(f.saveLocal).toHaveBeenCalledTimes(2);
   });
   it("does not write either destination for a future shared or local schema", async () => {
-    for (const f of [fixture({ schemaVersion: 3 }), fixture(undefined, { version: 2 })]) {
+    for (const f of [fixture({ schemaVersion: 4 }), fixture(undefined, { version: 2 })]) {
       expect(await f.store.init()).toBe("unsupported-schema");
       await expect(f.store.updateFlat({ previewLines: 3 })).rejects.toThrow(); await f.store.flushPendingWrites();
       expect(f.shared).toHaveLength(0); expect(f.local).toHaveLength(0);
@@ -93,4 +93,33 @@ it("lets either destination persist independently when the other fails", async (
   await expect(g.store.updateFlat({ previewLines: 3 })).rejects.toThrow("local disk");
   await g.store.updateFlat({ pinnedPaths: ["b"] }); expect(g.shared).toHaveLength(1);
   expect(g.store.getPersistenceDiagnostics()).toMatchObject({ localStorageDegraded: true });
+});
+
+it("keeps browse query changes and explicit clears local across restarts", async () => {
+  const raw = { schemaVersion: 3, workspace: {
+    filterTags: ["keep"],
+    filterTree: { kind: "group", id: "g", operator: "and", children: [
+      { id: "t", kind: "tag", operator: "lacks", tag: "work" },
+    ] },
+  } };
+  const f = fixture(raw);
+  await f.store.init();
+  const tree = { ...f.store.getFlat().filter.tree!, name: "Personal" };
+  const change = f.store.updateFlat({ filter: { tree } });
+  await f.store.flushPendingWrites();
+  expect(await change).toBe("reproject");
+  expect(await f.store.updateFlat({ filter: { tree: structuredClone(tree) } })).toBeNull();
+  expect(f.local).toHaveLength(1);
+  const restarted = fixture(raw, f.local[0]);
+  await restarted.store.init();
+  expect(restarted.store.getFlat().filter.tree).toEqual(tree);
+  const clear = restarted.store.updateFlat({ filter: { tree: undefined } });
+  await restarted.store.flushPendingWrites();
+  expect(await clear).toBe("reproject");
+  expect(restarted.local).toHaveLength(1);
+  const cleared = fixture(raw, restarted.local[0]);
+  await cleared.store.init();
+  expect(cleared.store.getFlat().filter).toEqual({ tags: ["keep"], properties: [] });
+  expect(f.shared).toEqual([]);
+  expect(restarted.shared).toEqual([]);
 });

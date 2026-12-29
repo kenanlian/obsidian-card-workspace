@@ -254,6 +254,7 @@
           onclick={() => onSelect?.(entry.id)} onpointerdown={event => startReorder(event, entry.id)}
           oncontextmenu={event => { event.preventDefault(); onCommand?.(entry.id, "menu", event.currentTarget); }}>
           <span class="fce-sr-only">{labels.expand}: </span>
+          {#if entry.linkedLabel}<span role="img" aria-label={entry.linkedLabel} title={entry.linkedLabel} use:setIcon={"link"}></span>{/if}
           <span class="fce-stream-spine-title">{entry.title}</span>
         </button>
       {:else}
@@ -274,7 +275,7 @@
           <div class="fce-stream-panel-content" inert={entry.pending} aria-busy={entry.pending}>
             {#if entry.panelModel}
               <FolderCardPanel {...entry.props} panelModel={entry.panelModel} showNavigation={false} workspaceNavVisible={workspace.navigationVisible} onShellResize={undefined}
-                stream={{ title: entry.customTitle, ordinal: entry.ordinal, closable: workspace.entries.length > 1, showNavToggle: single || entry.id === firstStreamId, switcherLabel: labels.switcher, closeLabel: labels.close }}
+                stream={{ title: entry.customTitle, ordinal: entry.ordinal, linkedLabel: entry.linkedLabel, closable: workspace.entries.length > 1, showNavToggle: single || entry.id === firstStreamId, switcherLabel: labels.switcher, closeLabel: labels.close }}
                 onStreamMenu={(anchor: HTMLElement) => onCommand?.(entry.id, "menu", anchor)} onStreamClose={() => onCommand?.(entry.id, "close")} />
             {:else if entry.pending}<div class="fce-stream-empty" role="status">{labels.pending}</div>{/if}
           </div>

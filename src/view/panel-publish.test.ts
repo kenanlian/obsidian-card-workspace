@@ -142,6 +142,11 @@ function createPublishHarness(): {
   const replacements: PanelModelState = {
     ...buildState(),
     strings: getUiStrings("zh"),
+    queryEditor: {
+      language: "zh", browse: { id: "q", kind: "group", operator: "and", children: [] },
+      count: 0, total: 0, manualCount: 0, folders: [], tags: [], properties: [],
+      canUndo: false, canRedo: false, saving: "saved",
+    },
     scope: { ...initial.scope, displayPath: "Archive" },
     cards: { ...initial.cards, records: [] },
     search: { ...initial.search, query: "needle" },
@@ -210,6 +215,11 @@ function createRuntimeRouteHarness(): {
   const replacements: PanelModelState = {
     ...buildState(),
     strings: getUiStrings("zh"),
+    queryEditor: {
+      language: "zh", browse: { id: "q", kind: "group", operator: "and", children: [] },
+      count: 0, total: 0, manualCount: 0, folders: [], tags: [], properties: [],
+      canUndo: false, canRedo: false, saving: "saved",
+    },
     scope: { ...initial.scope, displayPath: "Archive" },
     cards: { ...initial.cards, records: [] },
     search: { ...initial.search, query: "needle" },

@@ -56,7 +56,7 @@ describe("folder sibling orders", () => {
   it("round trips in userData under schema 2 and replaces the whole map on reset", () => {
     const settings = mergeSettings(DEFAULT_SETTINGS, { folderSiblingOrders: { "": ["B", "A"], A: [] }, folderDescendingNameSorts: [""] });
     const document = serializeSettings(settings);
-    expect(document.schemaVersion).toBe(2);
+    expect(document.schemaVersion).toBe(3);
     expect(document.userData.folderSiblingOrders).toEqual(settings.folderSiblingOrders);
     expect(document.userData.folderDescendingNameSorts).toEqual([""]);
     expect(migrateSettings(document)).toEqual(settings);

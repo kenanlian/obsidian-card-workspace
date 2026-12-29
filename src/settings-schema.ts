@@ -10,7 +10,7 @@ import type { PluginSettings } from "./settings";
  */
 
 /** Schema version of the persisted three-layer settings document. */
-export const SETTINGS_SCHEMA_VERSION = 2;
+export const SETTINGS_SCHEMA_VERSION = 3;
 
 export type SettingsLayer = "preferences" | "workspace" | "userData";
 
@@ -47,6 +47,7 @@ export const SETTINGS_LAYER_BY_KEY = {
   taskCompletedStyle: "preferences",
   taskCardShowFile: "preferences",
   taskDateColors: "preferences",
+  viewModeColors: "preferences",
   defaultCardOpenBehavior: "preferences",
   locateLinkCardOnOpen: "preferences",
   dragInsertAction: "preferences",

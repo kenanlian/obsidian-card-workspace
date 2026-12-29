@@ -16,7 +16,7 @@ export class BoxDrawController {
     pool: () => string[]; query: () => string; reproject: () => void;
   }) {}
   get active(): boolean { return this.context.store.getDrawPaths() !== null; }
-  get available(): boolean { return resolveSourceCapabilities(this.context.store.getScope()).supportsCardDraw && getStreamViewConfig(this.context).viewMode !== "tasks"; }
+  get available(): boolean { return resolveSourceCapabilities(this.context.store.getScope()).supportsCardDraw && getStreamViewConfig(this.context).viewMode === "cards"; }
   get canNext(): boolean { return this.active && this.mode !== "daily" && !this.pending && !this.deps.query().trim() && this.deps.pool().length > 0; }
   private box() {
     const scope = this.context.store.getScope();

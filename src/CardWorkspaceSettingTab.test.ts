@@ -81,6 +81,7 @@ function createPlugin(
       cardImageMode: "off",
       cardImageFit: "contain",
       taskDateColors: { created: "blue", done: "green", due: "orange", overdue: "red" },
+      viewModeColors: { cards: "orange", tasks: "green", query: "purple" },
       enhancedTaskEditing: true, autoCreatedDate: true, autoDoneDate: true, taskDateButtons: "compact", taskDateButtonStyle: "chips", taskDateHideSource: false, taskCardShowFile: false,
       ...settings,
     })),
@@ -116,21 +117,21 @@ function renderedRow(tab: CardWorkspaceSettingTab, name: string): Setting {
 describe("settings pages", () => {
   beforeEach(() => { vi.clearAllMocks(); mockState.requireApiVersion.mockReturnValue(true); });
 
-  it.each(["en", "zh"])("keeps all 77 settings in eight searchable declarative pages (%s)", language => {
+  it.each(["en", "zh"])("keeps all 81 rows in eight searchable declarative pages (%s)", language => {
     const plugin = createPlugin({}, language);
     const tab = createTab(plugin);
     const strings = getSettingTabStrings(language as "en" | "zh");
     const pages = pagesOf(tab);
     expect(pages.map(page => page.name)).toEqual((["appearance", "cards-preview", "navigation", "default-icons", "opening-dragging", "notes-templates", "quick-input", "tasks"] as const).map(id => strings.pages[id].name));
-    expect(pages.map(page => rowsOfPage(tab, page.name).length)).toEqual([5, 9, 11, 17, 4, 3, 15, 13]);
+    expect(pages.map(page => rowsOfPage(tab, page.name).length)).toEqual([9, 9, 11, 17, 4, 3, 15, 13]);
     const rows = pages.flatMap(page => rowsOfPage(tab, page.name));
-    expect(new Set(rows.map(row => row.control?.key ?? row.name)).size).toBe(77);
+    expect(new Set(rows.map(row => row.control?.key ?? row.name)).size).toBe(81);
     expect(pages.every(page => page.type === "page" && page.desc && page.items && !page.page)).toBe(true);
     expect(rows.every(row => row.name && row.searchable !== false)).toBe(true);
     expect(attachFolderInputSuggest).not.toHaveBeenCalled();
     expect(plugin.saveSettings).not.toHaveBeenCalled();
     expect(rowFor(tab, "fileVisibility").control).toMatchObject({ type: "dropdown", options: strings.fileVisibilityOptions });
-    expect(rowsOfPage(tab, strings.pages.appearance.name).map(row => row.control?.key)).toEqual(["uiFontSize", "uiDensity", "cardStyle", "cardCornerRadius", "cardBackgroundColor"]);
+    expect(rowsOfPage(tab, strings.pages.appearance.name).map(row => row.control?.key)).toEqual(["uiFontSize", "uiDensity", undefined, "viewModeColors.cards", "viewModeColors.tasks", "viewModeColors.query", "cardStyle", "cardCornerRadius", "cardBackgroundColor"]);
     expect(rowsOfPage(tab, strings.pages.navigation.name).map(row => row.control?.key).slice(0, 8)).toEqual(["favorites", "folders", "tags", "properties", "boxes", "links", "templates"].map(id => `navSection:${id}`).concat("showNavItemCounts"));
     expect(rowsOfPage(tab, strings.pages["notes-templates"].name).map(row => row.name)).toEqual([strings.newNoteTemplateName, strings.boxNewNoteFolderName, getUiStrings(language as "en" | "zh").noteInput.templateStorageFolder]);
     for (const kind of ["created", "done", "due", "overdue"]) {
@@ -140,13 +141,28 @@ describe("settings pages", () => {
     }
   });
 
+  it("changes one view color without changing task dates or accepting unknown colors", async () => {
+    const plugin = createPlugin();
+    const tab = createTab(plugin);
+    expect(tab.getControlValue("viewModeColors.tasks")).toBe("green");
+    for (const mode of ["cards", "tasks", "query"]) {
+      const control = rowFor(tab, `viewModeColors.${mode}`).control;
+      expect(control).toMatchObject({ type: "dropdown", options: getUiStrings("en").noteInput.colorNames });
+    }
+    await tab.setControlValue("viewModeColors.tasks", "pink");
+    await tab.setControlValue("viewModeColors.cards", "invalid");
+    await tab.setControlValue("viewModeColors.other", "blue");
+    expect(plugin.saveSettings).toHaveBeenCalledTimes(1);
+    expect(plugin.saveSettings).toHaveBeenCalledWith({ viewModeColors: { cards: "orange", tasks: "pink", query: "purple" } });
+  });
+
   it.each(["phone", "tablet"])("preserves device filtering on %s", device => {
     const plugin = createPlugin();
     plugin.runtimePlatform = { device, capabilities: { newWindow: false } };
     const tab = createTab(plugin);
     expect(pagesOf(tab)).toHaveLength(8);
     const rows = pagesOf(tab).flatMap(page => rowsOfPage(tab, page.name));
-    expect(rows).toHaveLength(70);
+    expect(rows).toHaveLength(74);
     for (const key of ["quickInputWidth", "quickInputHeight", "quickInputColor", "dragInsertAction", "hoverPreviewWidth", "hoverPreviewHeight"]) expect(rowFor(tab, key)).toBeUndefined();
     expect(rowFor(tab, "quickInputCornerRadius")).toBeDefined();
     expect(rowFor(tab, "enableHeadingDragInsert").name).toBe("Insert or copy a section");

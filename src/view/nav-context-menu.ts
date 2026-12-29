@@ -389,6 +389,7 @@ function buildBoxItemMenu(menu: Menu, deps: NavMenuDeps, itemId: string): boolea
     () => deps.actions.boxCommand(isActive ? "exit" : "switch", itemId),
   );
   addItem(menu, box.drawTitle, "dices", () => deps.actions.boxCommand("draw-enter", itemId));
+  addItem(menu, box.editQuery, "list-filter", () => deps.actions.boxCommand("edit-query", itemId));
   addItem(menu, box.configure, "settings-2", () => deps.actions.boxCommand("configure", itemId));
 
   if (deps.supportsBoxRuleSeeding) {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { runPipeline, applyTagFilter, applyPropertyFilter, applySearchFilter, applyPinReorder, stepsForScope } from "./pipeline";
+import { runPipeline, applyQueryFilter, applyTagFilter, applyPropertyFilter, applySearchFilter, applyPinReorder, stepsForScope } from "./pipeline";
 import { createBoxScope, createFolderScope, createLinksScope, type CardScope } from "./scope";
 import type { PipelineContext } from "./pipeline";
 import type { GroupBucket } from "./card-grouping";
@@ -994,18 +994,9 @@ describe("applyPinReorder", () => {
 // ---------------------------------------------------------------------------
 
 describe("stepsForScope", () => {
-  it("contains exactly 4 steps in correct order for folder scopes", () => {
-    const steps = folderSteps();
-    expect(steps).toHaveLength(4);
-    expect(steps[0]).toBe(applyTagFilter);
-    expect(steps[1]).toBe(applyPropertyFilter);
-    expect(steps[2]).toBe(applySearchFilter);
-    expect(steps[3]).toBe(applyPinReorder);
-  });
-
-  it("contains all four filter steps in correct order for box scopes", () => {
-    expect(stepsForScope(createBoxScope("box-1"))).toEqual([
-      applyTagFilter, applyPropertyFilter, applySearchFilter, applyPinReorder,
+  it.each([createFolderScope("", true), createBoxScope("box-1")])("applies structured and shortcut filters before search and pins in %s", scope => {
+    expect(stepsForScope(scope)).toEqual([
+      applyQueryFilter, applyTagFilter, applyPropertyFilter, applySearchFilter, applyPinReorder,
     ]);
   });
 

@@ -6,17 +6,19 @@ import { scheduleIdleTask } from "../search";
 import { getTagEntriesFromCache } from "../view/metadata-utils";
 import { extractPropertyScalars, type PropertyKeyExtraction } from "../view/property-metadata";
 import type { PropertyFacet } from "../view/property-facets";
+import { watchPropertyTypes } from "./query-property-types";
 import type { MetadataChangeEvent } from "./MetadataEventBus";
 import type { VaultMutationEvent } from "./vault-events";
 
 export interface NavigationMetadataSnapshot {
   readonly ready: boolean;
   readonly tags: readonly string[];
-  readonly properties: readonly { key: string; label: string; values: readonly PropertyScalarRef[] }[];
+  readonly properties: readonly { key: string; label: string; isList?: boolean; values: readonly PropertyScalarRef[] }[];
 }
 
 interface Contribution { tags: string[]; properties: PropertyKeyExtraction[] }
 interface PropertyAggregate {
+  lists: number;
   labels: Map<string, number>;
   values: Map<string, { ref: PropertyScalarRef; count: number }>;
 }
@@ -37,7 +39,7 @@ export class NavigationMetadataCatalog {
   private readonly properties = new Map<string, PropertyAggregate>();
   private readonly missingCaches = new Set<string>();
   private readonly scopeTags = new Set<string>();
-  private readonly scopeProperties = new Map<string, { label: string; values: Map<string, PropertyScalarRef> }>();
+  private readonly scopeProperties = new Map<string, { label: string; isList?: boolean; values: Map<string, PropertyScalarRef> }>();
   private lastScopeTags: readonly string[] | null = null;
   private lastScopeProperties: readonly PropertyFacet[] | null = null;
   private readonly listeners = new Set<() => void>();
@@ -45,6 +47,7 @@ export class NavigationMetadataCatalog {
   private snapshot: NavigationMetadataSnapshot | null = null;
   private notification: (() => void) | null = null;
   private cancelIdle: (() => void) | null = null;
+  private unwatchTypes?: () => void;
   private started = false;
   private ready = false;
   private disposed = false;
@@ -80,11 +83,12 @@ export class NavigationMetadataCatalog {
   getSnapshot(): NavigationMetadataSnapshot {
     if (this.snapshot) return this.snapshot;
     const properties = new Map([...this.properties].map(([key, entry]) => [key, {
-      key, label: [...entry.labels.keys()].sort()[0] ?? key,
+      key, isList: entry.lists > 0, label: [...entry.labels.keys()].sort()[0] ?? key,
       values: new Map([...entry.values].map(([id, { ref }]) => [id, ref])),
     }]));
     for (const [key, seeded] of this.scopeProperties) {
-      const entry = properties.get(key) ?? { key, label: seeded.label, values: new Map<string, PropertyScalarRef>() };
+      const entry = properties.get(key) ?? { key, isList: false, label: seeded.label, values: new Map<string, PropertyScalarRef>() };
+      if (seeded.isList) entry.isList = true;
       if (seeded.label < entry.label) entry.label = seeded.label;
       for (const [id, ref] of seeded.values) entry.values.set(id, ref);
       properties.set(key, entry);
@@ -93,7 +97,7 @@ export class NavigationMetadataCatalog {
       ready: this.ready,
       tags: [...new Set([...this.tags.keys(), ...this.scopeTags])].sort((a, b) => a.localeCompare(b)),
       properties: [...properties.values()].map(entry => ({
-        key: entry.key, label: entry.label, values: [...entry.values.values()].map(ref => ({ ...ref })),
+        key: entry.key, label: entry.label, isList: entry.isList || undefined, values: [...entry.values.values()].map(ref => ({ ...ref })),
       })).sort((a, b) => a.key.localeCompare(b.key)),
     };
   }
@@ -114,6 +118,7 @@ export class NavigationMetadataCatalog {
         this.scopeProperties.set(facet.key, entry);
         changed = true;
       } else if (facet.label < entry.label) { entry.label = facet.label; changed = true; }
+      if (facet.isList && !entry.isList) { entry.isList = true; changed = true; }
       for (const { ref } of facet.values) {
         if (ref.kind === "missing") continue;
         const id = serializePropertyScalarRef(ref);
@@ -134,6 +139,7 @@ export class NavigationMetadataCatalog {
   start(): void {
     if (this.started || this.disposed) return;
     this.started = true;
+    this.unwatchTypes = watchPropertyTypes(this.deps.getApp(), () => this.changed());
     this.cancelIdle = (this.deps.scheduleIdle ?? scheduleIdleTask)(() => {
       this.cancelIdle = null;
       void this.scan().catch((error: unknown) => {
@@ -239,8 +245,9 @@ export class NavigationMetadataCatalog {
     this.contributions.set(file.path, next);
     this.adjustTags(file.path, next.tags, 1);
     for (const entry of next.properties) {
-      const aggregate = this.properties.get(entry.key) ?? { labels: new Map<string, number>(), values: new Map<string, { ref: PropertyScalarRef; count: number }>() };
+      const aggregate = this.properties.get(entry.key) ?? { lists: 0, labels: new Map<string, number>(), values: new Map<string, { ref: PropertyScalarRef; count: number }>() };
       this.properties.set(entry.key, aggregate);
+      if (entry.isList) aggregate.lists++;
       aggregate.labels.set(entry.label, (aggregate.labels.get(entry.label) ?? 0) + 1);
       for (const ref of entry.values) {
         const id = serializePropertyScalarRef(ref);
@@ -260,6 +267,7 @@ export class NavigationMetadataCatalog {
     for (const entry of previous.properties) {
       const aggregate = this.properties.get(entry.key);
       if (!aggregate) continue;
+      if (entry.isList) aggregate.lists--;
       const remaining = (aggregate.labels.get(entry.label) ?? 1) - 1;
       if (remaining > 0) aggregate.labels.set(entry.label, remaining); else aggregate.labels.delete(entry.label);
       for (const ref of entry.values) {
@@ -294,6 +302,7 @@ export class NavigationMetadataCatalog {
   dispose(): void {
     this.disposed = true;
     this.lifetime.abort();
+    this.unwatchTypes?.();
     this.cancelIdle?.();
     this.notification?.();
     this.listeners.clear(); this.contributions.clear(); this.tags.clear(); this.properties.clear();

@@ -1,3 +1,5 @@
+import { fromRules } from "../query";
+import type { QueryGroup } from "../query-types";
 import { overlayDeviceSettings, pickDeviceSettings, sharedSettings } from "./device-settings";
 import { normalizeNavigationSorting } from "../navigation-sorting";
 import { debounce } from "obsidian";
@@ -41,6 +43,7 @@ export interface PreferencesSettings {
   taskCompletedStyle: PluginSettings["taskCompletedStyle"];
   taskCardShowFile: boolean;
   taskDateColors: PluginSettings["taskDateColors"];
+  viewModeColors: PluginSettings["viewModeColors"];
   defaultCardOpenBehavior: PluginSettings["defaultCardOpenBehavior"];
   locateLinkCardOnOpen: boolean;
   dragInsertAction: PluginSettings["dragInsertAction"];
@@ -92,6 +95,7 @@ export interface WorkspaceSettings {
   activeBoxId: string | null;
   filterTags: string[];
   filterProperties: PropertyFilterClause[];
+  filterTree?: QueryGroup;
   navPaneWidth: number;
   navPaneCollapsed: boolean;
   sectionCollapsed: WorkspaceSectionCollapsed;
@@ -157,6 +161,8 @@ type PersistWaiter = {
 export function hasPatchValues(patch: object): boolean {
   for (const [key, rawValue] of Object.entries(patch)) {
     const value: unknown = rawValue;
+    // An explicitly absent tree clears the previous workspace query.
+    if (key === "filter" && value && typeof value === "object" && "tree" in value) return true;
     if (value === undefined) {
       continue;
     }
@@ -205,6 +211,7 @@ export function splitFlatPatch(patch: PartialPluginSettings): {
   if (patch.taskDateButtonStyle !== undefined) preferences.taskDateButtonStyle = patch.taskDateButtonStyle;
   if (patch.taskDateHideSource !== undefined) preferences.taskDateHideSource = patch.taskDateHideSource;
   if (patch.taskDateColors !== undefined) preferences.taskDateColors = patch.taskDateColors;
+  if (patch.viewModeColors !== undefined) preferences.viewModeColors = patch.viewModeColors;
   if (patch.taskReportWeekEndDay !== undefined) preferences.taskReportWeekEndDay = patch.taskReportWeekEndDay;
   if (patch.taskCopyPreserveOriginal !== undefined) preferences.taskCopyPreserveOriginal = patch.taskCopyPreserveOriginal;
   if (patch.taskCompletedStyle !== undefined) preferences.taskCompletedStyle = patch.taskCompletedStyle;
@@ -252,6 +259,7 @@ export function splitFlatPatch(patch: PartialPluginSettings): {
   if (patch.expandedTagPaths !== undefined) workspace.expandedTagPaths = patch.expandedTagPaths;
   if (patch.expandedPropertyKeys !== undefined) workspace.expandedPropertyKeys = patch.expandedPropertyKeys;
   if (patch.activeBoxId !== undefined) workspace.activeBoxId = patch.activeBoxId;
+  if (patch.filter && "tree" in patch.filter) workspace.filterTree = patch.filter.tree;
   if (patch.filter?.tags !== undefined) workspace.filterTags = patch.filter.tags;
   if (patch.filter?.properties !== undefined) workspace.filterProperties = patch.filter.properties;
   if (patch.navPaneWidth !== undefined) workspace.navPaneWidth = patch.navPaneWidth;
@@ -273,14 +281,16 @@ export function splitFlatPatch(patch: PartialPluginSettings): {
   return { preferences, workspace, userData };
 }
 
-export interface PersistedSettingsV2 {
+export interface PersistedSettingsV3 {
   schemaVersion: typeof SETTINGS_SCHEMA_VERSION;
   preferences: PreferencesSettings;
   workspace: WorkspaceSettings;
-  userData: UserDataSettings;
+  userData: Omit<UserDataSettings, "boxes"> & {
+    boxes: Array<Omit<PluginSettings["boxes"][number], "rules"> & { query: QueryGroup }>;
+  };
 }
 
-export function serializeSettings(settings: PluginSettings): PersistedSettingsV2 {
+export function serializeSettings(settings: PluginSettings): PersistedSettingsV3 {
   return {
     schemaVersion: SETTINGS_SCHEMA_VERSION,
     preferences: {
@@ -306,6 +316,7 @@ export function serializeSettings(settings: PluginSettings): PersistedSettingsV2
       taskCompletedStyle: settings.taskCompletedStyle,
       taskCardShowFile: settings.taskCardShowFile,
       taskDateColors: { ...settings.taskDateColors },
+      viewModeColors: { ...settings.viewModeColors },
       defaultCardOpenBehavior: settings.defaultCardOpenBehavior,
       locateLinkCardOnOpen: settings.locateLinkCardOnOpen,
       dragInsertAction: settings.dragInsertAction,
@@ -345,6 +356,7 @@ export function serializeSettings(settings: PluginSettings): PersistedSettingsV2
       expandedPropertyKeys: [...settings.expandedPropertyKeys],
       activeBoxId: settings.activeBoxId,
       filterTags: [...settings.filter.tags],
+      ...(settings.filter.tree ? { filterTree: settings.filter.tree } : {}),
       filterProperties: settings.filter.properties.map((clause) => ({
         key: clause.key,
         values: clause.values.map((ref) => ({ ...ref })),
@@ -362,7 +374,7 @@ export function serializeSettings(settings: PluginSettings): PersistedSettingsV2
       folderSiblingOrders: Object.fromEntries(Object.entries(settings.folderSiblingOrders).map(([parent, paths]) => [parent, [...paths]])),
       folderDescendingNameSorts: [...settings.folderDescendingNameSorts],
       navigationSorting: normalizeNavigationSorting(settings.navigationSorting),
-      boxes: settings.boxes,
+      boxes: settings.boxes.map(({ rules, query, ...box }) => ({ ...box, query: query ?? fromRules(rules) })),
       noteTemplates: settings.noteTemplates.map((template) => ({ ...template })),
       favorites: settings.favorites,
       cardBackgroundOverrides: { ...settings.cardBackgroundOverrides },
@@ -381,10 +393,11 @@ function workspacePatchToFlat(patch: WorkspaceSettingsPatch): PartialPluginSetti
   if (patch.activeBoxId !== undefined) flat.activeBoxId = patch.activeBoxId;
   // Map each filter arm independently so a tags-only patch never clears
   // filter.properties and a properties-only patch never clears filter.tags.
-  const filter: { tags?: string[]; properties?: PropertyFilterClause[] } = {};
+  const filter: Partial<PluginSettings["filter"]> = {};
+  if ("filterTree" in patch) filter.tree = patch.filterTree;
   if (patch.filterTags !== undefined) filter.tags = patch.filterTags;
   if (patch.filterProperties !== undefined) filter.properties = patch.filterProperties;
-  if (filter.tags !== undefined || filter.properties !== undefined) flat.filter = filter;
+  if (Object.keys(filter).length > 0) flat.filter = filter;
   if (patch.navPaneWidth !== undefined) flat.navPaneWidth = patch.navPaneWidth;
   if (patch.navPaneCollapsed !== undefined) flat.navPaneCollapsed = patch.navPaneCollapsed;
   const collapsed = patch.sectionCollapsed;
@@ -394,13 +407,13 @@ function workspacePatchToFlat(patch: WorkspaceSettingsPatch): PartialPluginSetti
 
 /**
  * Owns the in-memory settings snapshot and a single serialized write queue.
- * Disk format is v2 three-layer JSON; getFlat() remains the flattened PluginSettings view.
+ * Disk format is v3 three-layer JSON; getFlat() remains the flattened PluginSettings view.
  */
 export class SettingsStore {
   private readonly load: () => Promise<unknown>;
   private readonly save: (data: unknown) => Promise<void>;
   private readonly local: SettingsStoreDeps["local"];
-  private sharedDocument: PersistedSettingsV2 | null = null;
+  private sharedDocument: PersistedSettingsV3 | null = null;
   private sharedRevision = 0;
   private localRevision = 0;
   private savedSharedRevision = 0;
@@ -493,7 +506,10 @@ export class SettingsStore {
 
   /** C7: collapse boxes to browse mode on launch without persisting. */
   applyLaunchOverride(): void {
-    this.memory = { ...this.memory, activeBoxId: null };
+    // Temporary box filters cannot become a folder query at the next launch.
+    if (this.memory.activeBoxId !== null) {
+      this.memory = { ...this.memory, activeBoxId: null, filter: { tags: [], properties: [] } };
+    }
   }
 
   getFlat(): PluginSettings {
@@ -518,7 +534,7 @@ export class SettingsStore {
 
   /**
    * Atomic flat-patch entry point used by `main.saveSettings()`: the complete
-   * patch is normalized once, revision increments once, and one whole v2
+   * patch is normalized once, revision increments once, and one whole v3
    * document is serialized. A patch carrying any preference/userData value
    * persists immediately; a workspace-only patch retains the 300 ms debounce.
    * A cross-layer chooser commit therefore never starts a partial first save.

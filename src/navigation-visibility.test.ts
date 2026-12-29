@@ -32,7 +32,7 @@ describe("navigation visibility settings", () => {
     expect(await store.updateFlat({ hiddenFolderPaths: ["missing", "missing/child"], hiddenTagPaths: ["#gone"], hiddenNavSections: ["links"] }))
       .toBe("patch");
     const document = serializeSettings(store.getFlat());
-    expect(document.schemaVersion).toBe(2);
+    expect(document.schemaVersion).toBe(3);
     expect(document.preferences.hiddenNavSections).toEqual(["links"]);
     expect(document.userData.hiddenFolderPaths).toEqual(["missing", "missing/child"]);
     expect(document.userData.hiddenTagPaths).toEqual(["gone"]);
@@ -46,7 +46,7 @@ describe("navigation visibility settings", () => {
 
   it("rejects visibility writes for future schemas and never flushes over the document", async () => {
     const save = vi.fn();
-    const store = new SettingsStore({ load: async () => ({ schemaVersion: 3 }), save });
+    const store = new SettingsStore({ load: async () => ({ schemaVersion: 4 }), save });
     await store.init();
     await expect(store.updateFlat({ hiddenFolderPaths: ["A"], hiddenTagPaths: ["tag"], hiddenNavSections: ["tags"] }))
       .rejects.toBeInstanceOf(UnsupportedSettingsSchemaError);

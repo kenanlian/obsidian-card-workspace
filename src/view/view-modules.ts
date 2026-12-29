@@ -1,5 +1,7 @@
 import type { LeafPreviewResources } from "./leaf-preview-resources";
+import { queryRelative } from "../query";
 import { getStreamViewConfig, getBrowseFilter } from "./stream-browse-state";
+import { QueryController } from "./controllers/QueryController";
 import { BoxDrawController } from "./controllers/BoxDrawController";
 import { TaskFilterController } from "./controllers/TaskFilterController";
 import { TimeGroupController } from "./controllers/TimeGroupController";
@@ -90,6 +92,7 @@ export interface ViewModuleHost {
 }
 
 export interface ViewModules {
+  queryEditor: QueryController;
   boxDraw: BoxDrawController;
   timeGroup: TimeGroupController;
   cardDropActions: CardDropActions;
@@ -167,8 +170,8 @@ export function createViewModules(context: ViewContext, host: ViewModuleHost, de
   const gate = createModuleConstructionGate();
   const resolveGroupSpec = (): GroupSpec =>
     normalizeGroupSpec(getStreamViewConfig(context).group);
-  const isTaskMode = (): boolean =>
-    getStreamViewConfig(context).viewMode === "tasks";
+  const viewMode = () => context.browse?.get().viewMode ?? context.getSettings().defaultView;
+  const isTaskMode = (): boolean => viewMode() === "tasks";
   const resolveTaskGroupSpec = (): TaskGroupSpec =>
     normalizeTaskGroupSpec(getStreamViewConfig(context).taskGroup);
   const groupCollapse: GroupCollapseController = new GroupCollapseController();
@@ -187,7 +190,7 @@ export function createViewModules(context: ViewContext, host: ViewModuleHost, de
     getGroupConfig: resolveGroupSpec,
     getCollapsedGroupKeys: () =>
       groupCollapse.getCollapsedKeys(context.store.getScope(), resolveGroupSpec()),
-    syncTaskView: gate.guard("taskView.sync", () => taskView.sync()),
+    syncTaskView: gate.guard("taskView.sync", () => { search.syncViewMode(); taskView.sync(); }),
     getTaskStatus: gate.guard("taskView.getStatus", () => taskView.getStatus()),
     getTaskEntry: gate.guard("taskView.getEntry", (path) => taskView.getEntry(path)),
     getTaskQuery: gate.guard("search.getCommittedQuery", () => search.getCommittedQuery()),
@@ -225,10 +228,11 @@ export function createViewModules(context: ViewContext, host: ViewModuleHost, de
     },
     isScopeSettled: gate.guard("scopeController.isScopeSettled", () => scopeController.isScopeSettled()),
     isTaskMode,
+    isQueryMode: () => viewMode() === "query",
   });
   const bulk: BulkController = new BulkController({
     context,
-    isBulkAvailable: () => !isTaskMode(),
+    isBulkAvailable: () => getStreamViewConfig(context).viewMode === "cards",
     getOrderedVisiblePaths: () => projection.getOrderedVisiblePaths(),
     resolveLiveMarkdownFile: gate.guard(
       "fileActions.resolveLiveMarkdownFile",
@@ -354,7 +358,7 @@ export function createViewModules(context: ViewContext, host: ViewModuleHost, de
     getSelectedPaths: () => bulk.getSelectedPaths(),
     getOrderedVisiblePaths: () => projection.getOrderedVisiblePaths(),
     isMouseEventLike,
-    resolveFolderFromUiPath: (folderPath) => folderActions.resolveFolderFromUiPath(folderPath),
+    openBoxQuery: () => { void arrangementActions.setViewMode("query"); },
     collectSupportedFiles: (folderPath, includeSubfolders) =>
       collectSupportedFiles(context.getApp(), folderPath, includeSubfolders, context.getSettings().fileVisibility),
     createProgrammaticSelectionRequest: (scope, forceRefresh) =>
@@ -514,7 +518,7 @@ export function createViewModules(context: ViewContext, host: ViewModuleHost, de
       }
       const settings = context.getSettings();
       if (resolveSourceCapabilities(context.store.getScope(), context.store.getDrawPaths() !== null).browsePropertyFilter
-        && getBrowseFilter(context).properties.length > 0) {
+        && (getBrowseFilter(context).properties.length > 0 || getBrowseFilter(context).tree)) {
         return "reproject";
       }
       return settings.visiblePropertyKeys.length > 0 ? "nav" : "none";
@@ -568,6 +572,8 @@ export function createViewModules(context: ViewContext, host: ViewModuleHost, de
   const timeGroup = new TimeGroupController(context, {
     getGroup: resolveGroupSpec,
     isDayRelative: () => {
+      const tree = getBrowseFilter(context).tree;
+      if ((tree && queryRelative(tree)) || context.getSettings().boxes?.some(box => box.query && queryRelative(box.query))) return true;
       if (isTaskMode()) {
         const group = resolveTaskGroupSpec();
         const dateFilter = context.store.getTaskFilters().date;
@@ -581,9 +587,15 @@ export function createViewModules(context: ViewContext, host: ViewModuleHost, de
     isSearchActive: () => search.getQuery().trim().length > 0,
     isSettled: () => scopeController.isScopeSettled(),
     refresh: () => {
+      boxActions.invalidateCache();
+      const rules = boxActions.getActiveBox()?.query;
+      if (rules && queryRelative(rules)) {
+        void context.requestUpdate("reload", "settings-change");
+        return;
+      }
       projection.reprojectCards();
       bulk.reconcileToVisibleCards();
-      host.publishGroups("cards", "projection", "bulk");
+      host.publishGroups("cards", "projection", "bulk", "nav");
     },
   });
   const taskFilters = new TaskFilterController(context, {
@@ -609,6 +621,7 @@ export function createViewModules(context: ViewContext, host: ViewModuleHost, de
   gate.markAssembled();
 
   return {
+    queryEditor: new QueryController(context, boxActions, scopeController, projection),
     boxDraw,
     timeGroup,
     cardDropActions,

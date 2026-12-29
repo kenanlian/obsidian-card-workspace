@@ -21,6 +21,34 @@ function harness(count = 1) {
 afterEach(() => vi.useRealTimers());
 
 describe("NavigationMetadataCatalog", () => {
+  it("preserves list shape through seeds, updates and removal and invalidates on host type changes", () => {
+    const h = harness(2);
+    const on = vi.fn(), off = vi.fn();
+    Object.assign(h.app, { metadataTypeManager: { on, off } });
+    const catalog = new NavigationMetadataCatalog({ getApp: () => h.app, scheduleTimer: h.scheduleTimer, scheduleIdle: h.scheduleIdle });
+    catalog.seedScope([], [{ key: "k", label: "k", values: [], valuedCount: 0, missingCount: 1, isList: true }]);
+    expect(catalog.getSnapshot().properties[0].isList).toBe(true);
+    const [a, b] = h.files;
+    const update = (file: TFile, k: unknown) => h.caches.set(file.path, { frontmatter: { k } } as CachedMetadata);
+    update(a, ["one"]); update(b, "one");
+    catalog.start(); h.idle.task!();
+    const original = catalog.getSnapshot();
+    expect(original.properties[0].isList).toBe(true);
+    on.mock.calls[0][1]();
+    expect(catalog.getSnapshot()).not.toBe(original);
+    expect(h.getFileCache).toHaveBeenCalledTimes(2);
+    update(a, "one");
+    catalog.handleMetadataChange({ kind: "changed", path: a.path });
+    expect(catalog.getSnapshot().properties[0].isList).toBeFalsy();
+    update(a, []);
+    catalog.handleMetadataChange({ kind: "changed", path: a.path });
+    expect(catalog.getSnapshot().properties[0].isList).toBe(true);
+    catalog.handleVaultMutation({ eventType: "delete", path: a.path, oldPath: null, isFolder: false, fileKind: "markdown" });
+    expect(catalog.getSnapshot().properties[0].isList).toBeFalsy();
+    catalog.dispose();
+    expect(off).toHaveBeenCalledWith("changed", on.mock.calls[0][1]);
+  });
+
   it("changes tag sources from cached contributions and tracks moves across the boundary", () => {
     const h = harness(2);
     const catalog = new NavigationMetadataCatalog({ getApp: () => h.app, scheduleTimer: h.scheduleTimer });

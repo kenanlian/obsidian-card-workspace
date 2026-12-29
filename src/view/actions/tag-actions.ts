@@ -44,7 +44,7 @@ export class TagActions {
 
   async applyTagFilter(nextTags: string[], additive = false): Promise<void> {
     await setBrowseFilter(this.deps.context, !additive && nextTags.length > 0
-      ? { tags: nextTags, properties: [] } : { tags: nextTags });
+      ? { tags: nextTags, properties: [], ...(getBrowseFilter(this.deps.context).tree && {tree: undefined}) } : { tags: nextTags });
   }
 
   async addTagToFilter(tag: string): Promise<void> {

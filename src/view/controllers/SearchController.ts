@@ -7,6 +7,7 @@ import type {
   SearchServiceSnapshot,
 } from "../../search";
 import { deleteSearchHistory, recordSearchHistory } from "../../search-history";
+import type { DefaultViewMode } from "../../settings";
 import { AsyncEpoch, type EpochToken } from "../async-epoch";
 import { scopesEqual, type CardScope } from "../scope";
 import type { PipelineSearchInput, SearchStatus, SearchHistoryCommand, SearchQueryResetSource, SearchResultSort } from "../types";
@@ -31,6 +32,7 @@ export interface SearchControllerDeps {
    * commits, but the indexed search service is never queried.
    */
   isTaskMode?: () => boolean;
+  isQueryMode?: () => boolean;
 }
 
 /** Options for {@link SearchController.refreshProjection}. */
@@ -50,7 +52,8 @@ export interface SearchRefreshOptions {
 
 /** Owns one view's indexed-search runtime, including both stale-result guards. */
 export class SearchController implements DisposableController {
-  private query = "";
+  private cardQuery = "";
+  private taskQuery = "";
   private fieldScope: SearchFieldScope;
   private committedFieldScope: SearchFieldScope = "all";
   private sort: SearchResultSort;
@@ -71,7 +74,7 @@ export class SearchController implements DisposableController {
   private readonly requestEpoch = new AsyncEpoch();
   private readonly snapshotEpoch = new AsyncEpoch();
   /** Stream the indexed state was last reconciled for; see {@link syncViewMode}. */
-  private taskMode = false;
+  private mode: DefaultViewMode = "cards";
 
   constructor(private readonly deps: SearchControllerDeps) {
     this.fieldScope = deps.initialSearchOptions?.fieldScope ?? "all";
@@ -90,31 +93,49 @@ export class SearchController implements DisposableController {
     return this.deps.isTaskMode?.() === true;
   }
 
-  /**
-   * Re-evaluates the query after the view switched between card and task streams.
-   *
-   * Entering tasks drops in-flight indexed requests and commits the draft as a
-   * local query. Returning to cards with a ready index keeps the unfiltered
-   * browse list until the indexed result commits atomically; a non-ready index
-   * blocks the query as an ordinary non-ready query does. Never publishes.
-   */
+  private isQueryMode(): boolean {
+    return this.deps.isQueryMode?.() === true;
+  }
+
+  private activeMode(): DefaultViewMode {
+    return this.isQueryMode() ? "query" : this.isTaskMode() ? "tasks" : "cards";
+  }
+
+  private get query(): string {
+    return this.isQueryMode() ? "" : this.isTaskMode() ? this.taskQuery : this.cardQuery;
+  }
+
+  private set query(value: string) {
+    if (this.isTaskMode()) this.taskQuery = value;
+    else this.cardQuery = value;
+  }
+
+  getCardQuery(): string { return this.cardQuery; }
+  getTaskQuery(): string { return this.taskQuery; }
+
+  /** Restore both drafts silently. The caller coordinates the next projection. */
+  restoreQueries(card: string, task: string): void {
+    this.cardQuery = card;
+    this.taskQuery = task;
+    this.mode = this.activeMode();
+    this.endedInputRevision = this.inputRevision;
+    this.resetForLoad();
+  }
+
+  /** Cancel old work and restore the destination stream's own search draft. */
   syncViewMode(): void {
-    const taskMode = this.isTaskMode();
-    if (taskMode === this.taskMode) return;
-    this.taskMode = taskMode;
+    const mode = this.activeMode();
+    if (mode === this.mode) return;
+    this.mode = mode;
+    this.endedInputRevision = this.inputRevision;
     this.clearDebounce();
     this.requestEpoch.bump();
-    this.orderedPaths = undefined;
-    this.clearMatchCounts();
-    if (taskMode) {
-      this.execution = this.derivePendingExecution();
-      this.setCommittedQuery(this.query);
-      this.status = this.deriveStatus();
-      return;
-    }
-    if (this.query.trim() && this.isIndexReady()) {
+    if (mode === "cards" && this.query.trim() && this.isIndexReady()) {
+      // Keep browse cards visible until a ready index supplies the full result.
       this.setCommittedQuery("");
       this.execution = this.derivePendingExecution();
+      this.orderedPaths = undefined;
+      this.clearMatchCounts();
       this.status = this.deriveStatus();
       void this.refreshProjection();
       return;
@@ -209,8 +230,8 @@ export class SearchController implements DisposableController {
   private applySnapshot(snapshot: SearchServiceSnapshot | null, publish: boolean): void {
     const previous = this.snapshot;
     this.snapshot = snapshot;
-    if (this.isTaskMode()) {
-      // Index health never changes a local task query; card mode re-evaluates on return.
+    if (this.activeMode() !== "cards") {
+      // Card mode re-evaluates index health on return.
       this.status = this.deriveStatus();
       if (publish) this.context.publishGroups("search");
       return;
@@ -249,7 +270,7 @@ export class SearchController implements DisposableController {
   }
 
   onFieldScopeChange(fieldScope: SearchFieldScope): void {
-    if (fieldScope === this.fieldScope || this.isTaskMode()) return;
+    if (fieldScope === this.fieldScope || this.activeMode() !== "cards") return;
     this.fieldScope = fieldScope;
     this.clearDebounce();
     this.requestEpoch.bump();
@@ -259,7 +280,7 @@ export class SearchController implements DisposableController {
   }
 
   onSortChange(sort: SearchResultSort): void {
-    if (sort === this.sort || this.isTaskMode()) return;
+    if (sort === this.sort || this.activeMode() !== "cards") return;
     this.sort = sort;
     if (this.scopeSettled() && this.committedQuery && this.execution === "indexed-ready") {
       this.deps.publishSearchProjection();
@@ -270,6 +291,7 @@ export class SearchController implements DisposableController {
   }
 
   onQueryChange(detail: { query?: unknown }): void {
+    if (this.isQueryMode()) return;
     const nextQuery = typeof detail.query === "string" ? detail.query : "";
     if (nextQuery === this.query) {
       return;
@@ -327,6 +349,7 @@ export class SearchController implements DisposableController {
   }
 
   onHistoryCommand(detail: SearchHistoryCommand): void {
+    if (this.isQueryMode()) return;
     switch (detail.command) {
       case "record":
         this.recordQuery(detail.source === "enter");
@@ -355,6 +378,7 @@ export class SearchController implements DisposableController {
   }
 
   resetQuery(source?: SearchQueryResetSource): void {
+    if (this.isQueryMode()) return;
     if (source === "collapse" || source === "clear-button") this.recordQuery();
     if (this.query.trim() || this.committedQuery.trim()) this.invalidateSearchPreviews();
     this.clearDebounce();
@@ -395,6 +419,7 @@ export class SearchController implements DisposableController {
    * silent state update and publish one coherent batch afterwards.
    */
   async refreshProjection(options: SearchRefreshOptions = {}): Promise<void> {
+    if (this.isQueryMode()) return;
     if (options.allowUnsettled !== true && !this.scopeSettled()) return;
     const publish = options.publish !== false;
     if (this.isTaskMode()) {
@@ -484,7 +509,8 @@ export class SearchController implements DisposableController {
     requestQuery: string,
   ): boolean {
     return (
-      this.requestEpoch.isCurrent(requestToken)
+      this.activeMode() === "cards"
+      && this.requestEpoch.isCurrent(requestToken)
       && this.context.epochs.load.isCurrent(loadToken)
       && scopesEqual(requestScope, this.context.store.getScope())
       && this.snapshotEpoch.isCurrent(snapshotToken)
@@ -493,6 +519,7 @@ export class SearchController implements DisposableController {
   }
 
   private deriveStatus(): SearchStatus {
+    if (this.isQueryMode()) return "idle";
     if (this.isTaskMode()) {
       return this.query.trim().length === 0 ? "idle" : "ready";
     }
@@ -592,7 +619,8 @@ export class SearchController implements DisposableController {
     const cancelledDebounce = this.clearDebounce();
     this.clearSnapshotSubscription();
     this.snapshot = null;
-    this.query = "";
+    this.cardQuery = "";
+    this.taskQuery = "";
     this.committedQuery = "";
     this.fieldScope = "all";
     this.committedFieldScope = "all";
@@ -601,7 +629,7 @@ export class SearchController implements DisposableController {
     this.orderedPaths = undefined;
     this.clearMatchCounts();
     this.status = "idle";
-    this.taskMode = false;
+    this.mode = "cards";
     this.requestEpoch.bump();
     this.snapshotEpoch.bump();
     return { cancelledDebounce };
