@@ -173,7 +173,9 @@ describe("QueryEditor", () => {
     await edit("Value", "1");
     vi.advanceTimersByTime(250);
     await tick();
+    expect(target.querySelector(".fce-q-value.is-stacked")).toBeNull();
     await click("Add value");
+    expect(target.querySelector(".fce-q-value.is-stacked")).not.toBeNull();
     await edit("Value type", "number", 1);
     await edit("Value", "1", 1);
     vi.advanceTimersByTime(250);
@@ -182,7 +184,11 @@ describe("QueryEditor", () => {
     await edit("Value type", "boolean", 2);
     expect(source.current.browse.children).toMatchObject([{ operator: "all", key: "status",
       values: [{ kind: "text", value: "1" }, { kind: "number", value: 1 }, { kind: "boolean", value: true }] }]);
+    await edit("Operator", "exists");
+    expect(target.querySelector(".fce-q-value.is-stacked")).toBeNull();
+    expect(target.querySelector(".fce-q-pair.is-valueless")).not.toBeNull();
     await chooseProperty("due");
+    expect(target.querySelector(".fce-q-pair.is-valueless")).toBeNull();
     expect(document.activeElement).toBe(target.querySelector('[aria-label="Operator"]'));
     expect(operatorOptions()).toContain("on");
     expect(operatorOptions()).not.toContain("all");

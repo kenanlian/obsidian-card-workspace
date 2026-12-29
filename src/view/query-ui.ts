@@ -5,6 +5,7 @@ import type { QueryCondition, QueryPanelState, QueryPropertyType } from "../quer
 import { normalizeTagPath } from "./tag-tree";
 
 export function queryIcon(el: HTMLElement, icon: string) {
+  el.classList.add("fce-q-icon-wrap");
   setIcon(el, icon);
   return { update(next: string) { setIcon(el, next); } };
 }

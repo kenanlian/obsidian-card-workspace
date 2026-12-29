@@ -19,6 +19,6 @@
   }
 </script>
 
-<div class="fce-view-mode-preview" style={viewModeColorStyle(colors)}>
+<div class="fce-view-mode-preview" class:is-mobile={mobile} style={viewModeColorStyle(colors)}>
   <ViewModeSwitcher {labels} {mode} {mobile} onViewModeChange={event => { mode = event.mode; }} />
 </div>

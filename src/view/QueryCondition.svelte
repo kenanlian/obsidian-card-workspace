@@ -29,7 +29,10 @@
   const keys = $derived([...properties.keys()]);
   const type = $derived(fieldType(property, draft.key.toLowerCase()));
   const isList = $derived(type === "list" || type === "tags");
-  const operand = $derived(operandKind(draft.operator));
+  const operand = $derived(draft.kind === "folder" ? "folder" :
+    draft.kind === "tag" ? (draft.operator === "has" || draft.operator === "lacks" ? "tag" : "none") :
+    operandKind(draft.operator));
+  const scalarCount = $derived(operand === "single" || operand === "multiple" ? draft.values.length : 0);
   const scalarKinds = $derived.by(() => {
     const kinds = new Set<PropertyScalarRef["kind"]>();
     if (type === "list") {
@@ -110,7 +113,7 @@
         <span use:queryIcon={"chevron-right"}></span>{summary}
       </button>
     {:else}
-      <div class="fce-q-pair">
+      <div class="fce-q-pair" class:is-valueless={operand === "none"}>
         <QueryInput label={t.condition} icon={fieldIcon} focusOnMount={!duplicate}
           value={draft.kind === "property" ? draft.key : t[draft.kind]} choices={keys}
           field={{ tag: t.tag, folder: t.folder, placeholder: t.search, iconFor: key => propertyIcons[fieldType(properties.get(key), key)], select: chooseField }}
@@ -120,15 +123,13 @@
             change={operator => edit(changeOperator(draft, operator, type, property))} />
         </div>
       </div>
-      <div class="fce-q-value">
-        {#if draft.kind === "folder"}
+      <div class="fce-q-value" class:is-stacked={scalarCount > 1}>
+        {#if operand === "folder"}
           <QueryInput label={t.folder} value={draft.value} choices={paths} onEdit={(value, now) => edit({ value }, now)} />
           <button type="button" class="fce-q-icon" title={t.subfolders} aria-label={t.subfolders} aria-pressed={draft.includeSubfolders}
             onclick={() => edit({ includeSubfolders: !draft.includeSubfolders })}><span use:queryIcon={"folder-tree"}></span></button>
-        {:else if draft.kind === "tag"}
-          {#if draft.operator === "has" || draft.operator === "lacks"}
-            <QueryInput label={t.tag} value={draft.value} choices={panel.tags} onEdit={(value, now) => edit({ value }, now)} />
-          {/if}
+        {:else if operand === "tag"}
+          <QueryInput label={t.tag} value={draft.value} choices={panel.tags} onEdit={(value, now) => edit({ value }, now)} />
         {:else if operand === "single" || operand === "multiple"}
           {#each draft.values as scalar, i}
             <div class="fce-q-scalar">

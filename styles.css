@@ -813,7 +813,7 @@
   align-items: center;
 }
 
-.fce-view-mode-preview:has(.is-mobile) { min-height: 44px; }
+.fce-view-mode-preview.is-mobile { min-height: 44px; }
 
 :is(.folder-card-view, .fce-view-mode-preview) .fce-view-mode-switcher {
   display: inline-flex;
@@ -4815,7 +4815,7 @@ body.is-mobile .fce-task-date-buttons.is-chips .fce-task-date-button { height: 2
   outline: 2px solid var(--fce-accent);
   outline-offset: -2px;
 }
-.fce-query-editor span:has(> svg) { display: inline-flex; flex: none; }
+.fce-query-editor .fce-q-icon-wrap { display: inline-flex; flex: none; }
 .fce-query-editor span > svg.svg-icon {
   width: var(--q-icon);
   height: var(--q-icon);
@@ -4957,11 +4957,11 @@ body.is-mobile .fce-task-date-buttons.is-chips .fce-task-date-button { height: 2
   .fce-query-editor .fce-q-pair { grid-column: 1 / -1; }
   .fce-query-editor .fce-q-value:not(:empty) { border: none; border-top: 1px solid var(--q-divider); }
   .fce-query-editor .fce-q-value:not(:empty) + .fce-q-actions { border-top: 1px solid var(--q-divider); }
-  .fce-query-editor .fce-q-pair:has(+ .fce-q-value:empty) { grid-column: 1; }
-  .fce-query-editor .fce-q-value:has(.fce-q-scalar + .fce-q-scalar) { grid-column: 1 / -1; }
-  .fce-query-editor .fce-q-value:has(.fce-q-scalar + .fce-q-scalar) + .fce-q-actions { grid-column: 1 / -1; border: 0; }
-  .fce-query-editor .fce-q-pair:has(+ .fce-q-value:empty) .fce-q-chevron { display: none; }
-  .fce-query-editor .fce-q-pair:has(+ .fce-q-value:empty) .fce-q-field input { padding-inline-end: 3px; }
+  .fce-query-editor .fce-q-pair.is-valueless { grid-column: 1; }
+  .fce-query-editor .fce-q-value.is-stacked { grid-column: 1 / -1; }
+  .fce-query-editor .fce-q-value.is-stacked + .fce-q-actions { grid-column: 1 / -1; border: 0; }
+  .fce-query-editor .fce-q-pair.is-valueless .fce-q-chevron { display: none; }
+  .fce-query-editor .fce-q-pair.is-valueless .fce-q-field input { padding-inline-end: 3px; }
 }
 .folder-card-view .fce-shell:is([data-fce-device="phone"],[data-fce-device="tablet"]) .fce-query-editor {
   --q-target: 44px;
