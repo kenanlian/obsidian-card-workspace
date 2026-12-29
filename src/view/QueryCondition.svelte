@@ -90,8 +90,7 @@
         values: [initialScalar(next, item)] });
     }
     void tick().then(() => {
-      const control = row?.querySelector<HTMLElement>(".fce-q-value input, .fce-q-boolean select");
-      (control ?? row?.querySelector("select"))?.focus();
+      row?.querySelector<HTMLSelectElement>(".fce-q-operator select")?.focus();
     });
   }
   function choices(kind: PropertyScalarRef["kind"]) {

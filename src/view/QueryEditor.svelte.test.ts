@@ -106,10 +106,13 @@ describe("QueryEditor", () => {
     await edit("Condition", "stat");
     await press("ArrowDown");
     await press("Enter");
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("Value");
+    expect(document.activeElement).toBe(target.querySelector('[aria-label="Operator"]'));
+    expect(target.querySelector('[role="listbox"]')).toBeNull();
     expect(operatorOptions()).toEqual(["eq", "neq", "contains", "excludes", "starts", "ends",
       "isEmpty", "notEmpty", "exists", "absent"]);
     expect(target.querySelector('[aria-label="Value type"]')).toBeNull();
+    target.querySelector<HTMLInputElement>('[aria-label="Value"]')!.focus();
+    await tick();
     await press("ArrowDown");
     await press("Enter");
     expect(source.current.browse.children).toMatchObject([{ key: "status", operator: "eq", values: [{ value: "new" }] }]);
@@ -180,6 +183,7 @@ describe("QueryEditor", () => {
     expect(source.current.browse.children).toMatchObject([{ operator: "all", key: "status",
       values: [{ kind: "text", value: "1" }, { kind: "number", value: 1 }, { kind: "boolean", value: true }] }]);
     await chooseProperty("due");
+    expect(document.activeElement).toBe(target.querySelector('[aria-label="Operator"]'));
     expect(operatorOptions()).toContain("on");
     expect(operatorOptions()).not.toContain("all");
     const count = actions.length;
@@ -215,6 +219,7 @@ describe("QueryEditor", () => {
     await edit("Value", "false");
     expect(source.current.browse.children).toMatchObject([{ key: "done", values: [{ kind: "boolean", value: false }] }]);
     await chooseProperty("meeting");
+    expect(document.activeElement).toBe(target.querySelector('[aria-label="Operator"]'));
     expect(operatorOptions()).not.toContain("gt");
     expect(target.querySelector('input[type="datetime-local"]')).not.toBeNull();
     await edit("Operator", "before");

@@ -98,6 +98,10 @@ try {
     const editor=page.locator('.fce-query-editor');
     await editor.locator('.fce-q-add button').first().tap();
     await editor.getByRole('option',{name:'status'}).tap({timeout:2000});
+    const condition=editor.locator('.fce-q-condition').last();
+    assert(await condition.locator('.fce-q-operator select').evaluate(el=>el===el.ownerDocument.activeElement));
+    assert.equal(await editor.getByRole('listbox').count(),0);
+    await condition.locator('.fce-q-scalar input').tap();
     await editor.getByRole('option',{name:'reading'}).tap({timeout:2000});
     assert.equal(await page.evaluate(()=>window.sidebarModel.getState().queryEditor.browse.children[0].children[1].values[0].value),'reading');
     assert(await editor.evaluate(node=>[node,...node.querySelectorAll('.fce-q-line')].every(el=>el.scrollWidth<=el.clientWidth+1)),JSON.stringify({device,width,mode}));
