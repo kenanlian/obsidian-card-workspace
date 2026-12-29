@@ -69,32 +69,46 @@ try {
   assert.deepEqual(errors,[]);
   const initial=await page.evaluate(()=>{
    const root=document.querySelector('#mount'),shell=root.querySelector('.fce-shell'),toolbar=root.querySelector('.fce-header'),scope=root.querySelector('.fce-toolbar-scope');
-   const buttons=[...toolbar.querySelectorAll('.fce-toolbar-buttons button')].map(b=>b.getBoundingClientRect());
+   const controls=[...toolbar.querySelectorAll('.fce-toolbar-buttons button')];
+   const buttons=controls.map(b=>b.getBoundingClientRect());
    return {overflow:shell.scrollWidth>root.clientWidth,toolbarOverflow:toolbar.scrollWidth>root.clientWidth,scopeWidth:scope.getBoundingClientRect().width,
-    buttonCount:buttons.length,sameRow:buttons.every(b=>Math.abs(b.top-buttons[0].top)<1),touchTargets:buttons.every(b=>b.width>=44&&b.height>=44),
+    buttonCount:buttons.length,sameRow:buttons.every(b=>Math.abs(b.top-buttons[0].top)<1),touchTargets:buttons.every((b,i)=>b.width>=(controls[i].matches(".fce-view-mode-option")?28:44)&&b.height>=44),
     ellipsis:getComputedStyle(scope.querySelector('.fce-toolbar-scope-text')).textOverflow};
   });
   assert(!initial.overflow&&!initial.toolbarOverflow,JSON.stringify({device,width,initial}));assert(initial.scopeWidth>0);
   assert(initial.sameRow&&initial.touchTargets,JSON.stringify({device,width,initial}));
-  assert.equal(initial.buttonCount,device==='phone'||width<640?5:7);
+  assert.equal(initial.buttonCount,width<320?6:device==='phone'||width<640?7:9);
   assert.equal(initial.ellipsis,'ellipsis');
   await page.evaluate(()=>{document.body.className='is-phone is-hidden-nav';});
   assert.equal(await page.locator('.fce-header').evaluate(node=>getComputedStyle(node).opacity),'1');
-  const trigger=page.locator('.fce-view-mode-switcher');
+  await page.evaluate(()=>{
+   document.documentElement.style.setProperty('--color-blue','#123456');
+   window.sidebarModel.mutate(state=>{
+    state.appearance={...state.appearance,viewModeColors:{cards:'pink',tasks:'yellow',query:'blue'}};
+   });
+  });
   for(const mode of ['query','tasks','cards']) {
-   await trigger.tap();
    const slots=page.locator('.fce-view-mode-option');
    await slots.first().waitFor();
    const boxes=await slots.evaluateAll(buttons=>buttons.map(b=>b.getBoundingClientRect().toJSON()));
    assert.equal(boxes.length,3);
-   assert(boxes.every((b,i)=>b.height>=44&&b.width>=44&&b.left>=0&&b.right<=width&&(!i||b.left>=boxes[i-1].right)),JSON.stringify({device,width,boxes}));
-   const pill=await page.locator('.fce-view-mode-switcher .fce-view-mode-pill').boundingBox();
+   assert(boxes.every((b,i)=>b.height>=44&&b.width===28&&b.left>=0&&b.right<=width&&(!i||b.left>=boxes[i-1].right)),JSON.stringify({device,width,boxes}));
+   const pill=await page.locator('.fce-view-mode-switcher .fce-view-mode-pill.is-active').boundingBox();
+   const capsule=await page.locator('.fce-view-mode-switcher').boundingBox();
+   assert.equal(capsule.height,22);
+   assert.equal(capsule.width,72);
    assert(pill.width<44&&pill.height<44);
    await page.locator('.fce-view-mode-option[data-mode="'+mode+'"]').tap();
    await page.waitForSelector('.fce-view-mode-switcher[data-mode="'+mode+'"]');
    assert(await page.locator(".fce-header").evaluate(node=>node.scrollWidth<=node.clientWidth), JSON.stringify({device,width,mode}));
-   assert.equal(await slots.count(),0);
+   assert.deepEqual(await page.locator('.fce-view-mode-switcher').boundingBox(),capsule,JSON.stringify({device,width,mode}));
+   assert.equal(await slots.count(),3);
+   assert.equal(await page.locator('.fce-toolbar-buttons').evaluate(row=>row.clientHeight),56);
+   if(mode==='tasks' && width<640) {
+    assert.equal(await page.locator('.fce-toolbar-actions button').count(),width<320?2:width<366?3:4);
+   }
    if(mode==='query') {
+    assert.equal(await page.locator('.fce-view-mode-pill.is-active').evaluate(node=>getComputedStyle(node).color),'rgb(18, 52, 86)');
     const editor=page.locator('.fce-query-editor');
     await editor.locator('.fce-q-add button').first().tap();
     await editor.getByRole('option',{name:'status'}).tap({timeout:2000});
@@ -151,8 +165,23 @@ try {
   assert.deepEqual(errors,[]);
   results.push({device,width,passed:true});
  }
- // A detached hover popup may disappear without receiving pointerleave.
- await page.evaluate(()=>window.renderSidebar('desktop',320));
+ await page.addStyleTag({content:'.fce-toolbar-button.clickable-icon { width:26px; height:26px; }'});
+ for (const width of [240,260,300,320]) {
+  await page.evaluate(w=>window.renderSidebar('desktop',w),width);
+  assert(await page.locator('.fce-toolbar-buttons').evaluate(row=>
+   row.scrollWidth<=row.clientWidth && row.querySelector('.fce-toolbar-scope').clientWidth>=36
+  ),JSON.stringify({width}));
+  const switcher=page.locator('.fce-view-mode-switcher');
+  const start=await switcher.boundingBox();
+  for(const mode of ['tasks','query','cards']) {
+   await switcher.locator('.fce-view-mode-option[data-mode="'+mode+'"]').click();
+   await page.waitForSelector('.fce-view-mode-switcher[data-mode="'+mode+'"]');
+   await switcher.evaluate(node=>Promise.all(node.getAnimations({subtree:true}).map(animation=>animation.finished)));
+   const bounds=await switcher.boundingBox();
+   assert.equal(bounds.x,start.x);
+   assert.equal(bounds.y,start.y);
+  }
+ }
  // Simulate host button defaults that should not enlarge the query chip or center collapsed text.
  await page.addStyleTag({content:`
   button.fce-query-summary { height:32px; min-height:28px; border:1px solid; }
@@ -172,24 +201,22 @@ try {
  const button=page.locator('.fce-view-mode-switcher');
  const options=page.locator('.fce-view-mode-option');
  const slotBounds=()=>options.evaluateAll(items=>items.map(b=>b.getBoundingClientRect().toJSON()));
- await button.hover();
- await options.first().waitFor();
+ const capsule=await button.boundingBox();
+ assert.equal(capsule.width,54);
+ assert.equal(capsule.height,22);
  const before=await slotBounds();
- const popup=await page.locator('.fce-view-mode-options').boundingBox();
- assert.equal(popup.height,24);
- assert.equal(popup.width,68);
- const centers=before.map(rect=>rect.left+rect.width/2);
+ assert.deepEqual(before.map(rect=>rect.width),[22,7,7]);
+ assert.equal(before[1].left-before[0].right,4);
+ assert.equal(before[2].left-before[1].right,4);
+ assert.equal(before.length,3);
  for (const index of [1,0,2]) {
   await options.nth(index).hover();
   await page.waitForTimeout(340);
   assert.deepEqual(await slotBounds(),before);
   assert.equal(await button.getAttribute('data-mode'),'cards');
   const pills=await options.locator('.fce-view-mode-pill').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().toJSON()));
-  for (const [i,pill] of pills.entries()) {
-   assert.equal(pill.width,i===index?26:7);
-   assert(pill.left>=popup.x && pill.right<=popup.x+popup.width);
-   if(i!==index) assert.equal(Math.sign(pill.left+pill.width/2-centers[i]),Math.sign(i-index));
-  }
+  assert.equal(pills[0].width,22);
+  assert(pills.slice(1).every(pill=>pill.width===pill.height && pill.width<10));
  }
  await options.last().click();
  assert.equal(await button.getAttribute('data-mode'),'query');
@@ -201,10 +228,7 @@ try {
  });
  assert.deepEqual(alignment,['flex-start','start']);
  await page.mouse.move(800,700);
- await button.hover();
- await options.first().waitFor();
- await button.focus();
- await page.keyboard.press('Enter');
+ await options.last().focus();
  await page.keyboard.press('ArrowRight');
  await page.keyboard.press('Enter');
  assert.equal(await button.getAttribute('data-mode'),'cards');

@@ -52,25 +52,32 @@ try {
   assert.equal(settings.containerEl.querySelectorAll(".fce-settings-page-link").length, 8);
   settings.containerEl.querySelector(".fce-settings-page-link").click();
   assert.equal(settings.containerEl.querySelectorAll(".fce-settings-page-link").length, 0);
+  await new Promise(resolve => win.setTimeout(resolve, 0));
+  const preview = settings.containerEl.querySelector(".fce-view-mode-preview");
+  assert(preview);
+  await settings.setControlValue("viewModeColors.query", "cyan");
+  await new Promise(resolve => win.setTimeout(resolve, 0));
+  assert.equal(preview.style.getPropertyValue("--fce-mode-query"), "var(--color-cyan)");
+  assert.equal(preview.querySelector(".fce-view-mode-switcher").dataset.mode, "query");
+  preview.querySelector('[data-mode="tasks"]').click();
+  await new Promise(resolve => win.setTimeout(resolve, 0));
+  assert.equal(preview.querySelector(".fce-view-mode-switcher").dataset.mode, "tasks");
   settings.hide();
   await plugin.selectFolderByPath("", "panel-picker");
   const view = fixture.leaves[0].view;
   assert.equal(view.panelModel.getState().cards.records.length, 1);
   assert.equal(view.panelModel.getState().cards.records[0].path, "note.md");
   assert(win.document.querySelector(".fce-card"), "Production Svelte card should be mounted");
-  const switcher = () => win.document.querySelector('.fce-view-mode-switcher[aria-haspopup="menu"]');
+  const switcher = () => win.document.querySelector('.fce-view-mode-switcher[role="group"]');
   assert.equal(switcher()?.dataset.mode, "cards");
   for (const mode of ["tasks", "query", "cards"]) {
     const current = switcher().dataset.mode;
-    switcher().click();
-    await new Promise(resolve => win.setTimeout(resolve, 0));
-    const options = win.document.querySelectorAll('.fce-view-mode-option[role="menuitemradio"]');
+    const options = win.document.querySelectorAll('.fce-view-mode-option[aria-pressed]');
     assert.equal(options.length, 3);
-    assert.equal([...options].find(option => option.getAttribute("aria-checked") === "true")?.dataset.mode, current);
+    assert.equal([...options].find(option => option.getAttribute("aria-pressed") === "true")?.dataset.mode, current);
     [...options].find(option => option.dataset.mode === mode).click();
     await new Promise(resolve => win.setTimeout(resolve, 0));
     assert.equal(switcher()?.dataset.mode, mode);
-    assert.equal(switcher().getAttribute("aria-expanded"), "false");
     assert.equal(!!win.document.querySelector(".fce-query-editor"), mode === "query");
     if (mode === "query") {
       assert.equal(win.document.querySelector(".fce-card, .fce-task-row, .fce-search-input"), null);
@@ -153,6 +160,13 @@ try {
     assert.equal(win.document.querySelectorAll(".fce-nav-pane").length, 1);
     assert.equal(win.document.querySelectorAll(".fce-stream-switcher").length, 3, "Each stream's toolbar carries its switcher");
     assert.equal(win.document.querySelectorAll(".fce-stream-workspace-bar, .fce-stream-list").length, 0);
+    await settings.setControlValue("viewModeColors.cards", "pink");
+    await new Promise(resolve => win.setTimeout(resolve, 0));
+    for (const stream of win.document.querySelectorAll(".fce-stream-panel")) {
+      const shell = stream.querySelector(".fce-view-mode-switcher").closest(".fce-shell");
+      assert.equal(shell.style.getPropertyValue("--fce-mode-cards"), "var(--color-pink)");
+      assert.equal(shell.style.getPropertyValue("--fce-mode-query"), "var(--color-cyan)");
+    }
     view.modules.search.onQueryChange({ query: "only this stream" });
     view.modules.search.clearDebounce(); await view.modules.search.refreshProjection();
     assert.equal(view.panelModel.getState().cards.records.length, 0, "Blocked query is local to the targeted stream");

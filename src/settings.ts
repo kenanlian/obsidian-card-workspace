@@ -1,3 +1,4 @@
+import { DEFAULT_VIEW_MODE_COLORS, normalizeViewModeColors, type ViewModeColors } from "./view-mode-colors";
 import { normalizeQuery } from "./query";
 import type { QueryGroup } from "./query-types";
 import { normalizeBoxDraw, normalizeBoxDrawProgress } from "./view/box-draw";
@@ -228,6 +229,7 @@ export interface PluginSettings {
   taskCompletedStyle: "none" | "strikethrough" | "muted";
   taskCardShowFile: boolean;
   taskDateColors: TaskDateColors;
+  viewModeColors: ViewModeColors;
   defaultCardOpenBehavior: DefaultCardOpenBehavior;
   locateLinkCardOnOpen: boolean;
   dragInsertAction: DragInsertAction;
@@ -317,6 +319,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
   taskCompletedStyle: "none",
   taskCardShowFile: false,
   taskDateColors: { ...DEFAULT_TASK_DATE_COLORS },
+  viewModeColors: { ...DEFAULT_VIEW_MODE_COLORS },
   defaultCardOpenBehavior: DEFAULT_CARD_OPEN_BEHAVIOR,
   locateLinkCardOnOpen: false,
   dragInsertAction: DEFAULT_DRAG_INSERT_ACTION,
@@ -735,6 +738,7 @@ function normalizeFlatSettings(raw: unknown): PluginSettings {
     taskSort: normalizeTaskSortSpec(data.taskSort),
     taskGroup: normalizeTaskGroupSpec(data.taskGroup),
     taskDateColors: normalizeTaskDateColors(data.taskDateColors),
+    viewModeColors: normalizeViewModeColors(data.viewModeColors),
     filter: {
       tags: normalizeTags(filter.tags),
       ...(tree ? { tree } : {}),

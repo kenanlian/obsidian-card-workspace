@@ -47,6 +47,7 @@ export const SETTINGS_LAYER_BY_KEY = {
   taskCompletedStyle: "preferences",
   taskCardShowFile: "preferences",
   taskDateColors: "preferences",
+  viewModeColors: "preferences",
   defaultCardOpenBehavior: "preferences",
   locateLinkCardOnOpen: "preferences",
   dragInsertAction: "preferences",

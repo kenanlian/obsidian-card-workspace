@@ -269,6 +269,7 @@ export interface PanelAppearanceState extends IconSettings {
   taskCompletedStyle?: "none" | "strikethrough" | "muted";
   taskCardShowFile?: boolean;
   taskDateColors?: import("../task-view-settings").TaskDateColors;
+  viewModeColors?: import("../view-mode-colors").ViewModeColors;
 }
 
 export interface PanelModelState {

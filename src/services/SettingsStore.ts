@@ -43,6 +43,7 @@ export interface PreferencesSettings {
   taskCompletedStyle: PluginSettings["taskCompletedStyle"];
   taskCardShowFile: boolean;
   taskDateColors: PluginSettings["taskDateColors"];
+  viewModeColors: PluginSettings["viewModeColors"];
   defaultCardOpenBehavior: PluginSettings["defaultCardOpenBehavior"];
   locateLinkCardOnOpen: boolean;
   dragInsertAction: PluginSettings["dragInsertAction"];
@@ -210,6 +211,7 @@ export function splitFlatPatch(patch: PartialPluginSettings): {
   if (patch.taskDateButtonStyle !== undefined) preferences.taskDateButtonStyle = patch.taskDateButtonStyle;
   if (patch.taskDateHideSource !== undefined) preferences.taskDateHideSource = patch.taskDateHideSource;
   if (patch.taskDateColors !== undefined) preferences.taskDateColors = patch.taskDateColors;
+  if (patch.viewModeColors !== undefined) preferences.viewModeColors = patch.viewModeColors;
   if (patch.taskReportWeekEndDay !== undefined) preferences.taskReportWeekEndDay = patch.taskReportWeekEndDay;
   if (patch.taskCopyPreserveOriginal !== undefined) preferences.taskCopyPreserveOriginal = patch.taskCopyPreserveOriginal;
   if (patch.taskCompletedStyle !== undefined) preferences.taskCompletedStyle = patch.taskCompletedStyle;
@@ -314,6 +316,7 @@ export function serializeSettings(settings: PluginSettings): PersistedSettingsV3
       taskCompletedStyle: settings.taskCompletedStyle,
       taskCardShowFile: settings.taskCardShowFile,
       taskDateColors: { ...settings.taskDateColors },
+      viewModeColors: { ...settings.viewModeColors },
       defaultCardOpenBehavior: settings.defaultCardOpenBehavior,
       locateLinkCardOnOpen: settings.locateLinkCardOnOpen,
       dragInsertAction: settings.dragInsertAction,

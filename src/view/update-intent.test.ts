@@ -84,6 +84,7 @@ const EXPECTED_INTENTS: Record<keyof PluginSettings, ViewUpdateIntent> = {
   taskCompletedStyle: "patch",
   taskCardShowFile: "patch",
   taskDateColors: "patch",
+  viewModeColors: "patch",
   defaultCardOpenBehavior: "patch",
   locateLinkCardOnOpen: "patch",
   dragInsertAction: "patch",
@@ -157,6 +158,7 @@ function changeSetting(settings: PluginSettings, key: keyof PluginSettings): voi
     case "taskDateButtonStyle": settings.taskDateButtonStyle = "dots"; break;
     case "taskDateHideSource": settings.taskDateHideSource = !settings.taskDateHideSource; break;
     case "taskDateColors": settings.taskDateColors = { ...settings.taskDateColors, created: "pink" }; break;
+    case "viewModeColors": settings.viewModeColors = { ...settings.viewModeColors, cards: "pink" }; break;
     case "taskReportWeekEndDay": settings.taskReportWeekEndDay = 2; break;
     case "taskCopyPreserveOriginal": settings.taskCopyPreserveOriginal = true; break;
     case "taskCompletedStyle": settings.taskCompletedStyle = "muted"; break;

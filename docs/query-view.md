@@ -2,7 +2,9 @@
 
 ## 编辑查询
 
-在卡片流顶部悬停或点击当前视图图标，选择**查询视图**。手机和平板轻点图标即可。这里显示条件编辑器和实时匹配文件数。计数发生在全文搜索和任务筛选之前，一篇含有多个任务的笔记只计一次。切换到**卡片视图**或**任务视图**查看结果，三个视图共用文件条件。切换来源时保留当前视图。
+卡片流顶部的胶囊从左到右依次是卡片、任务和查询。当前视图显示图标，其他两个显示圆点。点击最右侧的按钮即可进入**查询视图**。这里显示条件编辑器和实时匹配文件数。计数发生在全文搜索和任务筛选之前，一篇含有多个任务的笔记只计一次。切换到**卡片视图**或**任务视图**查看结果，三个视图共用文件条件。切换来源时保留当前视图。
+
+在插件设置的「界面外观 → 视图切换器」中，可以为三个视图分别选择主题色。修改后，预览和所有已打开的卡片流会同步更新。点击预览中的圆点可以查看其他配色，不会切换实际视图。
 
 点击「添加条件」，在第一栏选择标签、文件夹，或输入属性名搜索。选择运算符后填写比较值。输入时可用方向键选择建议，按 Enter 确认，按 Esc 收起。选择属性后，运算符和输入控件会随属性类型切换。文件夹旁的树形图标控制是否包含子文件夹。
 
@@ -42,7 +44,9 @@
 
 ## Edit a query
 
-Hover over or tap the current view icon in the stream toolbar and choose **Query view**. The editor shows a live count of matching files before full-text search and task filters. A note with several tasks counts once. Switch to **Card view** or **Task view** to see results. All three views share file conditions, and navigating to another source keeps the current view.
+The stream toolbar shows cards, tasks and queries from left to right. The active view shows an icon and the other two show dots. Select the rightmost button to open **Query view**. The editor shows a live count of matching files before full-text search and task filters. A note with several tasks counts once. Switch to **Card view** or **Task view** to see results. All three views share file conditions, and navigating to another source keeps the current view.
+
+Under **Interface appearance → View switcher**, choose a theme color for each view. Changes appear immediately in the preview and all open streams. Select a dot in the preview to check another color without switching the active stream.
 
 Choose **Add condition**, then pick a tag or folder field or search for a property by name. Choose an operator and enter a value. Use the arrow keys and Enter to pick a suggestion, or Escape to dismiss the list. The operators and input controls adapt to the selected property type. The folder tree icon toggles subfolders.
 

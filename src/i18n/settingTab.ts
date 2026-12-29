@@ -4,7 +4,9 @@ export type SettingsPageId = "appearance" | "cards-preview" | "navigation" | "op
 
 export interface SettingTabStrings {
   pages: Record<SettingsPageId, { name: string; desc: string }>;
-  groups: Record<"text" | "style" | "content" | "references" | "images" | "hover" | "sections" | "entries" | "opening" | "dragging" | "newNotes" | "templateFiles" | "saving" | "fields" | "window" | "shortcut" | "tasks" | "taskDisplay" | "taskColors", string>;
+  groups: Record<"text" | "style" | "content" | "references" | "images" | "hover" | "sections" | "entries" | "opening" | "dragging" | "newNotes" | "templateFiles" | "saving" | "fields" | "window" | "shortcut" | "tasks" | "taskDisplay" | "taskColors" | "viewColors", string>;
+  viewModePreview: string;
+  viewModePreviewDesc: string;
   taskColorNames: Record<"created" | "done" | "due" | "overdue", string>;
   taskColorsDesc: string;
   back: string;
@@ -127,8 +129,10 @@ export const settingTabStrings: Record<UiLanguage, SettingTabStrings> = {
       "fields": "Input fields",
       "window": "Window appearance",
       "shortcut": "Shortcut",
-      "tasks": "Task editing", "taskDisplay": "Task cards", "taskColors": "Date colors"
+      "tasks": "Task editing", "taskDisplay": "Task cards", "taskColors": "Date colors", "viewColors": "View switcher"
     },
+    viewModePreview: "View switcher preview",
+    viewModePreviewDesc: "Select a dot to preview its color without changing the current view.",
     taskColorNames: { created: "Created date color", done: "Completed date color", due: "Due date color", overdue: "Overdue color" },
     taskColorsDesc: "Choose a theme color. Applies to task cards and editor date buttons.",
     back: "Back",
@@ -251,8 +255,10 @@ export const settingTabStrings: Record<UiLanguage, SettingTabStrings> = {
       "fields": "输入字段",
       "window": "窗口外观",
       "shortcut": "快捷键",
-      "tasks": "任务编辑", "taskDisplay": "任务卡片", "taskColors": "日期颜色"
+      "tasks": "任务编辑", "taskDisplay": "任务卡片", "taskColors": "日期颜色", "viewColors": "视图切换器"
     },
+    viewModePreview: "切换器预览",
+    viewModePreviewDesc: "点击圆点预览对应视图的颜色，不会切换当前视图。",
     taskColorNames: { created: "创建日期颜色", done: "完成日期颜色", due: "截止日期颜色", overdue: "逾期颜色" },
     taskColorsDesc: "选择主题颜色，同时应用于任务卡片和编辑器日期按钮。",
     back: "返回",
@@ -351,8 +357,10 @@ export const settingTabStrings: Record<UiLanguage, SettingTabStrings> = {
       "fields": "Поля ввода",
       "window": "Вид окна",
       "shortcut": "Сочетание клавиш",
-      "tasks": "Редактирование задач", "taskDisplay": "Карточки задач", "taskColors": "Цвета дат"
+      "tasks": "Редактирование задач", "taskDisplay": "Карточки задач", "taskColors": "Цвета дат", "viewColors": "Переключатель видов"
     },
+    viewModePreview: "Предпросмотр переключателя",
+    viewModePreviewDesc: "Нажмите на точку, чтобы увидеть цвет, не меняя текущий вид.",
     taskColorNames: { created: "Цвет даты создания", done: "Цвет даты выполнения", due: "Цвет срока", overdue: "Цвет просроченных" },
     taskColorsDesc: "Выберите цвет темы. Применяется к карточкам задач и кнопкам дат в редакторе.",
     back: "Назад",

@@ -752,6 +752,7 @@
 
 .folder-card-view .fce-toolbar-buttons {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   padding: 6px;
@@ -761,7 +762,7 @@
 .folder-card-view .fce-toolbar-scope {
   display: flex;
   align-items: center;
-  flex: 1 1 auto;
+  flex: 1 1 36px;
   min-width: 0;
   overflow: hidden;
   padding: 0 4px;
@@ -787,6 +788,7 @@
 
 .folder-card-view .fce-toolbar-actions {
   display: flex;
+  margin-inline-start: auto;
   align-items: center;
   gap: 2px;
   flex: 0 0 auto;
@@ -803,38 +805,48 @@
   color: var(--icon-color-hover);
 }
 
-/* Wrap the action group only when six touch targets would crowd out the title. */
-.folder-card-view .fce-header.is-compact .fce-toolbar-buttons:has(.fce-view-mode-switcher[data-mode="tasks"]) {
-  flex-wrap: wrap;
-}
-
-.folder-card-view .fce-header.is-compact .fce-toolbar-scope:has(+ .fce-view-mode-switcher[data-mode="tasks"]) {
-  min-width: 32px;
-}
-
-.folder-card-view .fce-view-mode-options {
-  position: fixed;
-  inset: var(--fce-mode-top) auto auto var(--fce-mode-left);
-  z-index: var(--layer-menu, 100);
-  display: flex;
-  width: max-content;
-  height: max-content;
-  overflow: visible;
-  margin: 0;
-  padding: var(--fce-mode-inset);
-  border: 0;
-  border-radius: 999px;
-  background: var(--background-primary, Canvas);
-  box-shadow: inset 0 0 0 1px var(--background-modifier-border), var(--shadow-s);
-}
-
-.folder-card-view :is(.fce-view-mode-switcher, .fce-view-mode-option) {
+.fce-view-mode-preview {
+  --fce-text: var(--text-normal);
+  --fce-bg: var(--background-primary);
   display: inline-flex;
-  flex: 0 0 auto;
+  align-items: center;
+}
+
+.fce-view-mode-preview:has(.is-mobile) { min-height: 44px; }
+
+:is(.folder-card-view, .fce-view-mode-preview) .fce-view-mode-switcher {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  height: 22px;
+  padding: 3px 4px;
+  margin-inline: 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fce-text, currentColor) 5.5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--fce-text, currentColor) 9%, transparent);
+}
+
+/* Let the outer touch targets extend beyond the visible capsule. */
+:is(.folder-card-view, .fce-view-mode-preview) .fce-view-mode-switcher.is-mobile {
+  gap: 0;
+  padding-inline: 0;
+  width: 72px;
+  margin-inline: 7px;
+}
+
+:is(.folder-card-view, .fce-view-mode-preview) .fce-view-mode-switcher .fce-view-mode-option {
+  display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  position: relative;
+  width: auto;
+  height: 20px;
+  min-width: 0;
+  min-height: 0;
+  overflow: visible;
   padding: 0;
   margin: 0;
   border: 0;
@@ -844,28 +856,38 @@
   cursor: pointer;
 }
 
-.folder-card-view .fce-view-mode-options .fce-view-mode-option {
-  width: var(--fce-mode-slot);
-  height: var(--fce-mode-slot);
-  min-width: 0;
-  min-height: 0;
-  overflow: visible;
+:is(.folder-card-view, .fce-view-mode-preview) .fce-view-mode-switcher:not(.is-mobile) .fce-view-mode-option::before {
+  content: "";
+  position: absolute;
+  inset: 0 -2px;
 }
 
-.folder-card-view .fce-view-mode-switcher.is-mobile {
-  width: 44px;
+:is(.folder-card-view, .fce-view-mode-preview) .fce-view-mode-switcher.is-mobile .fce-view-mode-option {
+  box-sizing: border-box;
+  width: 28px;
+  min-width: 28px;
   height: 44px;
 }
 
-.folder-card-view :is(.fce-view-mode-switcher, .fce-view-mode-option):focus-visible {
+:is(.folder-card-view, .fce-view-mode-preview) .fce-view-mode-switcher.is-mobile .fce-view-mode-option:first-child {
+  margin-inline-start: -7px;
+  padding-inline-start: 8px;
+}
+
+:is(.folder-card-view, .fce-view-mode-preview) .fce-view-mode-switcher.is-mobile .fce-view-mode-option:last-child {
+  margin-inline-end: -7px;
+  padding-inline-end: 8px;
+}
+
+:is(.folder-card-view, .fce-view-mode-preview) .fce-view-mode-option:focus-visible {
   outline: 2px solid var(--background-modifier-border-focus, var(--interactive-accent));
 }
 
-.folder-card-view .fce-view-mode-pill[data-mode="cards"] { --fce-mode-pill-color: var(--color-orange); }
-.folder-card-view .fce-view-mode-pill[data-mode="tasks"] { --fce-mode-pill-color: var(--color-green); }
-.folder-card-view .fce-view-mode-pill[data-mode="query"] { --fce-mode-pill-color: var(--color-purple); }
+:is(.folder-card-view, .fce-view-mode-preview) .fce-view-mode-pill[data-mode="cards"] { --fce-mode-pill-color: var(--fce-mode-cards, var(--color-orange)); }
+:is(.folder-card-view, .fce-view-mode-preview) .fce-view-mode-pill[data-mode="tasks"] { --fce-mode-pill-color: var(--fce-mode-tasks, var(--color-green)); }
+:is(.folder-card-view, .fce-view-mode-preview) .fce-view-mode-pill[data-mode="query"] { --fce-mode-pill-color: var(--fce-mode-query, var(--color-purple)); }
 
-.folder-card-view .fce-view-mode-pill {
+:is(.folder-card-view, .fce-view-mode-preview) .fce-view-mode-pill {
   pointer-events: none;
   flex: none;
   display: inline-flex;
@@ -875,28 +897,25 @@
   height: 7px;
   border-radius: 999px;
   color: var(--fce-mode-pill-color);
-  background: currentColor;
+  background: color-mix(in srgb, var(--fce-text, currentColor) 22%, transparent);
   transition:
-    width 200ms ease,
+    width 280ms cubic-bezier(0.34, 1.56, 0.64, 1),
     transform 200ms ease,
     height 220ms ease,
     background-color 200ms ease,
     box-shadow 200ms ease;
 }
 
-.folder-card-view .fce-view-mode-switcher .fce-view-mode-pill,
-.folder-card-view .fce-view-mode-options:not(:has(.fce-view-mode-option:is(:hover, :focus-visible))) .fce-view-mode-pill.is-active,
-.folder-card-view .fce-view-mode-options:not(:has(.fce-view-mode-option:hover)) .fce-view-mode-option:focus-visible .fce-view-mode-pill,
-.folder-card-view .fce-view-mode-option:hover .fce-view-mode-pill {
-  width: var(--fce-mode-width, 22px);
-  height: var(--fce-mode-height, 15px);
+:is(.folder-card-view, .fce-view-mode-preview) .fce-view-mode-pill.is-active {
+  width: 22px;
+  height: 15px;
   --fce-mode-icon-opacity: 1;
   --fce-mode-icon-scale: 1;
   background: color-mix(in srgb, currentColor 20%, var(--fce-bg));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 52%, transparent);
 }
 
-.folder-card-view .fce-view-mode-pill-icon {
+:is(.folder-card-view, .fce-view-mode-preview) .fce-view-mode-pill-icon {
   display: inline-flex;
   line-height: 0;
   opacity: var(--fce-mode-icon-opacity, 0);
@@ -904,32 +923,21 @@
   transition: opacity 150ms ease, transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.folder-card-view .fce-view-mode-pill-icon svg.svg-icon {
+:is(.folder-card-view, .fce-view-mode-preview) .fce-view-mode-pill-icon svg.svg-icon {
   width: 12px;
   height: 12px;
 }
 
-/* Only the artwork moves, so crossing a slot boundary never moves it back under the pointer. */
-.fce-view-mode-options:not(.is-mobile) .fce-view-mode-option:hover {
-  --fce-mode-width: 26px;
-  --fce-mode-height: 17px;
-}
-.fce-view-mode-options:not(.is-mobile) .fce-view-mode-option:has(~ .fce-view-mode-option:hover) .fce-view-mode-pill {
-  transform: translateX(-4px);
-}
-.fce-view-mode-options:not(.is-mobile) .fce-view-mode-option:hover ~ .fce-view-mode-option .fce-view-mode-pill {
-  transform: translateX(4px);
-}
-.fce-view-mode-options:not(.is-mobile) .fce-view-mode-option:first-child:hover .fce-view-mode-pill {
-  transform: translateX(2px);
-}
-.fce-view-mode-options:not(.is-mobile) .fce-view-mode-option:last-child:hover .fce-view-mode-pill {
-  transform: translateX(-2px);
+@media (hover: hover) {
+  :is(.folder-card-view, .fce-view-mode-preview) .fce-view-mode-option:hover .fce-view-mode-pill:not(.is-active) {
+    transform: scale(calc(9 / 7));
+    background: color-mix(in srgb, var(--fce-mode-pill-color) 76%, transparent);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .folder-card-view .fce-view-mode-pill,
-  .folder-card-view .fce-view-mode-pill-icon {
+  :is(.folder-card-view, .fce-view-mode-preview) .fce-view-mode-pill,
+  :is(.folder-card-view, .fce-view-mode-preview) .fce-view-mode-pill-icon {
     transition: none;
   }
 }
@@ -3217,10 +3225,15 @@ html.fce-quick-input-window .modal-container .modal {
 .folder-card-view .fce-shell[data-fce-device="phone"] .fce-toolbar > *,
 .folder-card-view .fce-shell[data-fce-device="tablet"] .fce-toolbar > * { max-width: 100%; min-width: 0; }
 /* Compact mobile chrome keeps primary actions beside an ellipsized source label. */
-.folder-card-view .fce-shell:is([data-fce-device="phone"], [data-fce-device="tablet"]) .fce-toolbar-buttons { width: 100%; }
-.folder-card-view .fce-header.is-compact .fce-toolbar-buttons { flex-wrap: nowrap; }
-.folder-card-view .fce-header.is-compact .fce-toolbar-scope { flex: 1 1 0; }
-.folder-card-view .fce-header.is-compact .fce-toolbar-actions { flex-wrap: nowrap; }
+.folder-card-view .fce-shell:is([data-fce-device="phone"], [data-fce-device="tablet"]) .fce-toolbar-buttons {
+  width: 100%;
+  flex-wrap: nowrap;
+}
+.folder-card-view .fce-header.is-compact .fce-toolbar-button {
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+}
 .folder-card-view .fce-shell[data-fce-device="phone"] :is(button, input, select),
 .folder-card-view .fce-shell[data-fce-device="tablet"] :is(button, input, select),
 .folder-card-view .fce-shell[data-fce-device="tablet"] .fce-tree-row,

@@ -1,3 +1,6 @@
+import { mount, unmount } from "svelte";
+import { VIEW_MODES, type ViewModeColors } from "./view-mode-colors";
+import type { DefaultViewMode } from "./settings";
 import { TASK_DATE_COLORS, isTaskDateColor, type TaskDateColors } from "./task-view-settings";
 import { builtinCategoryIcon, pushRecentIcon, type IconCategory, type IconSpec } from "./icon-config";
 import { IconPicker, closeIconPickerForAnchor } from "./icon-picker/IconPicker";
@@ -201,6 +204,7 @@ export class CardWorkspaceSettingTab extends PluginSettingTab {
   private plugin: CardWorkspacePlugin;
   private readonly legacyVisibility = new Map<HTMLElement, () => boolean>();
   private readonly rowCleanups = new Set<() => void>();
+  private readonly colorPreviews = new Set<(mode: DefaultViewMode, colors: ViewModeColors) => void>();
   private landingScrollTop = 0;
   private templateOptionsSignature = "";
 
@@ -251,6 +255,7 @@ export class CardWorkspaceSettingTab extends PluginSettingTab {
    */
   getControlValue(key: string): unknown {
     const settings = this.plugin.getSettings();
+    if (key.startsWith("viewModeColors.")) return settings.viewModeColors[key.slice("viewModeColors.".length) as DefaultViewMode];
     if (key.startsWith("taskDateColors.")) return settings.taskDateColors[key.slice(15) as keyof TaskDateColors];
     if (key.startsWith("quickInputVisibility.")) return normalizeQuickInputVisibility(settings.quickInputVisibility)[key.slice(21) as keyof QuickInputVisibility];
     const section = this.resolveSectionControl(key);
@@ -607,6 +612,26 @@ export class CardWorkspaceSettingTab extends PluginSettingTab {
     return this.trackCleanup(() => { disposed = true; pickers.forEach(picker => picker.close(false)); pickers.clear(); });
   }
 
+  private renderViewModePreview(setting: Setting): () => void {
+    const target = setting.controlEl;
+    let disposed = false;
+    let destroy: (() => void) | undefined;
+    void import("./view/ViewModePreview.svelte").then(({ default: Preview }) => {
+      if (disposed) return;
+      const preview = mount(Preview, { target, props: {
+        labels: getUiStrings(this.plugin.getUiLanguage()).tasks.view,
+        initialColors: this.plugin.getSettings().viewModeColors,
+        mobile: (this.plugin.runtimePlatform?.device ?? "desktop") !== "desktop",
+      } });
+      this.colorPreviews.add(preview.show);
+      destroy = () => {
+        this.colorPreviews.delete(preview.show);
+        void unmount(preview);
+      };
+    });
+    return this.trackCleanup(() => { disposed = true; destroy?.(); });
+  }
+
   getSettingDefinitions(): SettingDefinitionItem[] {
     if (!requireApiVersion("1.13.0")) return [];
     return this.getSettingsPages().map(page => ({ type: "page", name: page.name, desc: page.desc,
@@ -879,16 +904,29 @@ export class CardWorkspaceSettingTab extends PluginSettingTab {
           desc: groupIndex === 0 && index === 0 ? getUiStrings(language).icons.description : "",
           render: (setting: Setting) => this.renderIconSetting(setting, category) })) })),
     ];
+    const colorOptions = Object.fromEntries(TASK_DATE_COLORS.map(color => [color, inputStrings.colorNames[color]]));
+    const views = getUiStrings(language).tasks.view;
+    const viewColors: WorkspaceSettingGroup = {
+      type: "group", heading: strings.groups.viewColors,
+      items: [
+        { id: "viewModePreview", name: strings.viewModePreview, desc: strings.viewModePreviewDesc,
+          render: setting => this.renderViewModePreview(setting) },
+        ...VIEW_MODES.map(mode => ({
+          name: mode === "tasks" ? views.toggle : views[mode],
+          control: { type: "dropdown" as const, key: `viewModeColors.${mode}`, options: colorOptions },
+        })),
+      ],
+    };
     groups.push({ type: "group", heading: strings.groups.taskColors, items:
       (["created", "done", "due", "overdue"] as const).map(kind => ({ name: strings.taskColorNames[kind], desc: kind === "created" ? strings.taskColorsDesc : "",
-        control: { type: "dropdown" as const, key: `taskDateColors.${kind}`, options: Object.fromEntries(TASK_DATE_COLORS.map(color => [color, inputStrings.colorNames[color]])) } })) });
+        control: { type: "dropdown" as const, key: `taskDateColors.${kind}`, options: colorOptions } })) });
     const rows = new Map(groups.flatMap(group => group.items).map(row => [row.control?.key ?? row.id!, row]));
     const headings = strings.groups;
     const group = (heading: string, ids: string[]): WorkspaceSettingGroup => ({ type: "group", heading,
       items: ids.map(id => rows.get(id)!) });
     const page = (id: SettingsPageId, groups: WorkspaceSettingGroup[]): WorkspaceSettingsPage => ({ id, ...strings.pages[id], groups });
     const pages = [
-      page("appearance", [group(headings.text, ["uiFontSize", "uiDensity"]), group(headings.style, ["cardStyle", "cardCornerRadius", "cardBackgroundColor"])]),
+      page("appearance", [group(headings.text, ["uiFontSize", "uiDensity"]), viewColors, group(headings.style, ["cardStyle", "cardCornerRadius", "cardBackgroundColor"])]),
       page("cards-preview", [group(headings.content, ["fileVisibility", "previewLines", "skipLeadingTags"]), group(headings.references, ["backlinkSnippetCount", "searchPreviewSnippetCount"]),
         group(headings.images, ["cardImageMode", "cardImageFit"]), group(headings.hover, ["hoverPreviewWidth", "hoverPreviewHeight"])]),
       page("navigation", [group(headings.sections, NAVIGATION_SECTION_ORDER.map(section => `navSection:${section}`)), group(headings.entries, ["showNavItemCounts", "hiddenFolderPaths", "hiddenTagPaths", "ignoredTagSourceFolders"])]),
@@ -915,6 +953,15 @@ export class CardWorkspaceSettingTab extends PluginSettingTab {
   }
 
   private async saveDeclarativeSetting(key: string, value: unknown): Promise<void> {
+    if (key.startsWith("viewModeColors.")) {
+      const mode = VIEW_MODES.find(mode => key === `viewModeColors.${mode}`);
+      if (!mode || !isTaskDateColor(value)) return;
+      const viewModeColors = { ...this.plugin.getSettings().viewModeColors, [mode]: value };
+      const pending = this.plugin.saveSettings({ viewModeColors });
+      for (const show of this.colorPreviews) show(mode, viewModeColors);
+      await pending;
+      return;
+    }
     if (key.startsWith("taskDateColors.")) {
       const kind = key.slice(15);
       if (["created", "done", "due", "overdue"].includes(kind) && isTaskDateColor(value)) {

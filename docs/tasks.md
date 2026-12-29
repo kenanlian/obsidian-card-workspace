@@ -1,6 +1,6 @@
 # Tasks / 任务
 
-Hover over or tap the current view icon in the stream toolbar and choose **Task view**. Switching sources keeps the current mode. [Query view](query-view.md) edits the file conditions shared by cards and tasks.
+Select the middle button in the stream toolbar’s view switcher to open **Task view**. Switching sources keeps the current mode. [Query view](query-view.md) edits the file conditions shared by cards and tasks.
 
 Folders and linked-note sources share task sort and grouping. Each card box keeps its own task sort and grouping, defaulting to **Due date** / **Ascending** and **None**. Linked-note sources show all tasks in their associated Markdown notes, rather than only tasks near a link. Their file filters stay paused.
 
@@ -112,5 +112,5 @@ The toolbar icon indicates the current view, including on phones.
 In Settings → Tasks, completed-task text can use no style (default), strikethrough, or muted colour.
 The default due colour is yellow; saved colour choices are preserved.
 
-悬停或轻点卡片流顶部的当前视图图标，选择「任务视图」。[查询视图](query-view.md)中的文件条件也适用于任务。关联流各自保留任务文字筛选。设置 → 任务中可选择完成效果：无样式（默认）、删除线或字体变淡。
+点击卡片流顶部胶囊中间的按钮，进入「任务视图」。[查询视图](query-view.md)中的文件条件也适用于任务。关联流各自保留任务文字筛选。设置 → 任务中可选择完成效果：无样式（默认）、删除线或字体变淡。
 截止日期默认黄色，已有颜色设置保持不变。

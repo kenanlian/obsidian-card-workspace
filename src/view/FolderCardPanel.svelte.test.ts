@@ -2855,8 +2855,6 @@ describe("FolderCardPanel.svelte task stream", () => {
     await tick();
     target.querySelector<HTMLElement>(".fce-task-text")!.click();
     expect(onTaskOpen).toHaveBeenCalledWith({ filePath: "notes/a.md", line: 2, lineText: "- [ ] Ship it" });
-    target.querySelector<HTMLButtonElement>(".fce-view-mode-switcher")!.click();
-    await tick();
     target.querySelector<HTMLButtonElement>('.fce-view-mode-option[data-mode="cards"]')!.click();
     expect(onViewModeChange).toHaveBeenCalledWith({ mode: "cards" });
     await unmount(component);

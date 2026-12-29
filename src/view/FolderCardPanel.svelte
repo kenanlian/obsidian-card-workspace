@@ -12,6 +12,7 @@
   import NavigationPane from "./NavigationPane.svelte";
   import CardItem from "./CardItem.svelte";
   import { taskDateColorStyle } from "../task-view-settings";
+  import { viewModeColorStyle } from "../view-mode-colors";
   import TaskCardItem from "./TaskCardItem.svelte";
   import { formatIsoDate } from "../tasks";
   import GroupHeaderRow from "./GroupHeaderRow.svelte";
@@ -1077,7 +1078,7 @@
 </script>
 
 <div
-  style={taskDateColorStyle(appearance.taskDateColors)}
+  style={taskDateColorStyle(appearance.taskDateColors) + " " + viewModeColorStyle(appearance.viewModeColors)}
   data-fce-device={runtimeDevice}
   class="fce-shell {dragNavigation ? 'is-drag-navigation' : ''} {bulk.bulkMode ? 'is-bulk-mode' : ''} {showNavigation && nav.layoutMode === 'single' ? 'is-single' : 'is-dual'} {showNavigation && displayedNav.visible ? 'is-nav-visible' : 'is-nav-hidden'}"
   data-fce-font-size={appearance.uiFontSize ?? "default"}

@@ -670,6 +670,7 @@ describe("SettingsStore — layer manifest classification (C4)", () => {
     ["taskCompletedStyle", { taskCompletedStyle: "muted" }],
     ["taskCardShowFile", { taskCardShowFile: true }],
     ["taskDateColors", { taskDateColors: { created: "pink", done: "cyan", due: "yellow", overdue: "purple" } }],
+    ["viewModeColors", { viewModeColors: { cards: "pink", tasks: "cyan", query: "yellow" } }],
     ["defaultCardOpenBehavior", { defaultCardOpenBehavior: "new-tab" }],
     ["locateLinkCardOnOpen", { locateLinkCardOnOpen: true }],
     ["dragInsertAction", { dragInsertAction: "wiki" }],

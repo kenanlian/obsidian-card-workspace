@@ -14,12 +14,15 @@ again in the new leaf; open menus, gestures and bulk selection are not transferr
 
 Phones show one card column and display the current source inside the plugin toolbar.
 The toolbar stays visible even when the main editor uses Obsidian's Auto full screen.
-Tap the current view icon to choose Card view, Task view or [Query view](query-view.md).
-Phones and tablets keep a single stream. In Card view, phones use a single toolbar row with navigation, the current source, new note, search,
-and More actions. Tablets use this compact row when the card pane is narrower than
-640px. More actions contains sorting/grouping, bulk selection and the commands for
-the current folder, card box or links view. During bulk selection, the new-note button
-becomes an explicit exit button; selected counts and bulk operations remain below.
+Tap the left, middle or right button in the toolbar’s view switcher for Card view, Task view or [Query view](query-view.md).
+Phones and tablets keep a single stream. In Card view, the toolbar shows navigation, the view switcher and the current source.
+The toolbar stays on one line. Its 72px view switcher has three 28 × 44px touch targets.
+On phones and in tablet panes narrower than 640px, **More actions** holds sorting,
+grouping, bulk selection and source commands. As space shrinks, it also takes in
+new note, task filters and search. Card view prioritizes search, Task view prioritizes
+the status filter, and bulk selection prioritizes the exit button. On the narrowest
+panes, all three are available through **More actions** in their respective modes.
+Selected counts and bulk operations remain below the toolbar.
 Navigation switches inside the sidebar, using the same mounted navigation tree; selecting
 a source or filter returns to the current view. Tablets use two panes only when the plugin container
 is at least 640px and fits the saved navigation width plus 320px for cards. Rotation, split
@@ -130,7 +133,7 @@ unverified until separately tested.
 6. Create two equal-name vaults, restart and rename display names; verify cache isolation.
    On multiple devices, change appearance/workspace state and confirm it stays local,
    while card boxes/favorites/pins/templates continue to sync.
-7. Tap the view icon and switch among cards, tasks and queries. Edit a nested condition
+7. Switch among cards, tasks and queries with one tap each. Edit a nested condition
    with the keyboard open, undo and redo, then compare the count with unsearched cards.
    Check that navigating in Query view keeps the editor open and changing sources clears
    temporary box filters without changing saved rules.

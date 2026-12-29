@@ -1176,6 +1176,7 @@ describe("card grouping settings normalization", () => {
         taskCompletedStyle: "none",
         taskCardShowFile: false,
         taskDateColors: DEFAULT_SETTINGS.taskDateColors,
+        viewModeColors: DEFAULT_SETTINGS.viewModeColors,
         boxNewNoteFolderPath: "",
         quickInput: DEFAULT_SETTINGS.quickInput,
         quickInputTemplateId: null,
@@ -1820,6 +1821,7 @@ describe("settings layer manifest (C4)", () => {
     taskCompletedStyle: "preferences",
     taskCardShowFile: "preferences",
     taskDateColors: "preferences",
+    viewModeColors: "preferences",
     defaultCardOpenBehavior: "preferences",
     locateLinkCardOnOpen: "preferences",
     dragInsertAction: "preferences",
@@ -1963,6 +1965,7 @@ describe("non-default v3 round trip per layer (C4)", () => {
     taskCompletedStyle: "muted",
     taskCardShowFile: true,
     taskDateColors: { created: "pink", done: "cyan", due: "yellow", overdue: "purple" },
+    viewModeColors: { cards: "pink", tasks: "cyan", query: "yellow" },
     defaultCardOpenBehavior: "new-tab",
     locateLinkCardOnOpen: true,
     enableHeadingDragInsert: true,
@@ -2043,6 +2046,7 @@ describe("non-default v3 round trip per layer (C4)", () => {
     ["taskCompletedStyle", (d) => d.preferences.taskCompletedStyle, "muted"],
     ["taskCardShowFile", (d) => d.preferences.taskCardShowFile, true],
     ["taskDateColors", (d) => d.preferences.taskDateColors, { created: "pink", done: "cyan", due: "yellow", overdue: "purple" }],
+    ["viewModeColors", (d) => d.preferences.viewModeColors, { cards: "pink", tasks: "cyan", query: "yellow" }],
     ["defaultCardOpenBehavior", (d) => d.preferences.defaultCardOpenBehavior, "new-tab"],
     ["locateLinkCardOnOpen", (d) => d.preferences.locateLinkCardOnOpen, true],
     ["dragInsertAction", (d) => d.preferences.dragInsertAction, "wiki"],
@@ -2229,4 +2233,10 @@ it("normalizes completed-task styles and preserves saved due colours", () => {
   expect(mergeSettings(DEFAULT_SETTINGS, { taskCompletedStyle: "invalid" } as never).taskCompletedStyle).toBe("none");
   expect(DEFAULT_SETTINGS.taskDateColors.due).toBe("yellow");
   expect(mergeSettings(DEFAULT_SETTINGS, { taskDateColors: { due: "orange" } } as never).taskDateColors.due).toBe("orange");
+});
+
+it("defaults each missing or invalid view switcher color independently", () => {
+  expect(normalizeSettings({}).viewModeColors).toEqual({ cards: "orange", tasks: "green", query: "purple" });
+  expect(normalizeSettings({ viewModeColors: { cards: "blue", tasks: "#fff", extra: "pink" } }).viewModeColors)
+    .toEqual({ cards: "blue", tasks: "green", query: "purple" });
 });

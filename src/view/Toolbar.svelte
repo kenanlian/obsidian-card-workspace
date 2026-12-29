@@ -236,12 +236,24 @@
   let sortButtonEl: HTMLElement | null = null;
   let toolbarWidth = $state(0);
   const compact = $derived(runtimeDevice === "phone" || (runtimeDevice === "tablet" && toolbarWidth < 640));
+  // Reserve padding, a readable source label, navigation and the 72px capsule
+  // with its outer touch margins. Each action occupies 44px plus a 2px gap.
+  const actionSlots = $derived.by(() => {
+    if (!compact || !toolbarWidth) return 4;
+    const fixed = 12 + 36 + (!stream || stream.showNavToggle ? 46 : 0) + (taskViewAvailable ? 88 : 0);
+    return Math.max(1, Math.min(4, Math.floor((toolbarWidth - fixed) / 46)));
+  });
+  const showPrimary = $derived(actionSlots >= (bulkMode ? 2 : 3));
+  const showSearch = $derived(actionSlots >= (taskMode || bulkMode ? 3 : 2));
+  const showStatus = $derived(actionSlots >= 2);
+  const showDate = $derived(actionSlots >= 4);
   let moreMenu = $state.raw<Menu | null>(null);
 
   function bindToolbarWidth(node: HTMLElement): { destroy: () => void } {
-    if (runtimeDevice !== "tablet") return { destroy() {} };
+    if (runtimeDevice === "desktop") return { destroy() {} };
     const measure = (): void => { toolbarWidth = node.clientWidth; };
     measure();
+    if (typeof ResizeObserver === "undefined") return { destroy() {} };
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     return { destroy: () => observer.disconnect() };
@@ -249,7 +261,7 @@
 
   $effect(() => {
     // Close menus whose anchor or source is being replaced, including on unmount.
-    compact; scope.sourceIdentity; queryMode;
+    compact; actionSlots; scope.sourceIdentity; queryMode;
     const closeTaskPanels = taskMode;
     return () => {
       if (closeTaskPanels) onToolbarAction?.({ action: "task-close-panels" });
@@ -541,7 +553,15 @@
         if (checked !== undefined) item.setChecked(checked);
       });
     };
-    if (taskMode) addAction(taskTools.copy, "copy", () => onToolbarAction?.({ action: "task-copy", anchor: trigger }));
+    if (!taskMode && !bulkMode && !showPrimary) {
+      addAction(toolbarStrings.actions.newNoteTitle, "square-pen", () => emitToolbarAction("new-note"));
+    }
+    if (!showSearch) addAction(toolbarStrings.actions.toggleSearch, "search", toggleSearch, searchExpanded || hasSearchQuery);
+    if (taskMode) {
+      if (!showStatus) addAction(taskTools.status, "list-filter", () => onToolbarAction?.({ action: "task-status", anchor: trigger }), taskFilters.status !== "all");
+      if (!showDate) addAction(taskTools.date, "calendar-range", () => onToolbarAction?.({ action: "task-date-filter", anchor: trigger }), taskFilters.date !== null);
+      addAction(taskTools.copy, "copy", () => onToolbarAction?.({ action: "task-copy", anchor: trigger }));
+    }
     addAction(sortGroupStrings.title, "arrow-up-narrow-wide", () => openSortGroupMenu(event, anchor), isSortGroupTriggerSelected);
     if (taskMode) { menu.showAtPosition(position); return; }
     if (!taskMode) addAction(bulkMode ? toolbarStrings.actions.exitBulk : toolbarStrings.actions.bulkTitle, "check-check", () => emitToolbarAction("bulk"), bulkMode);
@@ -721,6 +741,10 @@
           <span class="fce-sr-only">{navVisible ? toolbarStrings.navPane.collapsePane : toolbarStrings.navPane.expandPane}</span>
         </button>
       {/if}
+      {#if taskViewAvailable}
+        <ViewModeSwitcher mode={projection.viewMode ?? "cards"} labels={strings.tasks.view}
+          mobile={runtimeDevice !== "desktop"} {onViewModeChange} />
+      {/if}
       {#if stream}
         <button type="button" class="fce-toolbar-scope fce-stream-switcher {isLinksMode ? 'is-links' : isBoxMode ? 'is-box' : ''}"
           aria-haspopup="menu" onclick={(event) => onStreamMenu?.(event.currentTarget)} use:applyTooltip={streamTooltip}>
@@ -737,15 +761,15 @@
           <span class="fce-toolbar-scope-text">{scopeText}</span>
         </div>
       {/if}
-      {#if taskViewAvailable}
-        <ViewModeSwitcher mode={projection.viewMode ?? "cards"} labels={strings.tasks.view}
-          mobile={runtimeDevice !== "desktop"} {onViewModeChange} />
-      {/if}
       <div class="fce-toolbar-actions">
         {#if !queryMode}
         {#if taskMode}
-          <button type="button" class="clickable-icon fce-toolbar-button" class:is-selected={taskFilters.status !== "all"} aria-label={taskTools.status} onclick={event => taskAction("task-status", event)} use:applyIcon={"list-filter"} use:applyTooltip={taskTools.status}></button>
-          <button type="button" class="clickable-icon fce-toolbar-button" class:is-selected={taskFilters.date !== null} aria-label={taskTools.date} onclick={event => taskAction("task-date-filter", event)} use:applyIcon={"calendar-range"} use:applyTooltip={taskTools.date}></button>
+          {#if showStatus}
+            <button type="button" class="clickable-icon fce-toolbar-button" class:is-selected={taskFilters.status !== "all"} aria-label={taskTools.status} onclick={event => taskAction("task-status", event)} use:applyIcon={"list-filter"} use:applyTooltip={taskTools.status}></button>
+          {/if}
+          {#if showDate}
+            <button type="button" class="clickable-icon fce-toolbar-button" class:is-selected={taskFilters.date !== null} aria-label={taskTools.date} onclick={event => taskAction("task-date-filter", event)} use:applyIcon={"calendar-range"} use:applyTooltip={taskTools.date}></button>
+          {/if}
           {#if !compact}<button type="button" class="clickable-icon fce-toolbar-button" aria-label={taskTools.copy} onclick={event => taskAction("task-copy", event)} use:applyIcon={"copy"} use:applyTooltip={taskTools.copy}></button>{/if}
           {#if !compact}
             <button
@@ -760,14 +784,16 @@
             ></button>
           {/if}
         {:else if compact}
-          <button
-            type="button"
-            class="clickable-icon fce-toolbar-button {bulkMode ? 'is-selected' : ''}"
-            aria-label={bulkMode ? toolbarStrings.actions.exitBulk : toolbarStrings.actions.newNoteTitle}
-            onclick={() => emitToolbarAction(bulkMode ? "bulk" : "new-note")}
-            use:applyIcon={bulkMode ? "x" : "square-pen"}
-            use:applyTooltip={bulkMode ? toolbarStrings.actions.exitBulk : toolbarStrings.actions.newNoteTitle}
-          ></button>
+          {#if showPrimary}
+            <button
+              type="button"
+              class="clickable-icon fce-toolbar-button {bulkMode ? 'is-selected' : ''}"
+              aria-label={bulkMode ? toolbarStrings.actions.exitBulk : toolbarStrings.actions.newNoteTitle}
+              onclick={() => emitToolbarAction(bulkMode ? "bulk" : "new-note")}
+              use:applyIcon={bulkMode ? "x" : "square-pen"}
+              use:applyTooltip={bulkMode ? toolbarStrings.actions.exitBulk : toolbarStrings.actions.newNoteTitle}
+            ></button>
+          {/if}
         {:else}
           {#if isLinksMode}
             <button
@@ -880,20 +906,22 @@
             </button>
           {/if}
         {/if}
-        <button
-          type="button"
-          class="clickable-icon fce-toolbar-button {(searchExpanded || hasSearchQuery) ? 'is-selected' : ''}"
-          bind:this={searchToggleEl}
-          aria-expanded={searchExpanded}
-          onfocusout={handleSearchFocusOut}
-          aria-label={toolbarStrings.actions.toggleSearch}
-          aria-controls={inputId}
-          onmousedown={(event) => event.preventDefault()}
-          onclick={toggleSearch}
-          use:applyIcon={"search"}
-        >
-          <span class="fce-sr-only">{toolbarStrings.actions.toggleSearch}</span>
-        </button>
+        {#if showSearch}
+          <button
+            type="button"
+            class="clickable-icon fce-toolbar-button {(searchExpanded || hasSearchQuery) ? 'is-selected' : ''}"
+            bind:this={searchToggleEl}
+            aria-expanded={searchExpanded}
+            onfocusout={handleSearchFocusOut}
+            aria-label={toolbarStrings.actions.toggleSearch}
+            aria-controls={inputId}
+            onmousedown={(event) => event.preventDefault()}
+            onclick={toggleSearch}
+            use:applyIcon={"search"}
+          >
+            <span class="fce-sr-only">{toolbarStrings.actions.toggleSearch}</span>
+          </button>
+        {/if}
         {#if compact}
           <button
             type="button"
