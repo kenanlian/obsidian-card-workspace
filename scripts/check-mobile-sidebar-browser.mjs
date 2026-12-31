@@ -112,7 +112,12 @@ try {
    if(mode==='query') {
     assert.equal(await page.locator('.fce-view-mode-pill.is-active').evaluate(node=>getComputedStyle(node).color),'rgb(18, 52, 86)');
     const editor=page.locator('.fce-query-editor');
-    await editor.locator('.fce-q-add button').first().tap();
+    const summary=editor.locator('.fce-q-summary');
+    assert((await summary.boundingBox()).height>=44);
+    await summary.tap();
+    await editor.getByRole('button',{name:'Done',exact:true}).tap();
+    await editor.locator('.fce-q-group .fce-q-logic button[aria-label="More options"]').tap();
+    await page.evaluate(()=>window.queryCommands.get('Add condition')());
     await editor.getByRole('option',{name:'status'}).tap({timeout:2000});
     const condition=editor.locator('.fce-q-condition').last();
     assert(await condition.locator('.fce-q-operator select').evaluate(el=>el===el.ownerDocument.activeElement));
@@ -223,8 +228,9 @@ try {
  }
  await options.last().click();
  assert.equal(await button.getAttribute('data-mode'),'query');
- await page.locator('.fce-q-condition button[aria-label="More options"]').click();
- await page.evaluate(()=>window.queryCommands.get('Collapse')());
+ assert.equal(await page.locator('.fce-q-line').count(),0);
+ await page.locator('.fce-q-summary').click();
+ await page.locator('.fce-q-condition button[aria-label="Done"]').click();
  const alignment=await page.locator('.fce-q-summary').evaluate(node=>{
   const style=getComputedStyle(node);
   return [style.justifyContent,style.textAlign];

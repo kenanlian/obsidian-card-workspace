@@ -1,8 +1,17 @@
 import { Menu, setIcon } from "obsidian";
+import { createContext } from "svelte";
 import { normalizePropertyKey, type PropertyScalarRef } from "../property-filter-settings";
 import { queryTimestamp } from "../query-date";
 import type { QueryCondition, QueryPanelState, QueryPropertyType } from "../query-types";
 import { normalizeTagPath } from "./tag-tree";
+
+// Only presentation state is shared across nested groups. Each mounted row
+// has a unique token, even when box and temporary trees reuse a query ID.
+export const [getQueryEditing, setQueryEditing] = createContext<{
+  readonly active: string | null;
+  readonly all: boolean;
+  select: (row: string | null) => void;
+}>();
 
 export function queryIcon(el: HTMLElement, icon: string) {
   el.classList.add("fce-q-icon-wrap");

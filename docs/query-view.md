@@ -8,13 +8,17 @@
 
 点击「添加条件」，在第一栏选择标签、文件夹，或输入属性名搜索。选择运算符后填写比较值。输入时可用方向键选择建议，按 Enter 确认，按 Esc 收起。选择属性后，运算符和输入控件会随属性类型切换。文件夹旁的树形图标控制是否包含子文件夹。
 
+已填好的条件默认显示为摘要。点击字段、运算符或值可直接编辑对应部分。点击勾号或切换到另一条条件会收起已填好的条件，未填完的草稿保持展开。要同时修改多条条件，点击匹配数旁的「全部展开编辑」，再次点击可返回摘要。编辑时通过「…」复制或删除条件。
+
+条件组用缩进和竖线表示层级，标题中的数字包含下级组的条件。点击箭头折叠后仍可看到组名、逻辑和数量。空组内可以直接添加条件，已有内容的子组通过组标题的「…」添加条件或子组，也可以在这里命名、复制或删除整组。
+
 从导航中选择文件夹、标签或属性值开始。按住 Ctrl/Cmd 点击标签或属性值，或选择「添加到筛选」，要求文件同时满足新增条件和原查询。可撤销或重做编辑，也可选择「另存为卡片盒」。
 
-例如，要查找项目中待跟进的笔记，建立一个「满足以下所有条件」组，加入以下三项。
+例如，要查找项目中待跟进的笔记，建立一个「全部满足」组，加入以下三项。
 
 1. 位于 `项目` 文件夹内，包含子文件夹。
-2. 嵌套「满足以下任一条件」组，包含标签 `#跟进` 或属性 `状态` 等于 `待回复`。
-3. 嵌套「不满足以下任何条件」组，排除带 `#归档` 或 `#取消` 的笔记。任一排除条件命中就会移除该笔记。
+2. 嵌套「满足任一」组，包含标签 `#跟进` 或属性 `状态` 等于 `待回复`。
+3. 嵌套「排除任一」组，排除带 `#归档` 或 `#取消` 的笔记。任一排除条件命中就会移除该笔记。
 
 ### 属性筛选
 
@@ -38,7 +42,7 @@
 
 卡片盒有两组可编辑条件。**卡片盒规则**自动保存，影响所有打开这个盒子的卡片流。规则为空时只保留手动加入的成员。保存失败时可重试。
 
-**临时筛选**作用于规则匹配、手动加入和排除处理后的成员，因此也能隐藏手动加入的文件。导航添加的筛选只修改临时条件。切换来源会清空临时筛选。需要长期保留时，选择「合并到规则」，将临时筛选与原规则按「满足以下所有条件」合并。
+**临时筛选**作用于规则匹配、手动加入和排除处理后的成员，因此也能隐藏手动加入的文件。导航添加的筛选只修改临时条件。切换来源会清空临时筛选。需要长期保留时，选择「合并到规则」，将临时筛选与原规则按「全部满足」合并。
 
 双链来源显示参考笔记、出链或反链方向和文件数，暂停文件筛选。桌面端可在流标题菜单选择「新建卡片流并关联」，让一个流编辑查询，另一个流显示结果。选择「解除关联」后可独立浏览。[桌面多卡片流说明](multi-card-stream.md)
 
@@ -50,13 +54,17 @@ Under **Interface appearance → View switcher**, choose a theme color for each 
 
 Choose **Add condition**, then pick a tag or folder field or search for a property by name. Choose an operator and enter a value. Use the arrow keys and Enter to pick a suggestion, or Escape to dismiss the list. The operators and input controls adapt to the selected property type. The folder tree icon toggles subfolders.
 
+Completed conditions appear as summaries. Select a field, operator or value to edit it in place. Select the check mark or another condition to close a completed row. Unfinished drafts stay open. Use **Edit all conditions** beside the file count to work on multiple rows, and select it again to return to summaries. Use the row’s **…** menu while editing to duplicate or delete it.
+
+Indentation and vertical lines show nested groups. Select the arrow to collapse a group and keep its name, logic and total condition count visible. Empty groups have buttons for adding conditions and groups. Once a nested group has content, use **…** in its header to add more conditions or groups, name it, duplicate it or delete it.
+
 Start with a folder, tag or property value in navigation. Ctrl/Cmd-click a tag or property value, or choose **Add to filter**, to require both the existing query and the new condition. Undo or redo edits as needed. Choose **Save as card box** to reuse the query.
 
-For example, to find project notes that need follow-up, create a **All of the following are true** group with three entries.
+For example, to find project notes that need follow-up, create a **Match all** group with three entries.
 
 1. Include the `Projects` folder and its subfolders.
-2. Nest a **Any of the following are true** group matching the tag `#follow-up` or the property `status` equal to `waiting`.
-3. Nest a **None of the following are true** group containing `#archived` and `#cancelled`. Either tag excludes the note.
+2. Nest a **Match any** group matching the tag `#follow-up` or the property `status` equal to `waiting`.
+3. Nest a **Match none** group containing `#archived` and `#cancelled`. Either tag excludes the note.
 
 ### Property filters
 

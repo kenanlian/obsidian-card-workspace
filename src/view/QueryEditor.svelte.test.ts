@@ -49,6 +49,14 @@ async function click(label: string, root: Element = target) {
   await tick();
 }
 
+async function menuAction(label: string, root: Element) {
+  await click("More options", root);
+  const item = getObsidianMenuInstances().at(-1)!.items.find(entry => entry.title === label);
+  expect(item, label).toBeDefined();
+  item!.onClick?.(new MouseEvent("click"));
+  await tick();
+}
+
 async function edit(label: string, value: string, index = 0) {
   const field = target.querySelectorAll<HTMLInputElement | HTMLSelectElement>(`:is(input,select)[aria-label="${label}"]`)[index];
   field.value = value;
@@ -67,6 +75,93 @@ async function chooseProperty(key: string) {
 }
 
 describe("QueryEditor", () => {
+  it("opens one row at a time, flushes on Done and keeps incomplete edits through other selections", async () => {
+    const { source, actions } = setup({ browse: { ...emptyQuery(), children: [
+      { id: "tag", kind: "tag", operator: "has", tag: "work" },
+      { ...emptyQuery(), operator: "or", children: [
+        { id: "date", kind: "property", key: "due", operator: "nextDays", value: 7 },
+      ] },
+    ] } });
+    expect(target.querySelectorAll(".fce-q-summary")).toHaveLength(2);
+    expect(target.querySelector(".fce-q-line")).toBeNull();
+    await click("Tag Has #work");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Tag");
+    await edit("Tag", "");
+    await click("due Next 7 days");
+    expect(target.querySelectorAll(".fce-q-line")).toHaveLength(2);
+    expect(actions).toHaveLength(0);
+    const tag = target.querySelector<HTMLInputElement>('input[aria-label="Tag"]')!;
+    tag.focus();
+    await tick();
+    expect(target.querySelectorAll(".fce-q-line")).toHaveLength(1);
+    await edit("Tag", "home");
+    await click("Done");
+    expect(source.current.browse.children[0]).toMatchObject({ tag: "home" });
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Tag Has #home");
+    expect(target.querySelectorAll(".fce-q-summary")).toHaveLength(2);
+    vi.advanceTimersByTime(300);
+    expect(actions).toHaveLength(1);
+  });
+
+  it("focuses the selected part and lets the suggestion list handle Escape first", async () => {
+    const { actions } = setup({ browse: { ...emptyQuery(), children: [
+      { id: "tag", kind: "tag", operator: "has", tag: "work" },
+    ] } });
+    const escape = async () => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      await tick();
+    };
+    target.querySelector<HTMLElement>('[data-part="field"]')!.click();
+    await tick();
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Condition");
+    await escape();
+    expect(target.querySelector(".fce-q-line")).not.toBeNull();
+    await escape();
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Tag Has #work");
+    target.querySelector<HTMLElement>('[data-part="operator"]')!.click();
+    await tick();
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Operator");
+    expect(actions).toEqual([]);
+  });
+
+  it("keeps named group logic and leaf counts when folded, and supports editing all without changing the tree", async () => {
+    const { actions } = setup({ browse: { ...emptyQuery(), children: [
+      { ...emptyQuery(), name: "历史", operator: "not", children: [
+        { id: "a", kind: "folder", operator: "in", path: "", includeSubfolders: true },
+        { id: "b", kind: "property", key: "状态", operator: "any", values: [
+          { kind: "text", value: "归档" }, { kind: "text", value: "取消" },
+        ] },
+      ] },
+    ] } }, "zh");
+    const nested = target.querySelector(".fce-q-group .fce-q-group")!;
+    expect(target.querySelector(".fce-q-title .fce-q-count")?.textContent).toBe("2");
+    expect(nested.querySelector(".fce-q-summary")?.getAttribute("aria-label")).toBe("文件夹 位于 / 含子文件夹");
+    expect(nested.querySelectorAll(".fce-q-summary")[1].getAttribute("aria-label")).toBe("状态 包含任一 归档, 取消");
+    await click("折叠 · 历史 · 排除任一", nested);
+    expect(nested.querySelector(".fce-q-logic")?.textContent).toMatch(/历史.*排除任一.*2/);
+    await click("全部展开编辑");
+    expect(nested.querySelector(".fce-q-branch")?.hasAttribute("hidden")).toBe(false);
+    expect(target.querySelectorAll(".fce-q-line")).toHaveLength(2);
+    await click("显示条件摘要");
+    expect(target.querySelectorAll(".fce-q-summary")).toHaveLength(2);
+    expect(actions).toEqual([]);
+  });
+
+  it("adds from a populated group's menu and deletes a draft or a saved condition via its own menu", async () => {
+    const { source, actions } = setup({ browse: { ...emptyQuery(), children: [
+      { ...emptyQuery(), children: [{ id: "a", kind: "tag", operator: "has", tag: "work" }] },
+    ] } });
+    const nested = target.querySelector(".fce-q-group .fce-q-group")!;
+    expect(nested.querySelector(".fce-q-add")).toBeNull();
+    await menuAction("Add condition", nested);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Condition");
+    await menuAction("Delete", nested.querySelectorAll(".fce-q-condition")[1]);
+    expect(actions).toHaveLength(0);
+    await click("Tag Has #work");
+    await menuAction("Delete", nested.querySelector(".fce-q-condition")!);
+    expect(source.current.browse.children).toMatchObject([{ children: [] }]);
+  });
+
   it("debounces complete edits and retains unfinished drafts through metadata refreshes", async () => {
     const { actions, model, source } = setup();
     await click("Add condition");
@@ -124,14 +219,14 @@ describe("QueryEditor", () => {
     expect(actions).toHaveLength(1);
   });
 
-  it("keeps drafts when a section is collapsed and exposes nested conjunctions", async () => {
+  it("keeps drafts when a section is collapsed and shows logic once per group", async () => {
     const { actions } = setup({ box: emptyQuery() });
     await click("Add condition");
     await click("Add condition");
     await edit("Group", "or");
     const section = target.querySelector("section")!;
-    expect(section.querySelector(".fce-q-join")?.textContent).toBe("Where");
-    expect(section.querySelectorAll(".fce-q-join")[1].textContent).toBe("or");
+    expect(section.querySelector(".fce-q-join")).toBeNull();
+    expect(section.querySelector(".fce-q-logic .fce-q-caption")?.textContent).toBe("Match any");
     await click("Card box rules");
     expect(section.querySelector(".fce-q-body")!.hasAttribute("hidden")).toBe(true);
     await click("Card box rules");
@@ -149,15 +244,13 @@ describe("QueryEditor", () => {
     await edit("Folder", "/");
     vi.advanceTimersByTime(250);
     await tick();
-    await click("More options", nested);
-    getObsidianMenuInstances().at(-1)!.items.find(item => item.title === "Duplicate")!.onClick?.(new MouseEvent("click"));
-    await tick();
+    await menuAction("Duplicate", nested);
     expect(source.current.browse.children).toMatchObject(Array(2).fill({
       operator: "not", children: [{ path: "", includeSubfolders: true }],
     }));
-    await click("Collapse", nested);
+    await click("Collapse · Match none", nested);
     expect(nested.querySelector(".fce-q-branch")!.hasAttribute("hidden")).toBe(true);
-    await click("Delete", nested);
+    await menuAction("Delete", nested);
     expect(source.current.browse.children).toHaveLength(1);
   });
 
@@ -248,7 +341,7 @@ describe("QueryEditor", () => {
         { key: "title", type: "text", values: [] }],
       browse: { ...emptyQuery(), children: [{ id: "old", kind: "property", key: "codes", operator: "isEmpty" }] },
     });
-    await tick();
+    await click("codes Is empty");
     await edit("Operator", "any");
     expect(target.querySelector('input[type="number"]')).not.toBeNull();
     await edit("Value", "5");
@@ -265,7 +358,7 @@ describe("QueryEditor", () => {
     const { actions, source } = setup({
       browse: { ...emptyQuery(), children: [{ id: "old", kind: "property", key: "status", operator: "gt", value: 3 }] },
     });
-    await tick();
+    await click("status Greater than 3");
     expect(operatorOptions()).toContain("gt");
     expect(operatorOptions()).not.toContain("lte");
     expect(actions).toHaveLength(0);

@@ -2,7 +2,8 @@
   import { tick, onDestroy, type Snippet } from "svelte";
   import { emptyQuery, newQueryId } from "../query";
   import type { QueryCondition, QueryGroup, QueryNode, QueryPanelState } from "../query-types";
-  import { queryIcon, queryMenu } from "./query-ui";
+  import { getQueryEditing, queryIcon, queryMenu } from "./query-ui";
+  import { queryConditionCount } from "./stream-browse-state";
   import type { QueryStrings } from "./query-ui-strings";
   import QuerySelect from "./QuerySelect.svelte";
   import Condition from "./QueryCondition.svelte";
@@ -17,7 +18,11 @@
     remove?: () => void;
   } = $props();
 
+  const editing = getQueryEditing();
   let folded = $state(false);
+  $effect(() => {
+    if (editing.all) folded = false;
+  });
   let pending = $state.raw<QueryCondition[]>([]);
   const ids = $derived(new Set(group.children.map(c => c.id)));
   const rows = $derived([...group.children, ...pending.filter(c => !ids.has(c.id))]);
@@ -47,7 +52,12 @@
     else pending = pending.filter(c => c.id !== id);
   }
   function addCondition() {
+    folded = false;
     pending = [...pending, { id: newQueryId(), kind: "tag", operator: "has", tag: "" }];
+  }
+  function addGroup() {
+    folded = false;
+    replace(emptyQuery());
   }
   let naming = $state(false);
   let nameField = $state.raw<HTMLInputElement>();
@@ -59,49 +69,52 @@
 </script>
 
 <div class="fce-q-group">
-  <div class="fce-q-row fce-q-logic">
-    {#if remove}
-      <button type="button" class="fce-q-icon" aria-expanded={!folded} aria-label={folded ? t.expand : t.collapse}
-        onclick={() => folded = !folded}><span use:queryIcon={folded ? "chevron-right" : "chevron-down"}></span></button>
-    {/if}
-    {#if folded}
-      <span class="fce-q-grow">{name || t[group.operator]} ({rows.length})</span>
-    {:else}
-      <QuerySelect label={t.group} value={group.operator} options={["and", "or", "not"] as const} names={t}
-        change={operator => change({ ...group, operator })} />
-    {/if}
-    {#if duplicate && remove}
+  {#if duplicate && remove}
+    <div class="fce-q-row fce-q-logic">
+      <button type="button" class="fce-q-toggle" aria-expanded={!folded}
+        aria-label={[folded ? t.expand : t.collapse, name, t[group.operator]].filter(Boolean).join(" · ")}
+        onclick={() => folded = !folded}>
+        <span use:queryIcon={folded ? "chevron-right" : "chevron-down"}></span>
+        {#if name}<span class="fce-q-name" title={name}>{name}</span>{/if}
+        {#if folded}<span class="fce-q-folded-logic">{t[group.operator]}</span>{/if}
+      </button>
+      {#if !folded}
+        <QuerySelect label={t.group} value={group.operator} options={["and", "or", "not"] as const} names={t}
+          change={operator => change({ ...group, operator })} />
+      {/if}
+      <span class="fce-q-count">{queryConditionCount(group)}</span>
       <div class="fce-q-actions">
         <button type="button" class="fce-q-icon" aria-label={t.more} title={t.more}
           onclick={e => queryMenu(e.currentTarget, [
+            { title: t.addCondition, icon: "plus", run: addCondition },
+            { title: t.addGroup, icon: "list-plus", run: addGroup },
             { title: group.rule ? t.rule : t.name, icon: "pencil", run: startNaming },
             { title: t.duplicate, icon: "copy", run: duplicate },
+            { title: t.remove, icon: "trash-2", run: remove },
           ])}><span use:queryIcon={"ellipsis"}></span></button>
-        <button type="button" class="fce-q-icon" aria-label={t.remove} title={t.remove} onclick={remove}><span use:queryIcon={"trash-2"}></span></button>
       </div>
-    {/if}
-  </div>
+    </div>
+  {/if}
   <div class="fce-q-branch" hidden={folded}>
-    {#if naming || name}
+    {#if naming || (!remove && name)}
       <input type="text" bind:this={nameField} aria-label={group.rule ? t.rule : t.name} placeholder={group.rule ? t.rule : t.name} value={name}
         oninput={e => { name = e.currentTarget.value; clearTimeout(nameTimer); nameTimer = setTimeout(rename, 250); }}
         onkeydown={e => { if (!e.isComposing && e.key === "Enter") nameField?.blur(); }}
         onblur={() => { naming = false; rename(); }} />
     {/if}
-    {#each rows as row, i (row.id)}
+    {#each rows as row (row.id)}
       {#if row.kind === "group"}
         {@render renderGroup(row, replace, () => replace(copy(row)), () => erase(row.id))}
       {:else}
-        <div class="fce-q-clause">
-          <span class="fce-q-join">{i === 0 ? t.where : group.operator === "and" ? t.joinAnd : t.joinOr}</span>
-          <Condition condition={row} state={panel} {t} change={replace}
-            duplicate={ids.has(row.id) ? () => replace(copy(row)) : undefined} remove={() => erase(row.id)} />
-        </div>
+        <Condition condition={row} state={panel} {t} change={replace}
+          duplicate={ids.has(row.id) ? () => replace(copy(row)) : undefined} remove={() => erase(row.id)} />
       {/if}
     {/each}
-    <div class="fce-q-row fce-q-add">
-      <button type="button" onclick={addCondition}><span use:queryIcon={"plus"}></span>{t.addCondition}</button>
-      <button type="button" onclick={() => replace(emptyQuery())}><span use:queryIcon={"plus"}></span>{t.addGroup}</button>
-    </div>
+    {#if !remove || !rows.length}
+      <div class="fce-q-row fce-q-add">
+        <button type="button" onclick={addCondition}><span use:queryIcon={"plus"}></span>{t.addCondition}</button>
+        <button type="button" onclick={addGroup}><span use:queryIcon={"plus"}></span>{t.addGroup}</button>
+      </div>
+    {/if}
   </div>
 </div>

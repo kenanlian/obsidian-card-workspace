@@ -1,9 +1,11 @@
 <script lang="ts">
   import { emptyQuery, queryEffective } from "../query";
-  import type { QueryAction, QueryPanelState, QueryGroup } from "../query-types";
+  import type { QueryAction, QueryPanelState, QueryGroup, QuerySection } from "../query-types";
+  import QuerySelect from "./QuerySelect.svelte";
   import Group from "./QueryGroupEditor.svelte";
   import { queryStrings } from "./query-ui-strings";
-  import { queryIcon } from "./query-ui";
+  import { queryIcon, setQueryEditing } from "./query-ui";
+  import { queryConditionCount } from "./stream-browse-state";
 
   let { state: panel, language, onAction }: {
     state: QueryPanelState;
@@ -15,6 +17,19 @@
   const active = $derived(queryEffective(panel.browse));
   let rulesOpen = $state(true);
   let filtersOpen = $state(true);
+  let activeRow = $state<string | null>(null);
+  let editAll = $state(false);
+  setQueryEditing({
+    get active() { return activeRow; },
+    get all() { return editAll; },
+    select(row) { activeRow = row; },
+  });
+  function toggleEditing() {
+    activeRow = null;
+    editAll = !editAll;
+    if (editAll) rulesOpen = filtersOpen = true;
+  }
+
   let reset = $state(0);
   function clear() {
     reset++;
@@ -26,12 +41,21 @@
   <Group {group} state={panel} {t} {change} {duplicate} {remove} {renderGroup} />
 {/snippet}
 
-{#snippet heading(label: string, count: number, expanded: boolean, toggle: () => void)}
+{#snippet heading(section: QuerySection, label: string, group: QueryGroup, expanded: boolean, toggle: () => void)}
+  {@const count = queryConditionCount(group)}
   <button type="button" class="fce-q-title" aria-expanded={expanded} onclick={toggle}>
     <span use:queryIcon={expanded ? "chevron-down" : "chevron-right"}></span>
     {label}
     {#if count}<span class="fce-q-count">{count}</span>{/if}
   </button>
+  {#if expanded}
+    <div class="fce-q-logic">
+      <QuerySelect label={t.group} value={group.operator} options={["and", "or", "not"] as const} names={t}
+        change={operator => onAction({ action: "edit", section, tree: { ...group, operator } })} />
+    </div>
+  {:else if count}
+    <small>{t[group.operator]}</small>
+  {/if}
 {/snippet}
 
 <div class="fce-query-editor" lang={language}>
@@ -39,6 +63,10 @@
     <span class="fce-q-grow" aria-live="polite">{t.matched} <strong>{panel.count}</strong> / {panel.total}</span>
     {#if !panel.links}
       <div class="fce-q-actions">
+        <button type="button" class="fce-q-icon" title={editAll ? t.summaries : t.editAll}
+          aria-label={editAll ? t.summaries : t.editAll} aria-pressed={editAll} onclick={toggleEditing}>
+          <span use:queryIcon={editAll ? "chevrons-down-up" : "chevrons-up-down"}></span>
+        </button>
         <button type="button" class="fce-q-icon" title={t.undo} aria-label={t.undo} disabled={!panel.canUndo}
           onclick={() => onAction({ action: "undo" })}><span use:queryIcon={"undo-2"}></span></button>
         <button type="button" class="fce-q-icon" title={t.redo} aria-label={t.redo} disabled={!panel.canRedo}
@@ -56,7 +84,7 @@
     {#if panel.box}
       <section>
         <div class="fce-q-row">
-          {@render heading(t.box, panel.box.children.length, rulesOpen, () => rulesOpen = !rulesOpen)}
+          {@render heading("box", t.box, panel.box, rulesOpen, () => rulesOpen = !rulesOpen)}
           <small class:fce-q-warning={panel.saving === "error"} role="status">{t[panel.saving]}</small>
           {#if panel.saving === "error"}
             <button type="button" onclick={() => onAction({ action: "retry" })}>{t.retry}</button>
@@ -80,8 +108,10 @@
     {/if}
     <section>
       <div class="fce-q-row">
-        {@render heading(panel.box ? t.temporary : t.query, panel.browse.children.length, filtersOpen, () => filtersOpen = !filtersOpen)}
-        <button type="button" onclick={clear}><span use:queryIcon={"list-x"}></span>{t.clear}</button>
+        {@render heading("browse", panel.box ? t.temporary : t.query, panel.browse, filtersOpen, () => filtersOpen = !filtersOpen)}
+        <button type="button" class="fce-q-icon" title={t.clear} aria-label={t.clear} onclick={clear}>
+          <span use:queryIcon={"list-x"}></span>
+        </button>
       </div>
       <div class="fce-q-body" hidden={!filtersOpen}>
         {#if panel.box && active && panel.total && !panel.count}

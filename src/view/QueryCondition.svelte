@@ -4,7 +4,7 @@
   import type { PropertyScalarRef } from "../property-filter-settings";
   import type { QueryStrings } from "./query-ui-strings";
   import {
-    changeOperator, completeCondition, draftFor, fieldType, initialScalar, operandKind, operators,
+    changeOperator, completeCondition, draftFor, fieldType, getQueryEditing, initialScalar, operandKind, operators,
     propertyIcons, queryIcon, queryMenu, type ConditionDraft,
   } from "./query-ui";
   import QuerySelect from "./QuerySelect.svelte";
@@ -20,10 +20,12 @@
   } = $props();
 
   let draft = $state(untrack(() => draftFor(condition)));
-  let folded = $state(false);
+  const editing = getQueryEditing();
+  const rowId = $props.id();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const signature = $derived(JSON.stringify(draftFor(condition)));
   const complete = $derived(completeCondition(condition.id, draft));
+  const expanded = $derived(editing.all || editing.active === rowId || !complete);
   const properties = $derived(new Map(panel.properties.map(p => [p.key, p])));
   const property = $derived(properties.get(draft.key.trim().toLowerCase()));
   const keys = $derived([...properties.keys()]);
@@ -58,9 +60,21 @@
     if (v.kind === "boolean") return boolNames[v.value ? "true" : "false"];
     return String(v.value);
   }
-  const summary = $derived([t[draft.kind], draft.key, operatorNames[draft.operator],
-    complete && "values" in complete ? complete.values.map(scalarLabel).join(", ") :
-      complete && ("value" in complete || "path" in complete || "tag" in complete) ? draft.value : ""].join(" "));
+  const fieldLabel = $derived(draft.kind === "property" ? draft.key : t[draft.kind]);
+  const valueLabel = $derived.by(() => {
+    if (!complete) return "";
+    if (complete.kind === "tag") return complete.tag ? "#" + complete.tag : "";
+    if (complete.kind === "folder") return complete.path || "/";
+    if ("values" in complete) return complete.values.map(scalarLabel).join(", ");
+    if ("value" in complete) return String(complete.value);
+    return "";
+  });
+  const operatorLabel = $derived(operand === "days"
+    ? operatorNames[draft.operator].replace(" N ", " " + valueLabel + " ")
+    : operatorNames[draft.operator]);
+  const recursive = $derived(complete?.kind === "folder" && complete.includeSubfolders);
+  const summary = $derived([fieldLabel, operatorLabel,
+    operand === "days" ? "" : valueLabel, recursive ? t.recursive : ""].filter(Boolean).join(" "));
 
   // An inventory refresh can republish the same condition. Preserve unfinished edits.
   $effect(() => {
@@ -85,6 +99,30 @@
   let row: HTMLDivElement;
   const fieldIcon = $derived(draft.kind === "tag" ? "tags" : draft.kind === "folder" ? "folder" : propertyIcons[type]);
 
+  async function expand(event: MouseEvent) {
+    const part = (event.target as Element).closest<HTMLElement>("[data-part]")?.dataset.part;
+    editing.select(rowId);
+    await tick();
+    const selector = part === "field" ? ".fce-q-field input"
+      : part === "operator" ? ".fce-q-operator select"
+      : ".fce-q-value input, .fce-q-boolean select";
+    (row?.querySelector<HTMLElement>(selector) ?? row?.querySelector<HTMLSelectElement>(".fce-q-operator select"))?.focus();
+  }
+  function finish() {
+    if (!complete || editing.all) return;
+    publish();
+    editing.select(null);
+    void tick().then(() => row?.querySelector<HTMLButtonElement>(".fce-q-summary")?.focus());
+  }
+  function handleKey(event: KeyboardEvent) {
+    if (event.isComposing || event.defaultPrevented || !expanded || editing.all || !complete) return;
+    if (event.key === "Escape" || (event.key === "Enter" && (event.target as Element).matches('input:not([role="combobox"])'))) {
+      event.preventDefault();
+      event.stopPropagation();
+      finish();
+    }
+  }
+
   function chooseField(kind: QueryCondition["kind"], key = "") {
     if (draft.kind !== kind || draft.key !== key) {
       const item = properties.get(key.toLowerCase());
@@ -104,15 +142,23 @@
   }
 </script>
 
-<div class="fce-q-condition" bind:this={row} onfocusout={e => {
-  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) publish();
-}}>
-  <div class="fce-q-line">
-    {#if folded}
-      <button type="button" class="fce-q-summary" aria-label={t.expand} title={summary} onclick={() => folded = false}>
-        <span use:queryIcon={"chevron-right"}></span>{summary}
-      </button>
-    {:else}
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions (Delegate shortcuts from the native controls after their own key handlers.) -->
+<div class="fce-q-condition" bind:this={row} role="group" onkeydown={handleKey}
+  onfocusout={e => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) publish();
+  }}>
+  {#if !expanded}
+    <button type="button" class="fce-q-summary" title={summary} aria-label={summary} onclick={expand}>
+      <span use:queryIcon={fieldIcon} data-part="field"></span>
+      <span class="fce-q-description">
+        <span data-part="field">{fieldLabel}</span>
+        <span data-part="operator">{operatorLabel}</span>
+        {#if valueLabel && operand !== "days"}<strong>{valueLabel}</strong>{/if}
+        {#if recursive}<small>{t.recursive}</small>{/if}
+      </span>
+    </button>
+  {:else}
+    <div class="fce-q-line" onfocusin={() => editing.select(rowId)}>
       <div class="fce-q-pair" class:is-valueless={operand === "none"}>
         <QueryInput label={t.condition} icon={fieldIcon} focusOnMount={!duplicate}
           value={draft.kind === "property" ? draft.key : t[draft.kind]} choices={keys}
@@ -178,18 +224,20 @@
           <QueryInput label={t.value} value={draft.value} choices={choices("text")} onEdit={(value, now) => edit({ value }, now)} />
         {/if}
       </div>
-    {/if}
-    <div class="fce-q-actions">
-      {#if duplicate && !folded}
+      <div class="fce-q-actions">
         <button type="button" class="fce-q-icon" aria-label={t.more} title={t.more}
           onclick={e => queryMenu(e.currentTarget, [
-            { title: t.duplicate, icon: "copy", run: duplicate },
-            { title: t.collapse, icon: "chevron-up", run: () => folded = true },
+            ...(duplicate ? [{ title: t.duplicate, icon: "copy", run: duplicate }] : []),
+            { title: t.remove, icon: "trash-2", run: remove },
           ])}><span use:queryIcon={"ellipsis"}></span></button>
-      {/if}
-      <button type="button" class="fce-q-icon" aria-label={t.remove} title={t.remove} onclick={remove}><span use:queryIcon={"trash-2"}></span></button>
+        {#if !editing.all}
+          <button type="button" class="fce-q-icon" aria-label={t.done} title={t.done} disabled={!complete} onclick={finish}>
+            <span use:queryIcon={"check"}></span>
+          </button>
+        {/if}
+      </div>
     </div>
-  </div>
+  {/if}
   {#if complete?.kind === "folder" && complete.path && !panel.folders.includes(complete.path)}
     <small class="fce-q-warning">{t.missingFolder}</small>
   {:else if !complete && duplicate}
