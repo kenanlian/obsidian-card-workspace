@@ -4811,7 +4811,7 @@ body.is-mobile .fce-task-date-buttons.is-chips .fce-task-date-button { height: 2
 }
 .fce-query-editor button:disabled { opacity: 0.45; }
 .fce-query-editor button[aria-pressed="true"] { color: var(--text-accent); }
-.fce-query-editor button:focus-visible, .fce-query-editor .fce-q-select:focus-within {
+.fce-query-editor button:focus-visible, .fce-query-editor .fce-q-logic > .fce-q-select:focus-within {
   outline: 2px solid var(--fce-accent);
   outline-offset: -2px;
 }
@@ -4857,7 +4857,6 @@ body.is-mobile .fce-task-date-buttons.is-chips .fce-task-date-button { height: 2
   overflow: hidden;
 }
 .fce-query-editor .fce-q-line:hover { border-color: var(--background-modifier-border-hover, var(--q-divider)); }
-.fce-query-editor .fce-q-line:focus-within { border-color: var(--background-modifier-border-focus, var(--fce-accent)); }
 .fce-query-editor .fce-q-pair { display: flex; min-width: 0; flex: 1 1 53%; }
 .fce-query-editor .fce-q-operator { flex: 1 1 46%; min-width: 0; border-inline-start: 1px solid var(--q-divider); }
 .fce-query-editor .fce-q-value, .fce-query-editor .fce-q-scalar {
@@ -4915,8 +4914,23 @@ body.is-mobile .fce-task-date-buttons.is-chips .fce-task-date-button { height: 2
 }
 .fce-query-editor .fce-q-input input { padding: 0; }
 .fce-query-editor .fce-q-input.fce-q-field input { padding-inline: 26px 18px; }
-.fce-query-editor .fce-q-input input:focus { outline: none; }
-.fce-query-editor .fce-q-input:focus-within { background: var(--background-modifier-hover); }
+.folder-card-view .fce-query-editor .fce-q-line input:focus {
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+}
+.fce-query-editor .fce-q-line :is(.fce-q-input, .fce-q-select):focus-within,
+.fce-query-editor .fce-q-line .fce-q-value input:not([type="text"]):focus {
+  background: var(--fce-control-hover-bg);
+}
+@media (forced-colors: active) {
+  .fce-query-editor .fce-q-line :is(.fce-q-input, .fce-q-select):focus-within,
+  .folder-card-view .fce-query-editor .fce-q-line input:not([type="text"]):focus {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
 .fce-query-editor .fce-q-field input:not(:focus) { cursor: var(--cursor, default); }
 .fce-query-editor .fce-q-input > span { pointer-events: none; }
 .fce-query-editor button.fce-q-summary { flex: 1; justify-content: flex-start; text-align: start; }
